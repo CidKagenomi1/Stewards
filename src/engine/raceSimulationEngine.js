@@ -1,0 +1,506 @@
+export const MIN_TEAM_HOLD_RACES = 3;
+
+const clamp = (val, min, max) => Math.max(min, Math.min(max, val));
+
+/**
+ * Evaluate G3 anti-flip cooldown and fair resale valuation for player-owned franchises.
+ */
+export function getTeamResaleInfo(team, racesCompleted = 0, constructorStandings = []) {
+  if (!team) {
+    return { canSell: false, cooldownRemaining: 0, resalePrice: 0, standingBonusPct: 0 };
+  }
+
+  const racesHeld = Math.max(0, (racesCompleted || 0) - (team.purchasedAtRace ?? 0));
+  const cooldownRemaining = team.isOwnedByPlayer
+    ? Math.max(0, MIN_TEAM_HOLD_RACES - racesHeld)
+    : 0;
+  const canSell = Boolean(team.isOwnedByPlayer) && cooldownRemaining === 0;
+
+  const standingIdx = constructorStandings.findIndex((c) => c.teamId === team.id);
+  const standingEntry = standingIdx >= 0 ? constructorStandings[standingIdx] : null;
+  let standingBonusPct = 0;
+  if (standingEntry && standingEntry.points > 0) {
+    if (standingIdx === 0) standingBonusPct = 8;
+    else if (standingIdx === 1) standingBonusPct = 5;
+    else if (standingIdx === 2) standingBonusPct = 3;
+  }
+
+  // Base 92% brokerage factor prevents risk-free instant buy/sell flipping profit
+  const multiplier = 0.92 + standingBonusPct / 100;
+  const resalePrice = Math.round(((team.valuation || 0) * multiplier) / 100_000) * 100_000;
+
+  return {
+    canSell,
+    cooldownRemaining,
+    resalePrice,
+    standingBonusPct,
+  };
+}
+
+/**
+ * Resolve G3 official Red Flag finish distance tiers (<25%, 25-49%, >=50%).
+ */
+export function getRedFlagFinishRule(lap = 0, totalLaps = 15) {
+  const ratio = totalLaps > 0 ? lap / totalLaps : 0;
+
+  if (ratio < 0.25) {
+    return {
+      tier: 'aborted_under_25',
+      label: 'Dihentikan Dini (<25% Jarak)',
+      pointsMultiplier: 0,
+      payoutMultiplier: 0,
+      refundPenalty: 1_500_000,
+      reputationDelta: -6,
+      fansDelta: -25_000,
+      allowFastestLapBonus: false,
+    };
+  }
+
+  if (ratio < 0.5) {
+    return {
+      tier: 'half_distance',
+      label: 'Setengah Poin (25%–49% Jarak)',
+      pointsMultiplier: 0.5,
+      payoutMultiplier: 0.5,
+      refundPenalty: 0,
+      reputationDelta: -1,
+      fansDelta: 12_000,
+      allowFastestLapBonus: false,
+    };
+  }
+
+  return {
+    tier: 'full_distance',
+    label: 'Poin Penuh (>=50% Jarak)',
+    pointsMultiplier: 1,
+    payoutMultiplier: 1,
+    refundPenalty: 0,
+    reputationDelta: 2,
+    fansDelta: 35_000,
+    allowFastestLapBonus: true,
+  };
+}
+
+/**
+ * Advance real-time track weather condition smoothly each lap.
+ */
+export function advanceDynamicWeather(
+  weatherMode = 'Dry',
+  currentCondition = 'Dry',
+  lap = 1,
+  totalLaps = 15,
+  rng = Math.random
+) {
+  if (weatherMode === 'Dry') {
+    return {
+      trackCondition: 'Dry',
+      forecast: 'Cerah Stabil',
+      changed: false,
+      transitionLog: null,
+    };
+  }
+
+  if (weatherMode === 'Wet') {
+    return {
+      trackCondition: 'Wet',
+      forecast: 'Hujan Deras Berkelanjutan',
+      changed: false,
+      transitionLog: null,
+    };
+  }
+
+  let nextCondition = currentCondition;
+  const roll = rng();
+
+  if (currentCondition === 'Dry') {
+    if (lap >= 2 && lap < totalLaps && roll < 0.24) {
+      nextCondition = 'Damp';
+    }
+  } else if (currentCondition === 'Damp') {
+    if (roll < 0.4) {
+      nextCondition = 'Wet';
+    } else if (roll > 0.72) {
+      nextCondition = 'Dry';
+    }
+  } else if (currentCondition === 'Wet') {
+    if (roll < 0.3) {
+      nextCondition = 'Damp';
+    }
+  }
+
+  const changed = nextCondition !== currentCondition;
+  const forecastMap = {
+    Dry: lap >= totalLaps - 3 ? 'Cerah Hingga Finis' : 'Awan Gelap Terpantau di Radar',
+    Damp: 'Gerimis & Lintasan Lembap',
+    Wet: 'Hujan Deras Aktif di Seluruh Sektor',
+  };
+
+  let transitionLog = null;
+  if (changed) {
+    if (nextCondition === 'Damp' && currentCondition === 'Dry') {
+      transitionLog = 'CUACA DINAMIS: Gerimis mulai turun membasahi beberapa tikungan!';
+    } else if (nextCondition === 'Wet') {
+      transitionLog = 'CUACA DINAMIS: Hujan deras turun! Seluruh tim bergegas menyiapkan ban Wet.';
+    } else if (nextCondition === 'Damp' && currentCondition === 'Wet') {
+      transitionLog = 'CUACA DINAMIS: Hujan mulai mereda, racing line perlahan mengering.';
+    } else if (nextCondition === 'Dry') {
+      transitionLog = 'CUACA DINAMIS: Lintasan kembali kering — tim bersiap beralih ke ban Slick.';
+    }
+  }
+
+  return {
+    trackCondition: nextCondition,
+    forecast: forecastMap[nextCondition] || 'Tidak Menentu',
+    changed,
+    transitionLog,
+  };
+}
+
+/**
+ * Pace delta (seconds per lap) from tyre compound vs track surface condition.
+ */
+export function getTyreCompoundPaceDelta(tyre, trackCondition) {
+  if (trackCondition === 'Wet') {
+    return tyre === 'Wet' ? -0.6 : 7.2;
+  }
+  if (trackCondition === 'Damp') {
+    if (tyre === 'Wet') return -0.2;
+    if (tyre === 'Soft') return 1.4;
+    if (tyre === 'Medium') return 1.8;
+    return 2.5;
+  }
+  // Dry
+  if (tyre === 'Soft') return -0.9;
+  if (tyre === 'Medium') return 0;
+  if (tyre === 'Hard') return 0.7;
+  return 5.8; // Wet tyre overheating on dry track
+}
+
+function chooseDryCompound(currentTyre, lapsRemaining, mustChangeCompound) {
+  if (mustChangeCompound) {
+    if (currentTyre === 'Soft') return lapsRemaining > 10 ? 'Hard' : 'Medium';
+    if (currentTyre === 'Medium') return lapsRemaining <= 8 ? 'Soft' : 'Hard';
+    if (currentTyre === 'Hard') return lapsRemaining <= 8 ? 'Soft' : 'Medium';
+  }
+  if (lapsRemaining <= 7) return 'Soft';
+  if (lapsRemaining <= 14) return 'Medium';
+  return 'Hard';
+}
+
+/**
+ * Decide whether an AI team pits this lap and which tyre compound it fits.
+ */
+export function shouldDriverPit(
+  driver,
+  { lap, totalLaps, trackCondition, safetyCar, regulations }
+) {
+  const lapsRemaining = Math.max(0, totalLaps - lap);
+  if (lapsRemaining < 1) {
+    return { shouldPit: false, nextTyre: driver.tyre, reason: null };
+  }
+
+  if (trackCondition === 'Wet' && driver.tyre !== 'Wet') {
+    return { shouldPit: true, nextTyre: 'Wet', reason: 'Ganti Ban Hujan' };
+  }
+
+  if (trackCondition === 'Dry' && driver.tyre === 'Wet') {
+    return {
+      shouldPit: true,
+      nextTyre: chooseDryCompound(driver.tyre, lapsRemaining, false),
+      reason: 'Kering — Kembali ke Slick',
+    };
+  }
+
+  const isNeutralized = safetyCar === 'Safety Car' || safetyCar === 'Virtual Safety Car';
+  const wearThreshold = isNeutralized ? 44 : 28;
+  const mustChangeCompound =
+    driver.pitStops === 0 &&
+    regulations?.tireSupplierRule === 'Single Supplier (Pirelli-style)';
+
+  if (driver.tyreWear <= wearThreshold && (lapsRemaining >= 2 || driver.tyreWear <= 20)) {
+    const nextTyre =
+      trackCondition === 'Wet'
+        ? 'Wet'
+        : chooseDryCompound(driver.tyre, lapsRemaining, mustChangeCompound);
+    return {
+      shouldPit: true,
+      nextTyre,
+      reason: isNeutralized ? 'Pit Strategis SC/VSC' : 'Keausan Ban Kritis',
+    };
+  }
+
+  return { shouldPit: false, nextTyre: driver.tyre, reason: null };
+}
+
+/**
+ * Simulate 1 complete race lap with cumulative race time, AI pit stops, dynamic weather impact,
+ * and G3 debris hazard / neutralization tension consequences.
+ */
+export function simulateRaceLap({
+  drivers = [],
+  lap = 2,
+  totalLaps = 15,
+  baseLapDuration = 74,
+  trackCondition = 'Dry',
+  safetyCar = 'Green Flag',
+  mods = {},
+  regulations = {},
+  trackHazardLevel = 0,
+  unnecessaryNeutralizationLaps = 0,
+  raceExcitement = 78,
+  rng = Math.random,
+}) {
+  const prevPositions = new Map(drivers.map((d) => [d.id, d.position || 99]));
+  let runningCount = drivers.filter((d) => !d.dnf).length;
+
+  let nextHazardLevel = trackHazardLevel;
+  let hazardEvent = null;
+  let integrityDelta = 0;
+  let nextUnnecessaryNeutralizationLaps = unnecessaryNeutralizationLaps;
+  let nextRaceExcitement = raceExcitement;
+
+  const isGreen = safetyCar === 'Green Flag';
+  const isNeutralized = safetyCar === 'Safety Car' || safetyCar === 'Virtual Safety Car';
+  const isCaution =
+    isNeutralized ||
+    (typeof safetyCar === 'string' &&
+      (safetyCar.startsWith('Yellow Flag') || safetyCar.startsWith('Double Yellow')));
+
+  // G3: Ignored debris under Green Flag risks a secondary multi-car crash
+  const secondaryVictimIds = new Set();
+  if (isGreen && trackHazardLevel >= 1 && runningCount > 5) {
+    const crashProb = trackHazardLevel >= 2 ? 0.55 : 0.3;
+    if (rng() < crashProb) {
+      const candidates = drivers.filter((d) => !d.dnf && (d.position || 99) >= 3);
+      if (candidates.length > 0) {
+        const pick = candidates[Math.floor(rng() * candidates.length)];
+        secondaryVictimIds.add(pick.id);
+        nextHazardLevel = 0;
+        integrityDelta -= 5;
+        nextRaceExcitement = clamp(nextRaceExcitement - 6, 10, 100);
+        hazardEvent = {
+          title: `KECELAKAAN LANJUTAN: ${pick.name} Terkena Puing Lintasan!`,
+          decisionLog:
+            'KONSEKUENSI RACE CONTROL: Puing insiden sebelumnya tidak segera dinetralisir dan memicu kecelakaan lanjutan (-5% Integritas Liga).',
+        };
+      }
+    }
+  } else if (isCaution && trackHazardLevel > 0) {
+    nextHazardLevel = 0;
+    integrityDelta += 1;
+    hazardEvent = {
+      title: 'MARSHAL CLEARANCE: Puing Lintasan Dibersihkan',
+      decisionLog: `RACE DIRECTOR: Marshal berhasil membersihkan puing lintasan saat ${safetyCar} aktif (+1% Integritas Liga).`,
+    };
+  }
+
+  // G3: Over-neutralization without hazard or heavy rain drains fan excitement
+  if (isNeutralized && trackHazardLevel === 0 && trackCondition !== 'Wet') {
+    nextUnnecessaryNeutralizationLaps += 1;
+    nextRaceExcitement = clamp(
+      nextRaceExcitement - (safetyCar === 'Safety Car' ? 8 : 5),
+      10,
+      100
+    );
+  }
+
+  const scSlowdown =
+    safetyCar === 'Safety Car'
+      ? 0.35
+      : safetyCar === 'Virtual Safety Car'
+      ? 0.62
+      : 1.0;
+  const scTimeMult =
+    safetyCar === 'Safety Car'
+      ? 1.65
+      : safetyCar === 'Virtual Safety Car'
+      ? 1.35
+      : typeof safetyCar === 'string' && safetyCar.startsWith('Double Yellow')
+      ? 1.22
+      : typeof safetyCar === 'string' && safetyCar.startsWith('Yellow Flag')
+      ? 1.12
+      : 1.0;
+
+  const pitEvents = [];
+
+  const updatedDrivers = drivers.map((d) => {
+    if (d.dnf) {
+      return { ...d, justPitted: false };
+    }
+
+    if (secondaryVictimIds.has(d.id)) {
+      runningCount -= 1;
+      return {
+        ...d,
+        dnf: true,
+        dnfReason: 'Debris Collision',
+        justPitted: false,
+      };
+    }
+
+    if (runningCount > 6 && safetyCar !== 'Safety Car') {
+      const dnfProb = (mods.mechanicalDnfChance ?? 0.008) * (1 - (d.reliability || 85) / 115);
+      if (rng() < dnfProb) {
+        runningCount -= 1;
+        return {
+          ...d,
+          dnf: true,
+          dnfReason: 'Mechanical Failure',
+          justPitted: false,
+        };
+      }
+    }
+
+    const pitDecision = shouldDriverPit(d, {
+      lap,
+      totalLaps,
+      trackCondition,
+      safetyCar,
+      regulations,
+    });
+
+    let activeTyre = d.tyre;
+    let newWear = d.tyreWear;
+    let pitStops = d.pitStops || 0;
+    let pitLossSec = 0;
+
+    if (pitDecision.shouldPit) {
+      activeTyre = pitDecision.nextTyre;
+      newWear = 100;
+      pitStops += 1;
+      pitLossSec =
+        safetyCar === 'Safety Car'
+          ? 11.5
+          : safetyCar === 'Virtual Safety Car'
+          ? 14.0
+          : 21.5;
+      pitEvents.push({
+        lap,
+        driverId: d.id,
+        driverName: d.name,
+        teamId: d.teamId,
+        teamName: d.teamName,
+        teamColor: d.teamColor,
+        fromTyre: d.tyre,
+        toTyre: activeTyre,
+        reason: pitDecision.reason,
+        pitLossSec,
+      });
+    } else {
+      const baseWearRate =
+        d.tyre === 'Soft' ? 4.6 : d.tyre === 'Medium' ? 3.1 : d.tyre === 'Hard' ? 2.1 : 2.5;
+      const wearLoss = baseWearRate * scSlowdown * (mods.tyreWearMultiplier ?? 1);
+      newWear = Math.max(12, Math.round(d.tyreWear - wearLoss));
+    }
+
+    const conditionPenalty =
+      trackCondition === 'Wet' ? 4.5 : trackCondition === 'Damp' ? 2.0 : 0;
+    const cliffPenalty = newWear < 35 ? (35 - newWear) * 0.16 : 0;
+    const compoundDelta = getTyreCompoundPaceDelta(activeTyre, trackCondition);
+    const skillCarOffset = (88 - (d.pace || 85)) * 0.14;
+    const varianceSec = (rng() * 2 - 1) * ((mods.overtakeVariance ?? 6.5) * 0.12);
+
+    const rawGreenLap =
+      (baseLapDuration || 74) * (mods.lapPaceMultiplier ?? 1) +
+      skillCarOffset +
+      compoundDelta +
+      conditionPenalty +
+      cliffPenalty +
+      varianceSec;
+
+    const lapTimeSec = Number(
+      Math.max(55, rawGreenLap * scTimeMult + pitLossSec).toFixed(2)
+    );
+    const totalRaceTimeSec = Number(((d.totalRaceTimeSec || 0) + lapTimeSec).toFixed(2));
+    const isCleanFastLapCandidate = !pitDecision.shouldPit && isGreen;
+    const bestLapTimeSec = isCleanFastLapCandidate
+      ? d.bestLapTimeSec
+        ? Math.min(d.bestLapTimeSec, lapTimeSec)
+        : lapTimeSec
+      : d.bestLapTimeSec ?? null;
+
+    const lapScore = Number((120 - lapTimeSec).toFixed(2));
+
+    return {
+      ...d,
+      tyre: activeTyre,
+      tyreWear: newWear,
+      pitStops,
+      justPitted: pitDecision.shouldPit,
+      lastLapTimeSec: lapTimeSec,
+      bestLapTimeSec,
+      totalRaceTimeSec,
+      lapScore,
+      bestLapScore: Math.max(d.bestLapScore ?? 0, lapScore),
+    };
+  });
+
+  // Sort running drivers by cumulative race time + stewards time penalties
+  const running = updatedDrivers
+    .filter((d) => !d.dnf)
+    .sort(
+      (a, b) =>
+        (a.totalRaceTimeSec || 0) +
+        (a.penaltySeconds || 0) -
+        ((b.totalRaceTimeSec || 0) + (b.penaltySeconds || 0))
+    );
+
+  // Compress pack gaps authentically behind Safety Car while preserving cumulative order
+  const bunchedRunning =
+    safetyCar === 'Safety Car' && running.length > 0
+      ? running.map((d, idx) => {
+          const leaderEff = (running[0].totalRaceTimeSec || 0) + (running[0].penaltySeconds || 0);
+          const curEff = (d.totalRaceTimeSec || 0) + (d.penaltySeconds || 0);
+          const maxScEff = leaderEff + idx * 0.75;
+          const compressedTotal =
+            curEff > maxScEff
+              ? Number((maxScEff - (d.penaltySeconds || 0)).toFixed(2))
+              : d.totalRaceTimeSec;
+          return { ...d, totalRaceTimeSec: compressedTotal };
+        })
+      : running;
+
+  const leaderEffTime =
+    bunchedRunning.length > 0
+      ? (bunchedRunning[0].totalRaceTimeSec || 0) + (bunchedRunning[0].penaltySeconds || 0)
+      : 0;
+
+  let overtakeCount = 0;
+  const rankedRunning = bunchedRunning.map((d, idx) => {
+    const newPos = idx + 1;
+    const oldPos = prevPositions.get(d.id) || newPos;
+    if (newPos < oldPos) overtakeCount += 1;
+
+    const effTime = (d.totalRaceTimeSec || 0) + (d.penaltySeconds || 0);
+    const prevEffTime =
+      idx === 0
+        ? effTime
+        : (bunchedRunning[idx - 1].totalRaceTimeSec || 0) +
+          (bunchedRunning[idx - 1].penaltySeconds || 0);
+
+    return {
+      ...d,
+      position: newPos,
+      gapToLeader: idx === 0 ? 0 : Number(Math.max(0.05, effTime - leaderEffTime).toFixed(2)),
+      intervalSeconds: idx === 0 ? 0 : Number(Math.max(0.05, effTime - prevEffTime).toFixed(2)),
+    };
+  });
+
+  if (isGreen) {
+    const excitementBoost = overtakeCount >= 3 ? 4 : overtakeCount >= 1 ? 2 : 0;
+    nextRaceExcitement = clamp(nextRaceExcitement + excitementBoost, 10, 100);
+  }
+
+  const dnfs = updatedDrivers.filter((d) => d.dnf);
+
+  return {
+    drivers: [...rankedRunning, ...dnfs],
+    pitEvents,
+    hazardEvent,
+    nextHazardLevel,
+    nextUnnecessaryNeutralizationLaps,
+    nextRaceExcitement,
+    integrityDelta,
+    overtakeCount,
+  };
+}

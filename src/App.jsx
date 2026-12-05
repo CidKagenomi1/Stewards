@@ -1,38 +1,60 @@
-/**
- * App.jsx — Router root
- * Race Manager (Commissioner & Organizer Edition)
- */
-
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import AppLayout from './components/layout/AppLayout.jsx';
+import ErrorBoundary from './components/common/ErrorBoundary.jsx';
 
-// Pages
-import DashboardPage from './pages/Dashboard/DashboardPage.jsx';
-import CircuitsPage from './pages/Circuits/CircuitsPage.jsx';
-import RegulationsPage from './pages/Regulations/RegulationsPage.jsx';
-import CarDriverSpecsPage from './pages/CarDriverSpecs/CarDriverSpecsPage.jsx';
-import TeamsPage from './pages/Teams/TeamsPage.jsx';
-import InvestigationsPage from './pages/Investigations/InvestigationsPage.jsx';
-import FinancePage from './pages/Finance/FinancePage.jsx';
-import SettingsPage from './pages/Settings/SettingsPage.jsx';
+// Route-level code splitting
+const DashboardPage = lazy(() => import('./pages/Dashboard/DashboardPage.jsx'));
+const StandingsPage = lazy(() => import('./pages/Standings/StandingsPage.jsx'));
+const CircuitsPage = lazy(() => import('./pages/Circuits/CircuitsPage.jsx'));
+const RegulationsPage = lazy(() => import('./pages/Regulations/RegulationsPage.jsx'));
+const CarDriverSpecsPage = lazy(() => import('./pages/CarDriverSpecs/CarDriverSpecsPage.jsx'));
+const TeamsPage = lazy(() => import('./pages/Teams/TeamsPage.jsx'));
+const InvestigationsPage = lazy(() => import('./pages/Investigations/InvestigationsPage.jsx'));
+const FinancePage = lazy(() => import('./pages/Finance/FinancePage.jsx'));
+const SettingsPage = lazy(() => import('./pages/Settings/SettingsPage.jsx'));
+
+function PageLoader() {
+  return (
+    <div
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: '64px 24px',
+        color: 'var(--clr-text-secondary)',
+        fontFamily: 'var(--font-heading)',
+        fontSize: '14px',
+        fontWeight: 600,
+        letterSpacing: '0.04em',
+      }}
+    >
+      Memuat modul Race Manager...
+    </div>
+  );
+}
 
 export default function App() {
   return (
-    <BrowserRouter>
-      <Routes>
-        <Route element={<AppLayout />}>
-          <Route path="/" element={<DashboardPage />} />
-          <Route path="/circuits" element={<CircuitsPage />} />
-          <Route path="/regulations" element={<RegulationsPage />} />
-          <Route path="/car-driver-specs" element={<CarDriverSpecsPage />} />
-          <Route path="/teams" element={<TeamsPage />} />
-          <Route path="/investigations" element={<InvestigationsPage />} />
-          <Route path="/finance" element={<FinancePage />} />
-          <Route path="/settings" element={<SettingsPage />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Route>
-      </Routes>
-    </BrowserRouter>
+    <ErrorBoundary>
+      <BrowserRouter>
+        <Suspense fallback={<PageLoader />}>
+          <Routes>
+            <Route element={<AppLayout />}>
+              <Route path="/" element={<DashboardPage />} />
+              <Route path="/standings" element={<StandingsPage />} />
+              <Route path="/circuits" element={<CircuitsPage />} />
+              <Route path="/regulations" element={<RegulationsPage />} />
+              <Route path="/car-driver-specs" element={<CarDriverSpecsPage />} />
+              <Route path="/teams" element={<TeamsPage />} />
+              <Route path="/investigations" element={<InvestigationsPage />} />
+              <Route path="/finance" element={<FinancePage />} />
+              <Route path="/settings" element={<SettingsPage />} />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Route>
+          </Routes>
+        </Suspense>
+      </BrowserRouter>
+    </ErrorBoundary>
   );
 }

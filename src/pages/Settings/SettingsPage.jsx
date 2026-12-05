@@ -1,16 +1,26 @@
 import React, { useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useRaceManagerStore } from '../../store/useRaceManagerStore.js';
 import Icon from '../../components/common/Icon.jsx';
+import ConfirmModal from '../../components/common/ConfirmModal.jsx';
 
 export default function SettingsPage() {
-  const { leagueName, commissionerName, resetGame } = useRaceManagerStore();
+  const { leagueName, commissionerName, updateProfile, resetGame } = useRaceManagerStore(
+    useShallow((state) => ({
+      leagueName: state.leagueName,
+      commissionerName: state.commissionerName,
+      updateProfile: state.updateProfile,
+      resetGame: state.resetGame,
+    }))
+  );
   const [leagueInput, setLeagueInput] = useState(leagueName);
   const [commInput, setCommInput] = useState(commissionerName);
   const [savedMsg, setSavedMsg] = useState(false);
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
 
   const handleSaveProfile = (e) => {
     e.preventDefault();
-    useRaceManagerStore.setState({
+    updateProfile({
       leagueName: leagueInput,
       commissionerName: commInput
     });
@@ -24,11 +34,11 @@ export default function SettingsPage() {
       <div className="rm-page-header">
         <div>
           <h1 className="rm-page-title">
-            <Icon name="settings" size={22} style={{ color: 'var(--clr-amber)' }} />
-            <span>PENGATURAN & KREDENSIAL PENYELENGGARA</span>
+            <Icon name="settings" size={22} className="rm-text-red" />
+            <span>PENGATURAN &amp; KREDENSIAL PENYELENGGARA</span>
           </h1>
           <p className="rm-page-desc">
-            Konfigurasi profil asosiasi, verifikasi status penyimpanan lokal (*Local Storage*), dan manajemen data kejuaraan.
+            Konfigurasi profil asosiasi, verifikasi status penyimpanan lokal (<em>Local Storage</em>), dan manajemen data kejuaraan.
           </p>
         </div>
       </div>
@@ -36,16 +46,17 @@ export default function SettingsPage() {
       <div className="rm-grid-2">
         {/* Panel Profil Asosiasi */}
         <div className="rm-card">
-          <h2 style={{ fontSize: '16px', fontWeight: 700, marginBottom: '14px', color: 'var(--clr-white-pure)' }}>
-            IDENTITAS ASOSIASI & KOMISIONER
+          <h2 style={{ fontSize: '16px', fontWeight: 700, marginBottom: '14px', color: 'var(--clr-heading)' }}>
+            IDENTITAS ASOSIASI &amp; KOMISIONER
           </h2>
 
           <form onSubmit={handleSaveProfile} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
             <div>
-              <label style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', display: 'block', marginBottom: '6px', fontWeight: 600 }}>
+              <label htmlFor="settings-league-name" style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', display: 'block', marginBottom: '6px', fontWeight: 600 }}>
                 Nama Seri Kejuaraan / Liga
               </label>
               <input
+                id="settings-league-name"
                 type="text"
                 value={leagueInput}
                 onChange={(e) => setLeagueInput(e.target.value)}
@@ -54,10 +65,11 @@ export default function SettingsPage() {
             </div>
 
             <div>
-              <label style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', display: 'block', marginBottom: '6px', fontWeight: 600 }}>
+              <label htmlFor="settings-comm-name" style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', display: 'block', marginBottom: '6px', fontWeight: 600 }}>
                 Nama Komisioner Penyelenggara
               </label>
               <input
+                id="settings-comm-name"
                 type="text"
                 value={commInput}
                 onChange={(e) => setCommInput(e.target.value)}
@@ -71,7 +83,7 @@ export default function SettingsPage() {
                 <span>Simpan Perubahan</span>
               </button>
               {savedMsg && (
-                <span style={{ color: '#2ecc71', fontSize: '12px', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                <span className="rm-text-green" style={{ fontSize: '12px', display: 'flex', alignItems: 'center', gap: '4px', fontWeight: 600 }}>
                   <Icon name="check" size={12} />
                   <span>Profil Berhasil Disimpan</span>
                 </span>
@@ -82,13 +94,13 @@ export default function SettingsPage() {
 
         {/* Panel Manajemen Data */}
         <div className="rm-card">
-          <h2 style={{ fontSize: '16px', fontWeight: 700, marginBottom: '14px', color: 'var(--clr-white-pure)' }}>
+          <h2 style={{ fontSize: '16px', fontWeight: 700, marginBottom: '14px', color: 'var(--clr-heading)' }}>
             STATUS PENYIMPANAN DATA
           </h2>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-            <div style={{ background: 'var(--clr-bg-elevated)', padding: '12px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--clr-border-subtle)' }}>
-              <div style={{ fontWeight: 600, fontSize: '13px', color: '#2ecc71', display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <div style={{ background: 'var(--clr-bg-elevated)', padding: '12px', borderRadius: 'var(--rm-radius-sharp)', border: '1px solid var(--clr-border-subtle)' }}>
+              <div className="rm-text-green" style={{ fontWeight: 600, fontSize: '13px', display: 'flex', alignItems: 'center', gap: '6px' }}>
                 <Icon name="check" size={14} />
                 <span>Auto-Save Aktif (Zustand Persist)</span>
               </div>
@@ -98,7 +110,7 @@ export default function SettingsPage() {
             </div>
 
             <div style={{ borderTop: '1px solid var(--clr-border-subtle)', paddingTop: '14px' }}>
-              <div style={{ fontWeight: 700, fontSize: '13px', color: '#ef4444', marginBottom: '4px' }}>
+              <div className="rm-text-red" style={{ fontWeight: 700, fontSize: '13px', marginBottom: '4px' }}>
                 Zona Tindakan Kritis: Reset Data Game
               </div>
               <div style={{ fontSize: '12px', color: 'var(--clr-text-muted)', marginBottom: '10px' }}>
@@ -107,11 +119,7 @@ export default function SettingsPage() {
               <button
                 type="button"
                 className="rm-btn rm-btn-danger"
-                onClick={() => {
-                  if (window.confirm('Yakin ingin mereset seluruh data Race Manager ke pengaturan awal?')) {
-                    resetGame();
-                  }
-                }}
+                onClick={() => setConfirmResetOpen(true)}
               >
                 <Icon name="x" size={14} />
                 <span>Reset Data Game ke Awal</span>
@@ -120,6 +128,19 @@ export default function SettingsPage() {
           </div>
         </div>
       </div>
+
+      <ConfirmModal
+        isOpen={confirmResetOpen}
+        title="Reset Seluruh Data Game?"
+        message="Tindakan ini akan menghapus penyimpanan lokal dan mengembalikan kas asosiasi, grid tim, regulasi, serta riwayat balapan ke pengaturan awal."
+        confirmLabel="Ya, Reset Data"
+        cancelLabel="Batal"
+        onConfirm={() => {
+          setConfirmResetOpen(false);
+          resetGame();
+        }}
+        onCancel={() => setConfirmResetOpen(false)}
+      />
     </div>
   );
 }

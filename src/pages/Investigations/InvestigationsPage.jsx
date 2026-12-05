@@ -1,9 +1,15 @@
 import React, { useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { useRaceManagerStore } from '../../store/useRaceManagerStore.js';
 import Icon from '../../components/common/Icon.jsx';
 
 export default function InvestigationsPage() {
-  const { issues, resolveIssue } = useRaceManagerStore();
+  const { issues, resolveIssue } = useRaceManagerStore(
+    useShallow((state) => ({
+      issues: state.issues,
+      resolveIssue: state.resolveIssue,
+    }))
+  );
   const [selectedIssueId, setSelectedIssueId] = useState(issues[0]?.id);
 
   const selectedIssue = issues.find(i => i.id === selectedIssueId) || issues[0];
@@ -14,8 +20,8 @@ export default function InvestigationsPage() {
       <div className="rm-page-header">
         <div>
           <h1 className="rm-page-title">
-            <Icon name="scrutineering" size={22} style={{ color: 'var(--clr-amber)' }} />
-            <span>SIDANG SCRUTINEERING & PENUTUPAN CELAH REGULASI</span>
+            <Icon name="scrutineering" size={22} className="rm-text-red" />
+            <span>SIDANG SCRUTINEERING &amp; PENUTUPAN CELAH REGULASI</span>
           </h1>
           <p className="rm-page-desc">
             Pemeriksaan laporan intelijen pengawas teknis, celah aerodinamika abu-abu, dugaan pelanggaran regulasi, dan penetapan sanksi denda.
@@ -28,7 +34,7 @@ export default function InvestigationsPage() {
         </div>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1.1fr 1.2fr', gap: '20px' }}>
+      <div className="rm-grid-split-investigations">
         {/* Kolom Kiri: Daftar Kasus */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
           {issues.map((issue) => {
@@ -38,12 +44,19 @@ export default function InvestigationsPage() {
             return (
               <div
                 key={issue.id}
+                role="button"
+                tabIndex={0}
+                aria-pressed={isSelected}
                 onClick={() => setSelectedIssueId(issue.id)}
-                className="rm-card"
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setSelectedIssueId(issue.id);
+                  }
+                }}
+                className={`rm-card ${isSelected ? 'rm-selected-card' : ''}`}
                 style={{
                   cursor: 'pointer',
-                  borderColor: isSelected ? 'var(--clr-amber)' : 'var(--clr-border-subtle)',
-                  background: isSelected ? 'rgba(239, 68, 68, 0.04)' : 'var(--clr-bg-card)',
                   padding: '14px 16px',
                   display: 'flex',
                   flexDirection: 'column',
@@ -57,16 +70,16 @@ export default function InvestigationsPage() {
                   <span style={{ fontSize: '11px', color: 'var(--clr-text-muted)' }}>Pekan {issue.discoveredWeek}</span>
                 </div>
 
-                <div style={{ fontWeight: 700, fontSize: '14px', color: 'var(--clr-white-pure)' }}>
+                <div style={{ fontWeight: 700, fontSize: '14px', color: 'var(--clr-heading)' }}>
                   {issue.title}
                 </div>
 
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12px' }}>
                   <span style={{ color: 'var(--clr-text-secondary)' }}>Terduga: <strong style={{ color: 'var(--clr-text-primary)' }}>{issue.teamName}</strong></span>
                   {isPending ? (
-                    <span style={{ color: '#ef4444', fontWeight: 700, fontSize: '11px' }}>Menunggu Putusan</span>
+                    <span className="rm-text-red" style={{ fontWeight: 700, fontSize: '11px' }}>Menunggu Putusan</span>
                   ) : (
-                    <span style={{ color: '#2ecc71', fontWeight: 600, fontSize: '11px' }}>Kasus Ditutup</span>
+                    <span className="rm-text-green" style={{ fontWeight: 600, fontSize: '11px' }}>Kasus Ditutup</span>
                   )}
                 </div>
               </div>
@@ -76,7 +89,7 @@ export default function InvestigationsPage() {
 
         {/* Kolom Kanan: Detail Berkas & Tombol Keputusan */}
         {selectedIssue && (
-          <div className="rm-card" style={{ position: 'sticky', top: '88px', height: 'fit-content' }}>
+          <div className="rm-card-featured rm-sticky-panel">
             <div style={{ borderBottom: '1px solid var(--clr-border-subtle)', paddingBottom: '14px', marginBottom: '14px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
                 <span className="rm-tag rm-tag-danger">{selectedIssue.category}</span>
@@ -84,8 +97,8 @@ export default function InvestigationsPage() {
                   Status: {selectedIssue.status === 'investigating' ? 'Sedang Diinvestigasi' : 'Sudah Divonis'}
                 </span>
               </div>
-              <h2 style={{ fontSize: '18px', fontWeight: 700, color: 'var(--clr-white-pure)' }}>{selectedIssue.title}</h2>
-              <div style={{ fontSize: '12px', color: 'var(--clr-amber)', marginTop: '2px' }}>
+              <h2 style={{ fontSize: '18px', fontWeight: 700, color: 'var(--clr-heading)' }}>{selectedIssue.title}</h2>
+              <div className="rm-text-yellow" style={{ fontSize: '12px', marginTop: '2px', fontWeight: 600 }}>
                 Subjek: Tim {selectedIssue.teamName}
               </div>
             </div>
@@ -93,31 +106,16 @@ export default function InvestigationsPage() {
             {/* Deskripsi Laporan Inspektur */}
             <div style={{ marginBottom: '16px' }}>
               <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)', textTransform: 'uppercase', marginBottom: '6px', fontWeight: 700 }}>
-                Laporan Teknis Pengawas (FIA Technical Report):
+                Laporan Teknis Pengawas (Technical Report):
               </div>
-              <div style={{
-                background: 'var(--clr-bg-elevated)',
-                padding: '12px',
-                borderRadius: 'var(--radius-sm)',
-                fontSize: '13px',
-                lineHeight: '1.5',
-                color: 'var(--clr-text-secondary)',
-                borderLeft: '2px solid #ef4444'
-              }}>
+              <div className="rm-report-box">
                 {selectedIssue.description}
               </div>
             </div>
 
             {/* Putusan */}
             {selectedIssue.status !== 'investigating' ? (
-              <div style={{
-                background: 'rgba(46, 204, 113, 0.08)',
-                border: '1px solid rgba(46, 204, 113, 0.25)',
-                padding: '12px',
-                borderRadius: 'var(--radius-sm)',
-                color: '#2ecc71',
-                fontSize: '12px'
-              }}>
+              <div className="rm-resolved-box">
                 <div style={{ fontWeight: 700, marginBottom: '2px' }}>Putusan Resmi Diberlakukan:</div>
                 <div>{selectedIssue.resolvedNotes}</div>
               </div>
@@ -134,10 +132,10 @@ export default function InvestigationsPage() {
                     style={{ textAlign: 'left', padding: '10px 12px', justifyContent: 'flex-start' }}
                   >
                     <div>
-                      <div style={{ fontWeight: 700, color: 'var(--clr-amber)', fontSize: '13px' }}>
+                      <div className="rm-text-yellow" style={{ fontWeight: 700, fontSize: '13px' }}>
                         1. Tutup Celah Regulasi (Technical Directive)
                       </div>
-                      <div style={{ fontSize: '11px', color: 'var(--clr-text-secondary)', marginTop: '2px' }}>
+                      <div style={{ fontSize: '11px', color: 'var(--clr-text-secondary)', marginTop: '2px', whiteSpace: 'normal' }}>
                         Tutup celah abu-abu. Reputasi liga naik (+4), tim diwajibkan memodifikasi part tanpa denda.
                       </div>
                     </div>
@@ -149,10 +147,10 @@ export default function InvestigationsPage() {
                     style={{ textAlign: 'left', padding: '10px 12px', justifyContent: 'flex-start' }}
                   >
                     <div>
-                      <div style={{ fontWeight: 700, color: '#dc2626', fontSize: '13px' }}>
+                      <div style={{ fontWeight: 700, fontSize: '13px' }}>
                         2. Denda Finansial (+${(selectedIssue.fineAmount / 1_000_000).toFixed(1)}M ke Kas Liga)
                       </div>
-                      <div style={{ fontSize: '11px', color: '#b91c1c', marginTop: '2px' }}>
+                      <div style={{ fontSize: '11px', color: 'var(--clr-text-secondary)', marginTop: '2px', whiteSpace: 'normal' }}>
                         Jatuhkan sanksi denda finansial berat yang disetor ke kas liga. Integritas liga naik signifikan (+7).
                       </div>
                     </div>
@@ -165,9 +163,9 @@ export default function InvestigationsPage() {
                   >
                     <div>
                       <div style={{ fontWeight: 600, color: 'var(--clr-text-secondary)', fontSize: '13px' }}>
-                        3. Tolak Protes & Biarkan Rivalitas Memanas
+                        3. Tolak Protes &amp; Biarkan Rivalitas Memanas
                       </div>
-                      <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)', marginTop: '2px' }}>
+                      <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)', marginTop: '2px', whiteSpace: 'normal' }}>
                         Tingkatkan tensi drama paddock di media sosial. Integritas sedikit berkurang (-5).
                       </div>
                     </div>

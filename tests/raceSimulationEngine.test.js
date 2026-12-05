@@ -1,0 +1,212 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { INITIAL_TEAMS, INITIAL_REGULATIONS } from '../src/store/initialState.js';
+import { formatPreciseLapTime } from '../src/utils/formatters.js';
+import { calculateRaceClassificationPoints } from '../src/engine/championshipEngine.js';
+import {
+  MIN_TEAM_HOLD_RACES,
+  getTeamResaleInfo,
+  getRedFlagFinishRule,
+  advanceDynamicWeather,
+  getTyreCompoundPaceDelta,
+  shouldDriverPit,
+  simulateRaceLap,
+} from '../src/engine/raceSimulationEngine.js';
+
+function createTestGrid() {
+  const grid = [];
+  let pos = 1;
+  INITIAL_TEAMS.forEach((team) => {
+    team.drivers.forEach((drv) => {
+      const gap = Number(((pos - 1) * 0.85).toFixed(2));
+      grid.push({
+        id: drv.id,
+        name: drv.name,
+        nationality: drv.nationality,
+        skill: drv.skill,
+        reliability: team.performance.reliability,
+        teamId: team.id,
+        teamName: team.name,
+        teamColor: team.color,
+        pace: 94 - pos * 1.1,
+        bestLapScore: 94 - pos * 1.1,
+        position: pos,
+        gapToLeader: gap,
+        intervalSeconds: pos === 1 ? 0 : 0.85,
+        totalRaceTimeSec: gap,
+        lastLapTimeSec: null,
+        bestLapTimeSec: null,
+        pitStops: 0,
+        justPitted: false,
+        tyre: 'Soft',
+        tyreWear: 100,
+        penaltySeconds: 0,
+        dnf: false,
+        dnfReason: '',
+      });
+      pos += 1;
+    });
+  });
+  return grid;
+}
+
+describe('raceSimulationEngine (G2 & G3)', () => {
+  it('formats precise lap times into M:SS.cc', () => {
+    assert.equal(formatPreciseLapTime(72.45), '1:12.45');
+    assert.equal(formatPreciseLapTime(64.08), '1:04.08');
+    assert.equal(formatPreciseLapTime(null), '-');
+  });
+
+  it('enforces 3-race hold cooldown and fair resale valuation on player teams (G3 anti-flip)', () => {
+    const solaris = INITIAL_TEAMS.find((t) => t.id === 'team_solaris');
+    const ownedJustBought = { ...solaris, isOwnedByPlayer: true, purchasedAtRace: 2 };
+
+    const lockedInfo = getTeamResaleInfo(ownedJustBought, 2, []);
+    assert.equal(lockedInfo.canSell, false);
+    assert.equal(lockedInfo.cooldownRemaining, MIN_TEAM_HOLD_RACES);
+    assert.ok(lockedInfo.resalePrice < ownedJustBought.valuation);
+
+    const unlockedAfter3 = getTeamResaleInfo(ownedJustBought, 5, [
+      { teamId: solaris.id, points: 45 },
+    ]);
+    assert.equal(unlockedAfter3.canSell, true);
+    assert.equal(unlockedAfter3.cooldownRemaining, 0);
+    assert.equal(unlockedAfter3.standingBonusPct, 8);
+    assert.equal(unlockedAfter3.resalePrice, solaris.valuation); // 0.92 + 0.08 = 1.00
+  });
+
+  it('evaluates Red Flag finish distance tiers (<25%, 25-49%, >=50%)', () => {
+    const under25 = getRedFlagFinishRule(2, 15);
+    assert.equal(under25.tier, 'aborted_under_25');
+    assert.equal(under25.pointsMultiplier, 0);
+    assert.equal(under25.refundPenalty, 1_500_000);
+
+    const half = getRedFlagFinishRule(5, 15);
+    assert.equal(half.tier, 'half_distance');
+    assert.equal(half.pointsMultiplier, 0.5);
+    assert.equal(half.allowFastestLapBonus, false);
+
+    const full = getRedFlagFinishRule(8, 15);
+    assert.equal(full.tier, 'full_distance');
+    assert.equal(full.pointsMultiplier, 1);
+    assert.equal(full.allowFastestLapBonus, true);
+  });
+
+  it('transitions Dynamic weather reliably and penalizes mismatched tyre compounds (G2)', () => {
+    const stableDry = advanceDynamicWeather('Dry', 'Dry', 5, 15, () => 0.01);
+    assert.equal(stableDry.trackCondition, 'Dry');
+    assert.equal(stableDry.changed, false);
+
+    const toDamp = advanceDynamicWeather('Dynamic', 'Dry', 4, 15, () => 0.1);
+    assert.equal(toDamp.trackCondition, 'Damp');
+    assert.equal(toDamp.changed, true);
+
+    const toWet = advanceDynamicWeather('Dynamic', 'Damp', 5, 15, () => 0.2);
+    assert.equal(toWet.trackCondition, 'Wet');
+    assert.equal(toWet.changed, true);
+
+    assert.ok(getTyreCompoundPaceDelta('Soft', 'Wet') > getTyreCompoundPaceDelta('Wet', 'Wet'));
+    assert.ok(getTyreCompoundPaceDelta('Wet', 'Dry') > getTyreCompoundPaceDelta('Medium', 'Dry'));
+  });
+
+  it('triggers AI pit stops on wet transition or critical tyre wear & enforces 2-compound rule', () => {
+    const slickDriver = { id: 'd1', tyre: 'Soft', tyreWear: 80, pitStops: 0 };
+    const wetDecision = shouldDriverPit(slickDriver, {
+      lap: 5,
+      totalLaps: 15,
+      trackCondition: 'Wet',
+      safetyCar: 'Green Flag',
+      regulations: INITIAL_REGULATIONS,
+    });
+    assert.equal(wetDecision.shouldPit, true);
+    assert.equal(wetDecision.nextTyre, 'Wet');
+
+    const wornDriver = { id: 'd2', tyre: 'Soft', tyreWear: 26, pitStops: 0 };
+    const dryWearDecision = shouldDriverPit(wornDriver, {
+      lap: 6,
+      totalLaps: 15,
+      trackCondition: 'Dry',
+      safetyCar: 'Green Flag',
+      regulations: INITIAL_REGULATIONS,
+    });
+    assert.equal(dryWearDecision.shouldPit, true);
+    assert.notEqual(dryWearDecision.nextTyre, 'Soft'); // Mandatory second compound
+  });
+
+  it('accumulates cumulative race time, ranks cleanly, and triggers G3 hazard / SC excitement penalties', () => {
+    const grid = createTestGrid();
+    // Put lead driver into pit threshold to verify pit loss drops them realistically without teleporting randomly
+    grid[0].tyreWear = 22;
+
+    const lapStep = simulateRaceLap({
+      drivers: grid,
+      lap: 4,
+      totalLaps: 15,
+      baseLapDuration: 74,
+      trackCondition: 'Dry',
+      safetyCar: 'Green Flag',
+      mods: {
+        lapPaceMultiplier: 1,
+        tyreWearMultiplier: 1,
+        overtakeVariance: 4,
+        mechanicalDnfChance: 0,
+      },
+      regulations: INITIAL_REGULATIONS,
+      trackHazardLevel: 2,
+      unnecessaryNeutralizationLaps: 0,
+      raceExcitement: 80,
+      rng: () => 0.1, // Triggers secondary debris crash when trackHazardLevel === 2
+    });
+
+    assert.equal(lapStep.pitEvents.length, 1);
+    assert.ok(lapStep.hazardEvent !== null);
+    assert.equal(lapStep.nextHazardLevel, 0);
+    assert.equal(lapStep.integrityDelta, -5);
+
+    const pittedDriver = lapStep.drivers.find((d) => d.id === grid[0].id);
+    assert.equal(pittedDriver.pitStops, 1);
+    assert.equal(pittedDriver.justPitted, true);
+    assert.equal(pittedDriver.tyreWear, 100);
+    assert.ok(pittedDriver.totalRaceTimeSec > 90); // Base lap + 21.5s pit loss
+
+    // Now deploy unnecessary Safety Car on clean dry track -> drains race excitement
+    const scStep = simulateRaceLap({
+      drivers: lapStep.drivers,
+      lap: 5,
+      totalLaps: 15,
+      baseLapDuration: 74,
+      trackCondition: 'Dry',
+      safetyCar: 'Safety Car',
+      mods: { lapPaceMultiplier: 1, tyreWearMultiplier: 1, overtakeVariance: 4, mechanicalDnfChance: 0 },
+      regulations: INITIAL_REGULATIONS,
+      trackHazardLevel: 0,
+      unnecessaryNeutralizationLaps: 0,
+      raceExcitement: 80,
+      rng: () => 0.5,
+    });
+    assert.equal(scStep.nextUnnecessaryNeutralizationLaps, 1);
+    assert.equal(scStep.nextRaceExcitement, 72);
+  });
+
+  it('prefers lowest bestLapTimeSec and supports Red Flag scaled classification points', () => {
+    const grid = createTestGrid();
+    grid[0].bestLapTimeSec = 73.5;
+    grid[2].bestLapTimeSec = 71.2; // P3 holds clean fastest lap
+
+    const halfPoints = calculateRaceClassificationPoints(grid, INITIAL_REGULATIONS, {
+      pointsMultiplier: 0.5,
+      allowFastestLapBonus: false,
+    });
+    assert.equal(halfPoints.fastestLap?.driverId, grid[2].id);
+    assert.equal(halfPoints.fastestLap?.bestLapTimeSec, 71.2);
+    assert.equal(halfPoints.fastestLap?.bonusAwarded, false);
+    assert.equal(halfPoints.classification[0].totalPoints, 13); // round(25 * 0.5)
+    assert.equal(halfPoints.classification[2].totalPoints, 8); // round(15 * 0.5), no FL bonus
+
+    const zeroPoints = calculateRaceClassificationPoints(grid, INITIAL_REGULATIONS, {
+      pointsMultiplier: 0,
+      allowFastestLapBonus: false,
+    });
+    assert.equal(zeroPoints.classification[0].totalPoints, 0);
+  });
+});

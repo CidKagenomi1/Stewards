@@ -1,61 +1,91 @@
 /* ============================================================
-   Circuit Rush — Design System
-   Dark racing aesthetic: deep charcoal + neon amber + white
+   Race Manager — Motorsport Telemetry Design System (v3.0)
+   Option 1: Motorsport Carbon Dark (#15151E) + Racing Red (#E10600)
+   Precision hairline borders & asymmetric telemetry framing
    ============================================================ */
 
-@import url('https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Inter:wght@300;400;500;600&family=Orbitron:wght@700;900&display=swap');
-
-/* ── Default Theme: User-Specified Federation White & Blue Scheme ── */
+/* ── Default Theme: Motorsport Carbon Dark & Racing Red ── */
 :root {
-  /* Canvas Background: #F8FAFC (Slate 50) — Latar utama layar, bukan putih murni, sangat empuk di mata */
-  --clr-bg-primary:    #f8fafc;
+  /* Core Motorsport Brand & Surface Palette */
+  --rm-red:             #e10600;
+  --rm-red-hover:       #ff1e17;
+  --rm-red-dark:        #b80500;
+  --rm-red-tint:        rgba(225, 6, 0, 0.14);
 
-  /* Surface / Card: #FFFFFF — Latar kartu/panel agar naik satu layer di atas canvas */
-  --clr-bg-surface:    #ffffff;
-  --clr-bg-card:       #ffffff;
-  --clr-bg-secondary:  #ffffff;
+  --rm-carbon:          #15151e;
+  --rm-carbon-deep:     #0e0e14;
+  --rm-surface:         #1f1f2b;
+  --rm-elevated:        #2a2a38;
 
-  /* Subtle Blue Tint (Hover/Active): #EFF6FF (Blue 50) — Background item aktif, badge info, hover kartu */
-  --clr-bg-elevated:   #eff6ff;
-  --clr-blue-tint:     #eff6ff;
+  --rm-border-hairline: #38383f;
+  --rm-border-strong:   #52525c;
+  --rm-border-accent:   #e10600;
 
-  /* Borders & Dividers: #E2E8F0 (Slate 200) — Garis pemisah tipis yang tegas tanpa terasa tajam */
-  --clr-border:        #e2e8f0;
-  --clr-border-subtle: #e2e8f0;
-  --clr-border-default:#e2e8f0;
-  --clr-border-strong: #cbd5e1;
-  --clr-border-glow:   #2563eb;
+  /* Signature Broadcast Geometry & Border Widths */
+  --rm-radius-sharp:        2px;
+  --rm-radius-control:      4px;
+  --rm-radius-corner:       16px;
+  --rm-border-width-accent: 3px;
 
-  /* Primary Text (Heading): #0F172A (Slate 900) — Teks utama; hitam kebiruan gelap yang jauh lebih nyaman daripada #000000 */
-  --clr-text-primary:  #0f172a;
-  --clr-white-pure:    #0f172a;
-  --clr-white-ice:     #f8fafc;
-  --clr-white-soft:    #334155;
+  /* Broadcast Timing & Tyre Status Tokens */
+  --clr-status-green:   #00d26a;
+  --clr-status-yellow:  #ffd100;
+  --clr-status-red:     #ff3b30;
+  --clr-status-purple:  #b138dd;
+  --clr-status-blue:    #0090ff;
 
-  /* Secondary Text (Label/Muted): #475569 (Slate 600) — Label kecil, deskripsi, sub-heading */
-  --clr-text-secondary:#475569;
+  --clr-tyre-soft:      #e10600;
+  --clr-tyre-medium:    #ffd100;
+  --clr-tyre-hard:      #ffffff;
+  --clr-tyre-wet:       #0090ff;
 
-  /* Icon Stroke: #64748B (Slate 500) — Warna default icon SVG agar tidak mendominasi teks */
-  --clr-icon-default:  #64748b;
-  --clr-text-muted:    #64748b;
+  /* Semantic Surface Mapping */
+  --clr-bg-primary:     var(--rm-carbon);
+  --clr-bg-surface:     var(--rm-surface);
+  --clr-bg-card:        var(--rm-surface);
+  --clr-bg-secondary:   var(--rm-carbon-deep);
+  --clr-bg-elevated:    var(--rm-elevated);
+  --clr-blue-tint:      var(--rm-red-tint);
 
-  /* Accent / Action Blue: #2563EB (Blue 600) — Tombol utama, link aktif, toggle slider */
-  --clr-blue-primary:  #2563eb;
-  --clr-blue:          #2563eb;
-  --clr-blue-dark:     #1d4ed8;
-  --clr-blue-light:    #3b82f6;
-  --clr-text-accent:   #2563eb;
+  /* Semantic Border Mapping */
+  --clr-border:         var(--rm-border-hairline);
+  --clr-border-subtle:  var(--rm-border-hairline);
+  --clr-border-default: var(--rm-border-hairline);
+  --clr-border-strong:  var(--rm-border-strong);
+  --clr-border-glow:    var(--rm-red);
 
-  /* Brand / Federation Aliases */
-  --clr-amber:         #2563eb;
-  --clr-amber-dark:    #1d4ed8;
-  --clr-amber-light:   #3b82f6;
-  --clr-amber-glow:    rgba(37, 99, 235, 0.12);
-  --clr-red:           #dc2626;
-  --clr-green:         #16a34a;
-  --clr-cyan:          #0284c7;
-  --clr-navy-deep:     #0f172a;
-  --clr-cyan-glow:     rgba(2, 132, 199, 0.12);
+  /* High-Contrast Text & Icon Tokens */
+  --clr-heading:        #ffffff;
+  --clr-text-primary:   #f3f3f6;
+  --clr-white-pure:     var(--clr-heading);
+  --clr-white-ice:      #f3f3f6;
+  --clr-white-soft:     #d1d1dc;
+  --clr-text-secondary: #b4b4c0;
+  --clr-icon-default:   #9e9eac;
+  --clr-text-muted:     #8b8b99;
+
+  /* Semantic Accent Tokens */
+  --clr-accent:         var(--rm-red);
+  --clr-accent-dark:    var(--rm-red-dark);
+  --clr-accent-light:   var(--rm-red-hover);
+  --clr-accent-glow:    var(--rm-red-tint);
+
+  --clr-blue-primary:   var(--rm-red);
+  --clr-blue:           var(--clr-status-blue);
+  --clr-blue-dark:      var(--rm-red-dark);
+  --clr-blue-light:     var(--rm-red-hover);
+  --clr-text-accent:    var(--rm-red);
+
+  /* Legacy Status & Brand Aliases */
+  --clr-amber:          var(--clr-status-yellow);
+  --clr-amber-dark:     #d4ac00;
+  --clr-amber-light:    #ffe047;
+  --clr-amber-glow:     rgba(255, 209, 0, 0.14);
+  --clr-red:            var(--clr-status-red);
+  --clr-green:          var(--clr-status-green);
+  --clr-cyan:           var(--clr-status-blue);
+  --clr-navy-deep:      var(--rm-carbon-deep);
+  --clr-cyan-glow:      rgba(0, 144, 255, 0.14);
 
   /* Typography */
   --font-display: 'Orbitron', sans-serif;
@@ -70,17 +100,17 @@
   --space-xl:  40px;
   --space-2xl: 64px;
 
-  /* Border Radius */
-  --radius-sm:   4px;
-  --radius-md:   8px;
-  --radius-lg:   12px;
-  --radius-xl:   20px;
+  /* Sharp Motorsport Border Radius Scale */
+  --radius-sm:   2px;
+  --radius-md:   4px;
+  --radius-lg:   6px;
+  --radius-xl:   12px;
   --radius-full: 9999px;
 
-  /* Shadows */
-  --shadow-card:  0 1px 3px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.03);
-  --shadow-amber: 0 4px 14px rgba(37, 99, 235, 0.12);
-  --shadow-lg:    0 10px 25px rgba(15, 23, 42, 0.08);
+  /* Flat Architectural Elevation (No SaaS Blur Shadows) */
+  --shadow-card:  none;
+  --shadow-amber: none;
+  --shadow-lg:    0 12px 32px rgba(0, 0, 0, 0.55);
 
   /* Transitions */
   --ease-out: cubic-bezier(0.25, 0.46, 0.45, 0.94);
@@ -95,40 +125,46 @@
   --z-cursor:  9999;
 }
 
-/* ── Grand Prix Live Session: Dark Telemetry Mode (Intense & Serious) ── */
+/* ── Grand Prix Live Session: Intensified Pit-Wall Telemetry Mode ── */
 .theme-grandprix-dark {
-  --clr-bg-primary:   #0a0b0e;
-  --clr-bg-secondary: #111318;
-  --clr-bg-surface:   #11141c;
-  --clr-bg-card:      #161b22;
-  --clr-bg-elevated:  #1e2530;
-  --clr-border:       #2a3040;
-  --clr-border-subtle:#1e2433;
-  --clr-border-default:#2a3245;
-  --clr-border-strong:#3d4862;
-  --clr-border-glow:  #f5a623;
+  --clr-bg-primary:     #0e0e14;
+  --clr-bg-secondary:   #0a0a0f;
+  --clr-bg-surface:     #15151e;
+  --clr-bg-card:        #15151e;
+  --clr-bg-elevated:    #1f1f2b;
+  --clr-border:         #2c2c38;
+  --clr-border-subtle:  #2c2c38;
+  --clr-border-default: #38383f;
+  --clr-border-strong:  #52525c;
+  --clr-border-glow:    #e10600;
 
-  --clr-amber:        #f5a623;
-  --clr-amber-dark:   #c47d0e;
-  --clr-amber-light:  #ffc95a;
-  --clr-amber-glow:   rgba(245, 166, 35, 0.12);
-  --clr-red:          #ef4444;
-  --clr-green:        #2ecc71;
-  --clr-blue:         #38bdf8;
-  --clr-blue-primary: #38bdf8;
-  --clr-blue-tint:    rgba(56, 189, 248, 0.12);
-  --clr-icon-default: #8b97a8;
+  --clr-accent:         #e10600;
+  --clr-accent-dark:    #b80500;
+  --clr-accent-light:   #ff1e17;
+  --clr-accent-glow:    rgba(225, 6, 0, 0.16);
 
-  --clr-white-pure:   #ffffff;
-  --clr-white-soft:   #cbd5e1;
-  --clr-text-primary:   #f0f4f8;
-  --clr-text-secondary: #8b97a8;
-  --clr-text-muted:     #64748b;
-  --clr-text-accent:    #f5a623;
+  --clr-amber:          #ffd100;
+  --clr-amber-dark:     #d4ac00;
+  --clr-amber-light:    #ffe047;
+  --clr-amber-glow:     rgba(255, 209, 0, 0.14);
+  --clr-red:            #ff3b30;
+  --clr-green:          #00d26a;
+  --clr-blue:           #0090ff;
+  --clr-blue-primary:   #e10600;
+  --clr-blue-tint:      rgba(225, 6, 0, 0.14);
+  --clr-icon-default:   #9e9eac;
 
-  --shadow-card:  0 4px 20px rgba(0, 0, 0, 0.5);
-  --shadow-amber: 0 4px 14px rgba(0, 0, 0, 0.4), 0 0 8px rgba(245, 166, 35, 0.12);
-  --shadow-lg:    0 8px 40px rgba(0, 0, 0, 0.6);
+  --clr-heading:        #ffffff;
+  --clr-white-pure:     var(--clr-heading);
+  --clr-white-soft:     #d1d1dc;
+  --clr-text-primary:   #f3f3f6;
+  --clr-text-secondary: #b4b4c0;
+  --clr-text-muted:     #8b8b99;
+  --clr-text-accent:    #e10600;
+
+  --shadow-card:  none;
+  --shadow-amber: none;
+  --shadow-lg:    0 16px 40px rgba(0, 0, 0, 0.72);
 }
 
 /* ── Reset ───────────────────────────────────────────────── */
@@ -143,6 +179,11 @@ html {
   scroll-behavior: smooth;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+:focus-visible {
+  outline: 2px solid var(--rm-red);
+  outline-offset: 2px;
 }
 
 body {
@@ -256,6 +297,44 @@ h1, h2, h3, h4, h5 {
   50%       { transform: translateY(-8px); }
 }
 
+@keyframes rm-topbar-sweep {
+  0%   { background-position: -45% 0; opacity: 0; }
+  15%  { opacity: 0.9; }
+  85%  { opacity: 0.9; }
+  100% { background-position: 145% 0; opacity: 0; }
+}
+
+@keyframes rm-radar-pulse {
+  0%   { box-shadow: 0 0 0 0 rgba(225, 6, 0, 0.7); }
+  70%  { box-shadow: 0 0 0 8px rgba(225, 6, 0, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(225, 6, 0, 0); }
+}
+
+@keyframes rm-sheen {
+  0%   { transform: translateX(-100%); }
+  100% { transform: translateX(220%); }
+}
+
+@keyframes rm-alert-breathe {
+  0%, 100% {
+    border-color: var(--rm-red);
+    box-shadow: 0 0 0 0 rgba(225, 6, 0, 0.12);
+  }
+  50% {
+    border-color: var(--clr-status-red);
+    box-shadow: 0 0 20px rgba(225, 6, 0, 0.24);
+  }
+}
+
+@keyframes rm-sector-pulse {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.55; }
+}
+
+@keyframes rm-trace-flow {
+  to { stroke-dashoffset: -420; }
+}
+
 .animate-fadeIn   { animation: fadeIn 0.4s var(--ease-out) both; }
 .animate-slideUp  { animation: slideUp 0.5s var(--ease-out) both; }
 .animate-slideDown{ animation: slideDown 0.4s var(--ease-out) both; }
@@ -265,4 +344,12 @@ h1, h2, h3, h4, h5 {
 /* ── Page transitions ────────────────────────────────────── */
 .page-enter {
   animation: slideUp 0.45s var(--ease-out) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

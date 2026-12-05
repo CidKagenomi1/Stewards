@@ -1,11 +1,18 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useShallow } from 'zustand/react/shallow';
 import { useRaceManagerStore } from '../../store/useRaceManagerStore.js';
 import Icon from '../../components/common/Icon.jsx';
 
 export default function CircuitsPage() {
   const navigate = useNavigate();
-  const { circuits, selectedCircuitId, selectCircuit } = useRaceManagerStore();
+  const { circuits, selectedCircuitId, selectCircuit } = useRaceManagerStore(
+    useShallow((state) => ({
+      circuits: state.circuits,
+      selectedCircuitId: state.selectedCircuitId,
+      selectCircuit: state.selectCircuit,
+    }))
+  );
   const [searchQuery, setSearchQuery] = useState('');
   const [gradeFilter, setGradeFilter] = useState('ALL');
 
@@ -31,7 +38,7 @@ export default function CircuitsPage() {
       <div className="rm-page-header">
         <div>
           <h1 className="rm-page-title">
-            <Icon name="globe" size={22} style={{ color: 'var(--clr-amber)' }} />
+            <Icon name="globe" size={22} className="rm-text-red" />
             <span>LOKASI SIRKUIT DUNIA (WORLD RACE LOCATIONS)</span>
           </h1>
           <p className="rm-page-desc">
@@ -39,29 +46,19 @@ export default function CircuitsPage() {
           </p>
         </div>
         <div>
-          <span className="rm-tag rm-tag-success">28 Sirkuit Terakreditasi</span>
+          <span className="rm-tag rm-tag-success">{circuits.length} Sirkuit Terakreditasi</span>
         </div>
       </div>
 
       {/* Filter & Search Bar */}
-      <div
-        style={{
-          display: 'flex',
-          gap: '14px',
-          alignItems: 'center',
-          marginBottom: '20px',
-          background: 'var(--clr-bg-card)',
-          padding: '12px 16px',
-          borderRadius: 'var(--radius-lg)',
-          border: '1px solid var(--clr-border-subtle)'
-        }}
-      >
+      <div className="rm-filter-bar">
         <div style={{ flexGrow: 1, position: 'relative', display: 'flex', alignItems: 'center' }}>
           <span style={{ position: 'absolute', left: '12px', color: 'var(--clr-text-muted)', display: 'flex', alignItems: 'center' }}>
             <Icon name="search" size={16} />
           </span>
           <input
             type="text"
+            aria-label="Cari sirkuit berdasarkan nama, negara, atau kota"
             placeholder="Cari sirkuit berdasarkan nama, negara, atau kota (Monza, Spa, Silverstone, Suzuka)..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
@@ -70,7 +67,7 @@ export default function CircuitsPage() {
           />
         </div>
 
-        <div style={{ display: 'flex', gap: '8px' }}>
+        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
           <button
             className={`rm-btn ${gradeFilter === 'ALL' ? 'rm-btn-primary' : 'rm-btn-outline'}`}
             onClick={() => setGradeFilter('ALL')}
@@ -99,7 +96,7 @@ export default function CircuitsPage() {
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fill, minmax(350px, 1fr))',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 320px), 1fr))',
           gap: '16px'
         }}
       >
@@ -109,11 +106,7 @@ export default function CircuitsPage() {
           return (
             <div
               key={circuit.id}
-              className="rm-circuit-card"
-              style={{
-                borderColor: isSelected ? 'var(--clr-amber)' : 'var(--clr-border-subtle)',
-                background: isSelected ? 'rgba(245, 166, 35, 0.04)' : 'var(--clr-bg-card)'
-              }}
+              className={`rm-circuit-card ${isSelected ? 'rm-selected-card' : ''}`}
             >
               <div>
                 {/* Header Card */}
@@ -121,7 +114,7 @@ export default function CircuitsPage() {
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                     <span style={{ fontSize: '20px' }}>{circuit.flag}</span>
                     <div>
-                      <h2 style={{ fontSize: '16px', fontWeight: 700, color: 'var(--clr-white-pure)', lineHeight: '1.2' }}>
+                      <h2 style={{ fontSize: '16px', fontWeight: 700, color: 'var(--clr-heading)', lineHeight: '1.2' }}>
                         {circuit.name}
                       </h2>
                       <div style={{ fontSize: '11px', color: 'var(--clr-text-secondary)', marginTop: '2px' }}>
@@ -141,26 +134,27 @@ export default function CircuitsPage() {
                     gridTemplateColumns: 'repeat(3, 1fr)',
                     gap: '6px',
                     margin: '10px 0',
-                    background: 'var(--clr-bg-elevated)',
+                    background: 'var(--rm-carbon-deep)',
+                    border: '1px solid var(--clr-border-subtle)',
                     padding: '8px',
-                    borderRadius: 'var(--radius-sm)'
+                    borderRadius: 'var(--rm-radius-sharp)'
                   }}
                 >
                   <div style={{ textAlign: 'center' }}>
                     <div style={{ fontSize: '10px', color: 'var(--clr-text-muted)', textTransform: 'uppercase' }}>Panjang</div>
-                    <div style={{ fontWeight: 700, color: 'var(--clr-amber)', fontSize: '13px', fontFeatureSettings: "'tnum' 1" }}>
+                    <div className="rm-text-yellow" style={{ fontWeight: 700, fontSize: '13px', fontFeatureSettings: "'tnum' 1" }}>
                       {circuit.lengthKm} km
                     </div>
                   </div>
                   <div style={{ textAlign: 'center' }}>
                     <div style={{ fontSize: '10px', color: 'var(--clr-text-muted)', textTransform: 'uppercase' }}>Tikungan</div>
-                    <div style={{ fontWeight: 700, color: '#38bdf8', fontSize: '13px', fontFeatureSettings: "'tnum' 1" }}>
+                    <div className="rm-text-blue" style={{ fontWeight: 700, fontSize: '13px', fontFeatureSettings: "'tnum' 1" }}>
                       {circuit.turns}
                     </div>
                   </div>
                   <div style={{ textAlign: 'center' }}>
                     <div style={{ fontSize: '10px', color: 'var(--clr-text-muted)', textTransform: 'uppercase' }}>Layout</div>
-                    <div style={{ fontWeight: 700, color: '#2ecc71', fontSize: '13px', fontFeatureSettings: "'tnum' 1" }}>
+                    <div className="rm-text-green" style={{ fontWeight: 700, fontSize: '13px', fontFeatureSettings: "'tnum' 1" }}>
                       {circuit.layouts.length} Opsi
                     </div>
                   </div>
@@ -168,7 +162,7 @@ export default function CircuitsPage() {
 
                 {/* Karakteristik */}
                 <div style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', marginBottom: '8px', lineHeight: '1.4' }}>
-                  <strong style={{ color: 'var(--clr-white-pure)' }}>Karakter:</strong> {circuit.characteristics}
+                  <strong style={{ color: 'var(--clr-heading)' }}>Karakter:</strong> {circuit.characteristics}
                 </div>
 
                 {/* Pilihan Layout */}
@@ -185,8 +179,8 @@ export default function CircuitsPage() {
                           display: 'flex',
                           justifyContent: 'space-between',
                           padding: '3px 6px',
-                          background: 'rgba(255, 255, 255, 0.02)',
-                          borderRadius: 'var(--radius-sm)',
+                          background: 'var(--rm-carbon-deep)',
+                          borderRadius: 'var(--rm-radius-sharp)',
                           fontFeatureSettings: "'tnum' 1"
                         }}
                       >
