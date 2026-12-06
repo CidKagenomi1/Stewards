@@ -82,42 +82,42 @@ export default function FinancePage() {
           </h2>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '10px 12px', background: 'var(--clr-bg-elevated)', borderRadius: 'var(--rm-radius-sharp)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', padding: '10px 12px', background: 'var(--clr-bg-elevated)', borderRadius: 'var(--rm-radius-sharp)' }}>
               <div>
                 <div style={{ fontWeight: 600, fontSize: '13px', color: 'var(--clr-heading)' }}>Hak Siar TV &amp; Streaming Global</div>
                 <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)' }}>Distribusi siaran internasional di 140+ negara</div>
               </div>
-              <div className="rm-text-green" style={{ fontWeight: 700, fontFamily: 'var(--font-heading)', fontSize: '15px', fontFeatureSettings: "'tnum' 1" }}>
+              <div className="rm-text-green" style={{ fontWeight: 700, fontFamily: 'var(--font-heading)', fontSize: '15px', fontFeatureSettings: "'tnum' 1", flexShrink: 0 }}>
                 +{formatCurrency(finances.tvBroadcastDeal)}
               </div>
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '10px 12px', background: 'var(--clr-bg-elevated)', borderRadius: 'var(--rm-radius-sharp)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', padding: '10px 12px', background: 'var(--clr-bg-elevated)', borderRadius: 'var(--rm-radius-sharp)' }}>
               <div>
                 <div style={{ fontWeight: 600, fontSize: '13px', color: 'var(--clr-heading)' }}>Sponsor Utama Seri (Title Sponsor)</div>
                 <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)' }}>Hak penamaan resmi kejuaraan dunia</div>
               </div>
-              <div className="rm-text-green" style={{ fontWeight: 700, fontFamily: 'var(--font-heading)', fontSize: '15px', fontFeatureSettings: "'tnum' 1" }}>
+              <div className="rm-text-green" style={{ fontWeight: 700, fontFamily: 'var(--font-heading)', fontSize: '15px', fontFeatureSettings: "'tnum' 1", flexShrink: 0 }}>
                 +{formatCurrency(finances.titleSponsorDeal)}
               </div>
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '10px 12px', background: 'var(--clr-bg-elevated)', borderRadius: 'var(--rm-radius-sharp)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', padding: '10px 12px', background: 'var(--clr-bg-elevated)', borderRadius: 'var(--rm-radius-sharp)' }}>
               <div>
                 <div style={{ fontWeight: 600, fontSize: '13px', color: 'var(--clr-heading)' }}>Biaya Izin Tuan Rumah (Sanctioning Fees)</div>
                 <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)' }}>Hak penyelenggaraan resmi Grand Prix</div>
               </div>
-              <div className="rm-text-green" style={{ fontWeight: 700, fontFamily: 'var(--font-heading)', fontSize: '15px', fontFeatureSettings: "'tnum' 1" }}>
+              <div className="rm-text-green" style={{ fontWeight: 700, fontFamily: 'var(--font-heading)', fontSize: '15px', fontFeatureSettings: "'tnum' 1", flexShrink: 0 }}>
                 +{formatCurrency(finances.hostSanctionFees)}
               </div>
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '10px 12px', background: 'var(--clr-bg-elevated)', borderRadius: 'var(--rm-radius-sharp)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', padding: '10px 12px', background: 'var(--clr-bg-elevated)', borderRadius: 'var(--rm-radius-sharp)' }}>
               <div>
                 <div style={{ fontWeight: 600, fontSize: '13px', color: 'var(--clr-heading)' }}>Iuran Lisensi Waralaba Tim</div>
                 <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)' }}>${(300_000).toLocaleString()} per tim aktif di grid</div>
               </div>
-              <div className="rm-text-green" style={{ fontWeight: 700, fontFamily: 'var(--font-heading)', fontSize: '15px', fontFeatureSettings: "'tnum' 1" }}>
+              <div className="rm-text-green" style={{ fontWeight: 700, fontFamily: 'var(--font-heading)', fontSize: '15px', fontFeatureSettings: "'tnum' 1", flexShrink: 0 }}>
                 +{formatCurrency(teams.filter(t => t.licenseActive).length * 300_000)}
               </div>
             </div>
@@ -136,6 +136,7 @@ export default function FinancePage() {
                 display: 'flex',
                 justifyContent: 'space-between',
                 alignItems: 'center',
+                gap: '12px',
                 padding: '9px 12px',
                 borderRadius: 'var(--rm-radius-sharp)',
                 border: '1px solid var(--clr-border-subtle)',
@@ -152,7 +153,8 @@ export default function FinancePage() {
                     fontWeight: 700,
                     fontFamily: 'var(--font-heading)',
                     fontSize: '14px',
-                    fontFeatureSettings: "'tnum' 1"
+                    fontFeatureSettings: "'tnum' 1",
+                    flexShrink: 0
                   }}
                 >
                   {tx.type === 'income' ? '+' : '-'}{formatCurrency(tx.amount)}

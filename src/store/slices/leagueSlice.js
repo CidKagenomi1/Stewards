@@ -7,6 +7,7 @@ import {
   INITIAL_CHARACTERISTICS,
   INITIAL_LIVE_RACE,
   INITIAL_NEWS_FEED,
+  MAX_ACTIVE_GRID_TEAMS,
 } from '../initialState.js';
 import {
   DEFAULT_SEASON_ROUNDS,
@@ -37,6 +38,7 @@ export const createLeagueSlice = (set, get) => ({
   // ── League Financials, Regulations, Teams & Issues ──
   finances: INITIAL_FINANCES,
   regulations: INITIAL_REGULATIONS,
+  customRegulationPresets: [],
   characteristics: INITIAL_CHARACTERISTICS,
   teams: INITIAL_TEAMS,
   issues: INITIAL_ISSUES,
@@ -49,6 +51,68 @@ export const createLeagueSlice = (set, get) => ({
 
   updateRegulations: (patch) => {
     set((state) => ({ regulations: { ...state.regulations, ...patch } }));
+  },
+
+  ratifyRegulations: (
+    nextRegulations,
+    { vetoUsed = false, changedCount = 0, controversyCount = 0, headline = '', summary = '' } = {}
+  ) => {
+    set((state) => {
+      const repDelta = vetoUsed ? -4 : controversyCount >= 3 ? -1 : 1;
+      const nextRep = Math.max(10, Math.min(100, (state.reputation ?? 80) + repDelta));
+      const newsTitle =
+        headline ||
+        (vetoUsed
+          ? `EXECUTIVE VETO: Commissioner Memaksakan Paket Regulasi Baru!`
+          : `REGULASI DISAHKAN: ${changedCount || 'Paket'} Aturan Teknis & Sportif Ditetapkan`);
+      const newsBody =
+        summary ||
+        (vetoUsed
+          ? `Commissioner menggunakan hak veto mutlak untuk mengesahkan ${changedCount} perubahan regulasi meski mendapat penolakan keras dari paddock (-4 Reputasi).`
+          : `Paket ${changedCount} perubahan regulasi resmi berlaku untuk Musim ${state.season} (${controversyCount} aturan kontroversial aktif).`);
+
+      return {
+        regulations: { ...state.regulations, ...nextRegulations },
+        reputation: nextRep,
+        newsFeed: [
+          {
+            id: 'news_reg_' + Date.now(),
+            week: (state.racesCompleted ?? 0) + 1,
+            headline: newsTitle,
+            category: vetoUsed ? 'Kontroversi' : 'Regulasi',
+            content: newsBody,
+          },
+          ...(state.newsFeed || []),
+        ],
+      };
+    });
+  },
+
+  saveCustomRegulationPreset: (name, patch) => {
+    const trimmed = String(name || '').trim().slice(0, 36);
+    if (!trimmed || !patch || typeof patch !== 'object') return false;
+    set((state) => {
+      const existing = Array.isArray(state.customRegulationPresets)
+        ? state.customRegulationPresets
+        : [];
+      const newPreset = {
+        id: 'custom_' + Date.now(),
+        label: trimmed,
+        patch: { ...patch },
+      };
+      return {
+        customRegulationPresets: [newPreset, ...existing].slice(0, 8),
+      };
+    });
+    return true;
+  },
+
+  deleteCustomRegulationPreset: (presetId) => {
+    set((state) => ({
+      customRegulationPresets: (state.customRegulationPresets || []).filter(
+        (p) => p.id !== presetId
+      ),
+    }));
   },
 
   updateProfile: ({ leagueName, commissionerName }) => {
@@ -208,11 +272,52 @@ export const createLeagueSlice = (set, get) => ({
   },
 
   toggleTeamLicense: (teamId) => {
-    set((state) => ({
+    const state = get();
+    const target = state.teams.find((t) => t.id === teamId);
+    if (!target) return false;
+
+    const activeCount = state.teams.filter((t) => t.licenseActive).length;
+    if (!target.licenseActive && activeCount >= MAX_ACTIVE_GRID_TEAMS) {
+      return false;
+    }
+
+    set({
       teams: state.teams.map((t) =>
         t.id === teamId ? { ...t, licenseActive: !t.licenseActive } : t
       ),
-    }));
+    });
+    return true;
+  },
+
+  renameTeam: (teamId, rawName) => {
+    const trimmed = String(rawName || '').trim().slice(0, 40);
+    if (!trimmed) return false;
+
+    const state = get();
+    const exists = state.teams.some((t) => t.id === teamId);
+    if (!exists) return false;
+
+    set({
+      teams: state.teams.map((t) => (t.id === teamId ? { ...t, name: trimmed } : t)),
+      driverStandings: (state.driverStandings || []).map((d) =>
+        d.teamId === teamId ? { ...d, teamName: trimmed } : d
+      ),
+      constructorStandings: (state.constructorStandings || []).map((c) =>
+        c.teamId === teamId ? { ...c, teamName: trimmed } : c
+      ),
+      issues: (state.issues || []).map((issue) =>
+        issue.teamId === teamId ? { ...issue, teamName: trimmed } : issue
+      ),
+      liveRace: state.liveRace
+        ? {
+            ...state.liveRace,
+            drivers: (state.liveRace.drivers || []).map((d) =>
+              d.teamId === teamId ? { ...d, teamName: trimmed } : d
+            ),
+          }
+        : state.liveRace,
+    });
+    return true;
   },
 
   startNextSeason: () => {

@@ -1,12 +1,26 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatCurrency, formatLapTime } from '../src/utils/formatters.js';
+import { formatCurrency, formatCompactCurrency, formatLapTime } from '../src/utils/formatters.js';
 
 describe('formatCurrency', () => {
   it('formats USD integers cleanly without decimals', () => {
     assert.equal(formatCurrency(125_000_000), '$125,000,000');
     assert.equal(formatCurrency(0), '$0');
     assert.equal(formatCurrency(null), '$0');
+  });
+});
+
+describe('formatCompactCurrency', () => {
+  it('formats USD amounts into compact readable strings', () => {
+    assert.equal(formatCompactCurrency(45_000_000), '$45M');
+    assert.equal(formatCompactCurrency(12_500_000), '$12.5M');
+    assert.equal(formatCompactCurrency(1_000_000_000), '$1B');
+    assert.equal(formatCompactCurrency(1_250_000_000), '$1.3B');
+    assert.equal(formatCompactCurrency(300_000), '$300K');
+    assert.equal(formatCompactCurrency(500), '$500');
+    assert.equal(formatCompactCurrency(0), '$0');
+    assert.equal(formatCompactCurrency(null), '$0');
+    assert.equal(formatCompactCurrency(-1_500_000), '-$1.5M');
   });
 });
 

@@ -1,48 +1,100 @@
 import React from 'react';
 import Icon from '../../../components/common/Icon.jsx';
+import OptionCardGroup from './OptionCardGroup.jsx';
 
-export default function FinanceBoPTab({ regulations, updateRegulation }) {
+const COST_CAP_OPTIONS = [
+  {
+    value: 'Hard Cost Cap (Ketat)',
+    title: 'Hard Cost Cap (Ketat)',
+    desc: 'Batas mutlak. Pelanggaran anggaran berujung pengurangan poin & sanksi keras.',
+    badges: [
+      { text: '+Privateer', tone: 'pos' },
+      { text: '-Factory', tone: 'neg' },
+    ],
+  },
+  {
+    value: 'Soft Cost Cap + Luxury Tax (Fleksibel)',
+    title: 'Soft Cap + Luxury Tax',
+    desc: 'Tim kaya boleh melampaui plafon dengan membayar pajak denda 15% ke kas liga.',
+    badges: [
+      { text: '+Kas Liga', tone: 'pos' },
+      { text: 'Fleksibel', tone: 'info' },
+    ],
+  },
+  {
+    value: 'Open Spending (Bebas Belanja Konglomerat)',
+    title: 'Open Spending (Tanpa Batas)',
+    desc: 'Tidak ada pembatasan anggaran. Tim kaya bebas membakar uang untuk R&D.',
+    controversial: true,
+    badges: [
+      { text: '++Factory', tone: 'pos' },
+      { text: '--Privateer', tone: 'neg' },
+    ],
+  },
+];
+
+const BOP_OPTIONS = [
+  {
+    value: 'Tanpa BoP (Kebebasan Murni)',
+    title: 'Tanpa BoP (Murni)',
+    desc: 'Tim tercepat berhak mendominasi tanpa penalti pemberat apa pun.',
+    badges: [{ text: '+Factory', tone: 'pos' }],
+  },
+  {
+    value: 'Success Ballast (+15kg per Menang)',
+    title: 'Success Ballast (+15kg)',
+    desc: 'Pemenang lomba mendapat pemberat agar persaingan papan atas tetap rapat.',
+    badges: [{ text: '25% Kompresi', tone: 'info' }],
+  },
+  {
+    value: 'Equalization Power/Weight AI',
+    title: 'AI Equalization',
+    desc: 'Penyesuaian tenaga & bobot dinamis setiap 3 seri untuk memangkas jarak grid.',
+    badges: [
+      { text: '45% Kompresi', tone: 'pos' },
+      { text: '-Factory', tone: 'neg' },
+    ],
+  },
+];
+
+export default function FinanceBoPTab({ regulations, updateRegulation, isAdvanced }) {
   return (
-    <div className="rm-grid-2">
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
       <div className="rm-card">
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '14px', borderBottom: '1px solid var(--clr-border-subtle)', paddingBottom: '10px' }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            marginBottom: '14px',
+            borderBottom: '1px solid var(--clr-border-subtle)',
+            paddingBottom: '10px',
+          }}
+        >
           <Icon name="finance" size={18} className="rm-text-red" />
           <h2 style={{ fontSize: '16px', fontWeight: 700, color: 'var(--clr-heading)' }}>
-            MODEL BATASAN ANGGARAN (COST CAP)
+            MODEL BATASAN ANGGARAN &amp; PENYEIMBANG PERFORMA (BoP)
           </h2>
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-          <div>
-            <label style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', display: 'block', marginBottom: '6px', fontWeight: 600 }}>
-              Filosofi Pembatasan Finansial Liga
-            </label>
-            <select
-              value={regulations.costCapModel || 'Soft Cost Cap + Luxury Tax (Fleksibel)'}
-              onChange={(e) => updateRegulation('costCapModel', e.target.value)}
-              className="rm-select"
-            >
-              <option value="Hard Cost Cap (Ketat)">
-                Hard Cost Cap — Batas keras mutlak. Kelebihan belanja di atas limit berujung diskualifikasi poin
-              </option>
-              <option value="Soft Cost Cap + Luxury Tax (Fleksibel)">
-                Soft Cost Cap + Luxury Tax — Tim kaya boleh melebihi batas, namun wajib membayar pajak denda 150% yang disetor ke kas liga
-              </option>
-              <option value="Open Spending (Bebas Belanja Konglomerat)">
-                Open Spending — Bebas tanpa batasan anggaran sama sekali. Siapa yang paling kaya memenangkan riset
-              </option>
-            </select>
-            <span style={{ fontSize: '11px', color: 'var(--clr-text-muted)', marginTop: '4px', display: 'block' }}>
-              Model Soft Cost Cap memberi kebebasan tim berbelanja sambil memperkaya kas liga.
-            </span>
-          </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
+          <OptionCardGroup
+            label="Filosofi Pembatasan Finansial Liga"
+            value={regulations.costCapModel || 'Soft Cost Cap + Luxury Tax (Fleksibel)'}
+            options={COST_CAP_OPTIONS}
+            onChange={(val) => updateRegulation('costCapModel', val)}
+            columns={3}
+          />
 
           <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
-              <span style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', fontWeight: 600 }}>
-                Nominal Batas Anggaran Operasional Tim:
+              <span style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', fontWeight: 700 }}>
+                Nominal Plafon Anggaran Operasional Tim:
               </span>
-              <span className="rm-text-yellow" style={{ fontWeight: 700, fontFamily: 'var(--font-heading)', fontSize: '16px', fontFeatureSettings: "'tnum' 1" }}>
+              <span
+                className="rm-text-yellow"
+                style={{ fontWeight: 800, fontFamily: 'var(--font-heading)', fontSize: '16px' }}
+              >
                 ${regulations.budgetCapMillions} Juta / Musim
               </span>
             </div>
@@ -56,17 +108,50 @@ export default function FinanceBoPTab({ regulations, updateRegulation }) {
               className="rm-range"
             />
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: 'var(--clr-text-muted)' }}>
-              <span>$80M (Papan Bawah Seimbang)</span>
+              <span>$80M (Hemat)</span>
               <span>$135M (Standar FIA)</span>
-              <span>$280M (Bebas Belanja Besar)</span>
+              <span>$280M (Konglomerat)</span>
             </div>
           </div>
 
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 0', borderTop: '1px solid var(--clr-border-subtle)' }}>
+          <OptionCardGroup
+            label="Kebijakan Penyetaraan Performa (Balance of Performance)"
+            value={regulations.balanceOfPerformance || 'Success Ballast (+15kg per Menang)'}
+            options={BOP_OPTIONS}
+            onChange={(val) => updateRegulation('balanceOfPerformance', val)}
+            columns={3}
+          />
+        </div>
+      </div>
+
+      {isAdvanced && (
+        <div className="rm-card rm-adv-banner">
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              marginBottom: '12px',
+              borderBottom: '1px solid var(--clr-border-subtle)',
+              paddingBottom: '10px',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <Icon name="shield" size={18} className="rm-text-green" />
+              <h2 style={{ fontSize: '15px', fontWeight: 700, color: 'var(--clr-heading)' }}>
+                PENGECUALIAN ANGGARAN &amp; AUDIT KOMPONEN
+              </h2>
+            </div>
+            <span className="rm-tag rm-tag-warning">Advanced Finance</span>
+          </div>
+
+          <div className="rm-toggle-row" style={{ borderTop: 'none', paddingTop: 0 }}>
             <div>
-              <div style={{ fontWeight: 600, fontSize: '13px', color: 'var(--clr-heading)' }}>Pengecualian Gaji Pembalap dari Cost Cap</div>
+              <div style={{ fontWeight: 600, fontSize: '13px', color: 'var(--clr-heading)' }}>
+                Pengecualian Gaji Pembalap dari Cost Cap
+              </div>
               <div style={{ fontSize: '12px', color: 'var(--clr-text-muted)' }}>
-                Bila dicentang, gaji pembalap bintang tidak memakan jatah riset dan pengembangan sasis mobil.
+                Gaji pembalap bintang tidak memakan jatah riset sasis tim.
               </div>
             </div>
             <input
@@ -77,57 +162,24 @@ export default function FinanceBoPTab({ regulations, updateRegulation }) {
             />
           </div>
 
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 0', borderTop: '1px solid var(--clr-border-subtle)' }}>
+          <div className="rm-toggle-row">
             <div>
-              <div style={{ fontWeight: 600, fontSize: '13px', color: 'var(--clr-heading)' }}>Pengecualian R&amp;D Powertrain Mesin</div>
+              <div style={{ fontWeight: 600, fontSize: '13px', color: 'var(--clr-heading)' }}>
+                Pengecualian R&amp;D Powertrain Mesin
+              </div>
               <div style={{ fontSize: '12px', color: 'var(--clr-text-muted)' }}>
-                Pabrikan mesin boleh mengembangkan teknologi mesin ramah lingkungan tanpa tercekik aturan cost cap.
+                Pabrikan bebas meriset mesin di luar batas Cost Cap (+8% kepuasan tim Pabrikan).
               </div>
             </div>
             <input
               type="checkbox"
-              checked={regulations.excludeEngineRnD || false}
+              checked={Boolean(regulations.excludeEngineRnD)}
               onChange={(e) => updateRegulation('excludeEngineRnD', e.target.checked)}
               className="rm-checkbox"
             />
           </div>
         </div>
-      </div>
-
-      <div className="rm-card">
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '14px', borderBottom: '1px solid var(--clr-border-subtle)', paddingBottom: '10px' }}>
-          <Icon name="shield" size={18} className="rm-text-green" />
-          <h2 style={{ fontSize: '16px', fontWeight: 700, color: 'var(--clr-heading)' }}>
-            PENYEIMBANG PERFORMA (BOP &amp; SUCCESS BALLAST)
-          </h2>
-        </div>
-
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-          <div>
-            <label style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', display: 'block', marginBottom: '6px', fontWeight: 600 }}>
-              Kebijakan Penyetaraan Performa (Balance of Performance)
-            </label>
-            <select
-              value={regulations.balanceOfPerformance || 'Success Ballast (+15kg per Menang)'}
-              onChange={(e) => updateRegulation('balanceOfPerformance', e.target.value)}
-              className="rm-select"
-            >
-              <option value="Tanpa BoP (Kebebasan Murni)">
-                Tanpa BoP — Murni keunggulan rekayasa. Tim terbaik berhak mendominasi tanpa hukuman penalti
-              </option>
-              <option value="Success Ballast (+15kg per Menang)">
-                Success Ballast — Tim pemenang balapan mendapat bobot pemberat +15 kg untuk menjaga persaingan tetap sengit
-              </option>
-              <option value="Equalization Power/Weight AI">
-                AI Equalization — Penyesuaian boost turbo dan bobot secara dinamis setiap 3 seri balapan
-              </option>
-            </select>
-            <span style={{ fontSize: '11px', color: 'var(--clr-text-muted)', marginTop: '4px', display: 'block' }}>
-              Success Ballast mencegah 1 tim memenangkan semua balapan berturut-turut tanpa perlawanan.
-            </span>
-          </div>
-        </div>
-      </div>
+      )}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useRaceManagerStore } from '../../store/useRaceManagerStore.js';
 import Icon from '../../components/common/Icon.jsx';
@@ -11,8 +11,19 @@ export default function InvestigationsPage() {
     }))
   );
   const [selectedIssueId, setSelectedIssueId] = useState(issues[0]?.id);
+  const listTopRef = useRef(null);
+  const detailPanelRef = useRef(null);
 
   const selectedIssue = issues.find(i => i.id === selectedIssueId) || issues[0];
+
+  const handleSelectIssue = (id) => {
+    setSelectedIssueId(id);
+    if (typeof window !== 'undefined' && window.matchMedia('(max-width: 960px)').matches) {
+      window.requestAnimationFrame(() => {
+        detailPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    }
+  };
 
   return (
     <div className="animate-fadeIn">
@@ -36,7 +47,7 @@ export default function InvestigationsPage() {
 
       <div className="rm-grid-split-investigations">
         {/* Kolom Kiri: Daftar Kasus */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+        <div ref={listTopRef} className="rm-detail-scroll-target" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
           {issues.map((issue) => {
             const isSelected = selectedIssue?.id === issue.id;
             const isPending = issue.status === 'investigating';
@@ -47,11 +58,11 @@ export default function InvestigationsPage() {
                 role="button"
                 tabIndex={0}
                 aria-pressed={isSelected}
-                onClick={() => setSelectedIssueId(issue.id)}
+                onClick={() => handleSelectIssue(issue.id)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
-                    setSelectedIssueId(issue.id);
+                    handleSelectIssue(issue.id);
                   }
                 }}
                 className={`rm-card ${isSelected ? 'rm-selected-card' : ''}`}
@@ -89,7 +100,14 @@ export default function InvestigationsPage() {
 
         {/* Kolom Kanan: Detail Berkas & Tombol Keputusan */}
         {selectedIssue && (
-          <div className="rm-card-featured rm-sticky-panel">
+          <div ref={detailPanelRef} className="rm-card-featured rm-sticky-panel rm-detail-scroll-target">
+            <button
+              type="button"
+              className="rm-btn rm-btn-ghost rm-mobile-back-to-list"
+              onClick={() => listTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+            >
+              ↑ Kembali ke Daftar Kasus
+            </button>
             <div style={{ borderBottom: '1px solid var(--clr-border-subtle)', paddingBottom: '14px', marginBottom: '14px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
                 <span className="rm-tag rm-tag-danger">{selectedIssue.category}</span>

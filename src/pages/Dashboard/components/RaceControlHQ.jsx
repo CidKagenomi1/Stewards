@@ -2,6 +2,8 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import Icon from '../../../components/common/Icon.jsx';
 import TrackTelemetryGraphic from '../../../components/common/TrackTelemetryGraphic.jsx';
+import { MIN_ACTIVE_GRID_TEAMS, MAX_ACTIVE_GRID_TEAMS } from '../../../store/initialState.js';
+import { getGridHeatModifier } from '../../../engine/raceSimulationEngine.js';
 
 const PROTOCOL_STEPS = [
   {
@@ -56,6 +58,9 @@ export default function RaceControlHQ({
   const topConstructors = (constructorStandings || []).slice(0, 3);
   const driverChamp = topDrivers[0];
   const constructorChamp = topConstructors[0];
+  const isGridValid =
+    activeTeamsCount >= MIN_ACTIVE_GRID_TEAMS && activeTeamsCount <= MAX_ACTIVE_GRID_TEAMS;
+  const gridHeat = getGridHeatModifier(activeTeamsCount);
   return (
     <div className="animate-fadeIn">
       {/* Page Header */}
@@ -69,10 +74,17 @@ export default function RaceControlHQ({
             Pusat komando penyelenggara kejuaraan <strong>{leagueName}</strong>. Atur konfigurasi seri Grand Prix, verifikasi grid, dan pimpin jalannya balapan.
           </p>
         </div>
-        <div>
-          <span className={`rm-tag ${activeTeamsCount > 0 ? 'rm-tag-success' : 'rm-tag-danger'}`}>
-            {activeTeamsCount > 0 ? 'Grid Siap Balap' : 'Grid Kosong'}
+        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+          <span className={`rm-tag ${isGridValid ? 'rm-tag-success' : 'rm-tag-danger'}`}>
+            {isGridValid
+              ? `Grid Siap (${activeTeamsCount}/${MAX_ACTIVE_GRID_TEAMS} Tim)`
+              : `Butuh ${MIN_ACTIVE_GRID_TEAMS}–${MAX_ACTIVE_GRID_TEAMS} Tim Aktif (${activeTeamsCount})`}
           </span>
+          {isGridValid && (
+            <span className="rm-tag rm-tag-purple" title="Semakin sedikit tim di grid, semakin panas balapannya">
+              {gridHeat.label}
+            </span>
+          )}
         </div>
       </div>
 
@@ -166,8 +178,12 @@ export default function RaceControlHQ({
                 <button
                   className="rm-btn rm-btn-primary rm-hq-start-btn"
                   onClick={startGrandPrix}
-                  disabled={activeTeamsCount === 0}
-                  title={activeTeamsCount === 0 ? 'Tidak dapat memulai balapan: aktifkan lisensi minimal 1 tim terlebih dahulu' : 'Mulai sesi Grand Prix'}
+                  disabled={!isGridValid}
+                  title={
+                    !isGridValid
+                      ? `Harus ada ${MIN_ACTIVE_GRID_TEAMS}–${MAX_ACTIVE_GRID_TEAMS} tim aktif di grid (saat ini: ${activeTeamsCount})`
+                      : 'Mulai sesi Grand Prix'
+                  }
                 >
                   <Icon name="play" size={15} />
                   <span>MULAI BALAPAN (START GRAND PRIX)</span>

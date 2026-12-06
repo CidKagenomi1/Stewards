@@ -1,148 +1,327 @@
 import React from 'react';
 import Icon from '../../../components/common/Icon.jsx';
+import OptionCardGroup from './OptionCardGroup.jsx';
 
-export default function AeroChassisTab({ regulations, updateRegulation }) {
+const AERO_CONCEPTS = [
+  {
+    value: 'Ground Effect Venturi (Minim Dirty Air)',
+    title: 'Ground Effect Venturi',
+    desc: 'Terowongan lantai menghisap mobil ke aspal, turbulensi belakang sangat minim.',
+    badges: [
+      { text: '++Overtake', tone: 'pos' },
+      { text: '+Grip', tone: 'pos' },
+    ],
+  },
+  {
+    value: 'Flat Bottom Klasik + High Wings',
+    title: 'Flat Bottom + High Wings',
+    desc: 'Mengandalkan sayap besar atas. Downforce tinggi tapi dirty air tebal.',
+    badges: [
+      { text: 'Klasik', tone: 'info' },
+      { text: '-Overtake', tone: 'neg' },
+    ],
+  },
+  {
+    value: 'Open Aero Freedom (Inovasi Terbuka)',
+    title: 'Open Aero Freedom',
+    desc: 'Diffuser bertingkat, bargeboard, dan vortex generator bebas dikembangkan.',
+    badges: [
+      { text: '+Cornering', tone: 'pos' },
+      { text: '+Biaya R&D', tone: 'warn' },
+    ],
+  },
+  {
+    value: 'Fan Car / Active Suction Floor',
+    title: '🌀 Fan Car (Active Suction)',
+    desc: 'Kipas hisap ala Brabham BT46B! Kecepatan tikungan ekstrem, tapi ban cepat hancur & rival protes.',
+    controversial: true,
+    badges: [
+      { text: '+++Cornering', tone: 'pos' },
+      { text: '+22% Aus Ban', tone: 'neg' },
+    ],
+  },
+];
+
+const ACTIVE_WING_OPTIONS = [
+  {
+    value: 'Dilarang Sayap Bergerak (Statis)',
+    title: 'Sayap Statis 100%',
+    desc: 'Semua elemen sayap wajib kaku tanpa bagian bergerak.',
+    badges: [{ text: 'Murni Mekanik', tone: 'info' }],
+  },
+  {
+    value: 'Hanya DRS Belakang (Gap <1.0s)',
+    title: 'DRS Belakang (<1.0s)',
+    desc: 'Flap belakang hanya terbuka di zona DRS saat mengejar lawan.',
+    badges: [{ text: '+Overtake', tone: 'pos' }],
+  },
+  {
+    value: 'Active Aerodynamics Bebas (Depan & Belakang Dinamis)',
+    title: 'Active Aero Depan & Belakang',
+    desc: 'Sayap depan-belakang menyesuaikan sudut otomatis untuk kecepatan puncak brutal.',
+    badges: [
+      { text: '++Top Speed', tone: 'pos' },
+      { text: '++Overtake', tone: 'pos' },
+    ],
+  },
+];
+
+const ATR_OPTIONS = [
+  {
+    value: 'Off (Bebas Terowongan Angin)',
+    title: 'Off (Bebas Wind Tunnel)',
+    desc: 'Tim kaya bebas menguji terowongan angin tanpa batas jam.',
+    badges: [{ text: '+Factory', tone: 'warn' }],
+  },
+  {
+    value: 'Balanced (ATR Standar)',
+    title: 'Balanced (ATR Standar)',
+    desc: 'Alokasi terowongan angin disesuaikan secara moderat.',
+    badges: [{ text: 'Standar', tone: 'info' }],
+  },
+  {
+    value: 'Aggressive Catch-Up (ATR)',
+    title: 'Aggressive Catch-Up',
+    desc: 'Tim papan bawah mendapat waktu terowongan angin 2x lebih banyak untuk mengejar.',
+    badges: [{ text: '+BoP Balance', tone: 'pos' }],
+  },
+];
+
+export default function AeroChassisTab({ regulations, updateRegulation, isAdvanced }) {
+  const weightKg = regulations.minCarWeightKg ?? 798;
+  const isUltraLight = weightKg < 660;
+
   return (
-    <div className="rm-grid-2">
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
       <div className="rm-card">
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '14px', borderBottom: '1px solid var(--clr-border-subtle)', paddingBottom: '10px' }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            marginBottom: '14px',
+            borderBottom: '1px solid var(--clr-border-subtle)',
+            paddingBottom: '10px',
+          }}
+        >
           <Icon name="car" size={18} className="rm-text-red" />
           <h2 style={{ fontSize: '16px', fontWeight: 700, color: 'var(--clr-heading)' }}>
-            FILOSOFI AERODINAMIKA &amp; SAYAP
+            FILOSOFI AERODINAMIKA &amp; BOBOT SASIS
           </h2>
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-          <div>
-            <label style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', display: 'block', marginBottom: '6px', fontWeight: 600 }}>
-              Konsep Lantai & Venturi Tunnels
-            </label>
-            <select
-              value={regulations.aeroConcept}
-              onChange={(e) => updateRegulation('aeroConcept', e.target.value)}
-              className="rm-select"
-            >
-              <option value="Ground Effect Venturi (Minim Dirty Air)">
-                Ground Effect Venturi — Mengisap mobil ke aspal melalui lantai, turbulensi belakang sangat minim
-              </option>
-              <option value="Flat Bottom Klasik + High Wings">
-                Flat Bottom Klasik — Mengandalkan sayap atas besar, downforce tinggi namun dirty air tebal
-              </option>
-              <option value="Open Aero Freedom (Inovasi Terbuka)">
-                Inovasi Aerodinamika Terbuka — Tim bebas mendesain diffuser bertingkat, bargeboard, dan vortex generator
-              </option>
-            </select>
-          </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
+          <OptionCardGroup
+            label="Konsep Lantai & Downforce"
+            value={regulations.aeroConcept}
+            options={AERO_CONCEPTS}
+            onChange={(val) => updateRegulation('aeroConcept', val)}
+            columns={2}
+          />
 
-          <div>
-            <label style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', display: 'block', marginBottom: '6px', fontWeight: 600 }}>
-              Regulasi Aerodinamika Aktif (Active Aero)
-            </label>
-            <select
-              value={regulations.aeroActiveWings || 'Hanya DRS Belakang (Gap <1.0s)'}
-              onChange={(e) => updateRegulation('aeroActiveWings', e.target.value)}
-              className="rm-select"
-            >
-              <option value="Dilarang Sayap Bergerak (Statis)">Dilarang — Sayap harus statis dan kaku 100% tanpa bagian bergerak</option>
-              <option value="Hanya DRS Belakang (Gap <1.0s)">DRS Terbatas — Sayap belakang hanya boleh terbuka di zona resmi jika jarak &lt;1.0s</option>
-              <option value="Active Aerodynamics Bebas (Depan & Belakang Dinamis)">
-                Active Aero Bebas — Flap sayap depan dan belakang otomatis menyesuaikan sudut saat pengereman dan trek lurus
-              </option>
-            </select>
-          </div>
+          <OptionCardGroup
+            label="Regulasi Sayap Aktif (Active Wings)"
+            value={regulations.aeroActiveWings || 'Hanya DRS Belakang (Gap <1.0s)'}
+            options={ACTIVE_WING_OPTIONS}
+            onChange={(val) => updateRegulation('aeroActiveWings', val)}
+            columns={3}
+          />
 
           <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
-              <span style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', fontWeight: 600 }}>
-                Toleransi Kelenturan Sayap (Flexi-Wing Elasticity):
-              </span>
-              <span className="rm-text-yellow" style={{ fontWeight: 700, fontFamily: 'var(--font-heading)', fontFeatureSettings: "'tnum' 1" }}>
-                Maks {regulations.flexiWingToleranceMm || 8} mm
-              </span>
-            </div>
-            <input
-              type="range"
-              min="2"
-              max="25"
-              step="1"
-              value={regulations.flexiWingToleranceMm || 8}
-              onChange={(e) => updateRegulation('flexiWingToleranceMm', Number(e.target.value))}
-              className="rm-range"
-            />
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: 'var(--clr-text-muted)' }}>
-              <span>2 mm (Uji Statis Ultra Ketat)</span>
-              <span>8 mm (Standar)</span>
-              <span>25 mm (Celah Aero Fleksibel Bebas)</span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="rm-card">
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '14px', borderBottom: '1px solid var(--clr-border-subtle)', paddingBottom: '10px' }}>
-          <Icon name="sliders" size={18} className="rm-text-yellow" />
-          <h2 style={{ fontSize: '16px', fontWeight: 700, color: 'var(--clr-heading)' }}>
-            SASIS, BOBOT &amp; ELEKTRONIK KONTROL
-          </h2>
-        </div>
-
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-          <div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
-              <span style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', fontWeight: 600 }}>
+              <span style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', fontWeight: 700 }}>
                 Ambang Bobot Minimum Mobil (Termasuk Driver):
               </span>
-              <span className="rm-text-yellow" style={{ fontWeight: 700, fontFamily: 'var(--font-heading)', fontSize: '15px', fontFeatureSettings: "'tnum' 1" }}>
-                {regulations.minCarWeightKg} kg
+              <span
+                className={isUltraLight ? 'rm-text-red' : 'rm-text-yellow'}
+                style={{ fontWeight: 800, fontFamily: 'var(--font-heading)', fontSize: '15px' }}
+              >
+                {weightKg} kg {isUltraLight ? '— ⚠️ Ultra-Lightweight (Kontroversial)' : ''}
               </span>
             </div>
             <input
               type="range"
-              min="660"
+              min="580"
               max="850"
-              step="2"
-              value={regulations.minCarWeightKg}
+              step="4"
+              value={weightKg}
               onChange={(e) => updateRegulation('minCarWeightKg', Number(e.target.value))}
               className="rm-range"
             />
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: 'var(--clr-text-muted)' }}>
-              <span>660 kg (Lincah & Ringan)</span>
-              <span>798 kg (Standar Halo Titanium)</span>
-              <span>850 kg (Struktur Tambahan)</span>
+              <span>580 kg (Sangat Ringan / Bahaya)</span>
+              <span>690 kg (Era V10)</span>
+              <span>798 kg (Standar Halo)</span>
+              <span>850 kg (Berat)</span>
             </div>
-          </div>
-
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 0', borderTop: '1px solid var(--clr-border-subtle)' }}>
-            <div>
-              <div style={{ fontWeight: 600, fontSize: '13px', color: 'var(--clr-heading)' }}>Suspensi Aktif (Computerized Active Suspension)</div>
-              <div style={{ fontSize: '12px', color: 'var(--clr-text-muted)' }}>
-                Sistem hidrolik terkomputerisasi yang menjaga ground clearance mobil tetap sempurna di semua tikungan.
-              </div>
-            </div>
-            <input
-              type="checkbox"
-              checked={regulations.activeSuspensionAllowed || false}
-              onChange={(e) => updateRegulation('activeSuspensionAllowed', e.target.checked)}
-              className="rm-checkbox"
-            />
-          </div>
-
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 0', borderTop: '1px solid var(--clr-border-subtle)' }}>
-            <div>
-              <div style={{ fontWeight: 600, fontSize: '13px', color: 'var(--clr-heading)' }}>Bantuan Traksi Elektronik (Traction Control)</div>
-              <div style={{ fontSize: '12px', color: 'var(--clr-text-muted)' }}>
-                Mencegah ban spin saat keluar tikungan. Mempermudah pembalap pemula namun mengurangi manuver drift terampil.
-              </div>
-            </div>
-            <input
-              type="checkbox"
-              checked={regulations.tractionControlAllowed || false}
-              onChange={(e) => updateRegulation('tractionControlAllowed', e.target.checked)}
-              className="rm-checkbox"
-            />
           </div>
         </div>
       </div>
+
+      {isAdvanced && (
+        <div className="rm-grid-2">
+          <div className="rm-card rm-adv-banner">
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                marginBottom: '14px',
+                borderBottom: '1px solid var(--clr-border-subtle)',
+                paddingBottom: '10px',
+              }}
+            >
+              <Icon name="sliders" size={18} className="rm-text-yellow" />
+              <h2 style={{ fontSize: '15px', fontWeight: 700, color: 'var(--clr-heading)' }}>
+                TOLERANSI AERO, ATR &amp; ELEKTRONIK
+              </h2>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+              <div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
+                  <span style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', fontWeight: 700 }}>
+                    Toleransi Kelenturan Sayap (Flexi-Wing):
+                  </span>
+                  <span className="rm-text-yellow" style={{ fontWeight: 700, fontFamily: 'var(--font-heading)' }}>
+                    Maks {regulations.flexiWingToleranceMm || 8} mm
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min="2"
+                  max="25"
+                  step="1"
+                  value={regulations.flexiWingToleranceMm || 8}
+                  onChange={(e) => updateRegulation('flexiWingToleranceMm', Number(e.target.value))}
+                  className="rm-range"
+                />
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: 'var(--clr-text-muted)' }}>
+                  <span>2 mm (Ultra Ketat)</span>
+                  <span>8 mm (Standar)</span>
+                  <span>25 mm (Celah Fleksibel)</span>
+                </div>
+              </div>
+
+              <OptionCardGroup
+                label="Pembatasan Terowongan Angin (ATR Handicap)"
+                value={regulations.aeroTestingHandicap || 'Balanced (ATR Standar)'}
+                options={ATR_OPTIONS}
+                onChange={(val) => updateRegulation('aeroTestingHandicap', val)}
+                columns={3}
+              />
+
+              <div className="rm-toggle-row">
+                <div>
+                  <div style={{ fontWeight: 600, fontSize: '13px', color: 'var(--clr-heading)' }}>
+                    Suspensi Aktif (Active Suspension)
+                  </div>
+                  <div style={{ fontSize: '12px', color: 'var(--clr-text-muted)' }}>
+                    Hidrolik komputer menjaga ground clearance stabil (+0.4G cornering, biaya tim naik).
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={Boolean(regulations.activeSuspensionAllowed)}
+                  onChange={(e) => updateRegulation('activeSuspensionAllowed', e.target.checked)}
+                  className="rm-checkbox"
+                />
+              </div>
+
+              <div className="rm-toggle-row">
+                <div>
+                  <div style={{ fontWeight: 600, fontSize: '13px', color: 'var(--clr-heading)' }}>
+                    Traction Control Elektronik
+                  </div>
+                  <div style={{ fontSize: '12px', color: 'var(--clr-text-muted)' }}>
+                    Mencegah ban selip saat akselerasi keluar tikungan (-6% Insiden).
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={Boolean(regulations.tractionControlAllowed)}
+                  onChange={(e) => updateRegulation('tractionControlAllowed', e.target.checked)}
+                  className="rm-checkbox"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="rm-card rm-adv-banner">
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                marginBottom: '14px',
+                borderBottom: '1px solid var(--clr-border-subtle)',
+                paddingBottom: '10px',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <Icon name="alert-triangle" size={18} className="rm-text-yellow" />
+                <h2 style={{ fontSize: '15px', fontWeight: 700, color: 'var(--clr-heading)' }}>
+                  RAW COCKPIT &amp; KONTROL PEMBALAP
+                </h2>
+              </div>
+              <span className="rm-tag rm-tag-warning">Kontroversial</span>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+              <div className="rm-toggle-row" style={{ borderTop: 'none', paddingTop: 0 }}>
+                <div>
+                  <div style={{ fontWeight: 700, fontSize: '13px', color: 'var(--clr-heading)' }}>
+                    Manual Gearbox Wajib (H-Pattern &amp; Kopling)
+                  </div>
+                  <div style={{ fontSize: '12px', color: 'var(--clr-text-muted)' }}>
+                    Larang paddle-shift semiotomatis! Bobot skill pembalap naik +12%, rawan miss-shift &amp; spin (+6% Insiden, +10% Fans).
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={Boolean(regulations.manualGearboxRequired)}
+                  onChange={(e) => updateRegulation('manualGearboxRequired', e.target.checked)}
+                  className="rm-checkbox"
+                />
+              </div>
+
+              <div className="rm-toggle-row">
+                <div>
+                  <div style={{ fontWeight: 700, fontSize: '13px', color: 'var(--clr-heading)' }}>
+                    Cockpit Manual Override (Boost &amp; Sayap Bebas)
+                  </div>
+                  <div style={{ fontSize: '12px', color: 'var(--clr-text-muted)' }}>
+                    Pembalap memegang tombol boost &amp; sudut sayap secara manual dari kokpit! Pace lebih cepat, risiko DNF &amp; crash naik.
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={Boolean(regulations.cockpitManualOverride)}
+                  onChange={(e) => updateRegulation('cockpitManualOverride', e.target.checked)}
+                  className="rm-checkbox"
+                />
+              </div>
+
+              <div className="rm-toggle-row">
+                <div>
+                  <div style={{ fontWeight: 700, fontSize: '13px', color: 'var(--clr-heading)' }}>
+                    Larangan Instruksi Radio (Total Radio Coaching Ban)
+                  </div>
+                  <div style={{ fontSize: '12px', color: 'var(--clr-text-muted)' }}>
+                    Insinyur dilarang mendikte strategi &amp; manajemen ban. Pembalap putuskan sendiri (+8% Driver Weight, picu drama pit stop!).
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={Boolean(regulations.radioCoachingBan)}
+                  onChange={(e) => updateRegulation('radioCoachingBan', e.target.checked)}
+                  className="rm-checkbox"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

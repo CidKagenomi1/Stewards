@@ -4,7 +4,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useRaceManagerStore } from '../../store/useRaceManagerStore.js';
 import RMLogo from '../common/RMLogo.jsx';
 import Icon from '../common/Icon.jsx';
-import { formatCurrency } from '../../utils/formatters.js';
+import { formatCurrency, formatCompactCurrency } from '../../utils/formatters.js';
 
 export default function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -69,7 +69,9 @@ export default function Navbar() {
           {isRacing && (
             <div className="rm-live-badge">
               <span className="rm-live-dot" />
-              <span>LIVE GP: LAP {lap}/{totalLaps}</span>
+              <span>
+                <span className="rm-hide-mobile">LIVE GP: </span>LAP {lap}/{totalLaps}
+              </span>
             </div>
           )}
 
@@ -79,7 +81,8 @@ export default function Navbar() {
             <div>
               <div className="rm-stat-chip-label">Kas Asosiasi</div>
               <div className="rm-stat-chip-val" style={{ color: 'var(--clr-status-green)' }}>
-                {formatCurrency(funds)}
+                <span className="rm-hide-mobile">{formatCurrency(funds)}</span>
+                <span className="rm-show-mobile">{formatCompactCurrency(funds)}</span>
               </div>
             </div>
           </div>
@@ -113,6 +116,23 @@ export default function Navbar() {
         className={`rm-mobile-nav-drawer ${mobileMenuOpen ? 'open' : ''}`}
         aria-label="Menu navigasi mobile"
       >
+        <div className="rm-mobile-drawer-stats">
+          <div className="rm-mobile-drawer-stat-box">
+            <div className="rm-stat-chip-label">Kas Asosiasi</div>
+            <div className="rm-stat-chip-val" style={{ color: 'var(--clr-status-green)' }}>
+              {formatCurrency(funds)}
+            </div>
+          </div>
+          <div className="rm-mobile-drawer-stat-box">
+            <div className="rm-stat-chip-label">Integritas</div>
+            <div
+              className="rm-stat-chip-val"
+              style={{ color: reputation >= 75 ? 'var(--clr-status-blue)' : 'var(--clr-status-red)' }}
+            >
+              {reputation}%
+            </div>
+          </div>
+        </div>
         {navLinks.map((item) => (
           <NavLink
             key={item.to}

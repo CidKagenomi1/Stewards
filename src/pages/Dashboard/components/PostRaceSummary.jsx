@@ -16,6 +16,7 @@ export default function PostRaceSummary({ liveRace, onExit }) {
     unnecessaryNeutralizationLaps = 0,
     redFlagRule = null,
     reputationDelta = 3,
+    dramaHighlights = [],
   } = liveRace;
 
   const isLoss = financialReward < 0;
@@ -122,6 +123,34 @@ export default function PostRaceSummary({ liveRace, onExit }) {
             </div>
           </div>
         </div>
+
+        {/* Drama & Major Incident Highlights */}
+        {dramaHighlights.length > 0 && (
+          <div className="rm-drama-summary-box">
+            <div className="rm-drama-summary-head">
+              <span>SOROTAN DRAMA &amp; INSIDEN SERI</span>
+              <span className="rm-tag rm-tag-purple">{dramaHighlights.length} Momen Kunci</span>
+            </div>
+            <div className="rm-drama-summary-list">
+              {dramaHighlights.slice(0, 5).map((item) => (
+                <div key={item.id} className="rm-drama-summary-item">
+                  <span
+                    className={`rm-tag ${
+                      item.category === 'CRASH' || item.category === 'DSQ'
+                        ? 'rm-tag-danger'
+                        : 'rm-tag-purple'
+                    }`}
+                  >
+                    Lap {item.lap} • {item.category}
+                  </span>
+                  <span>
+                    <strong>{item.title}</strong> — {item.detail}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Race Classification & Points Awarded Table */}
         {raceClassification.length > 0 && (

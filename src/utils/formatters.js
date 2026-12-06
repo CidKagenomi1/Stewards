@@ -12,6 +12,29 @@ export function formatCurrency(amount) {
 }
 
 /**
+ * Formats a numeric dollar amount in compact form (e.g. $45M, $12.5M, $300K).
+ */
+export function formatCompactCurrency(amount) {
+  const numeric = Number(amount);
+  const safe = Number.isFinite(numeric) ? numeric : 0;
+  const sign = safe < 0 ? '-' : '';
+  const abs = Math.abs(safe);
+
+  const trimZero = (val) => val.toFixed(1).replace(/\.0$/, '');
+
+  if (abs >= 1_000_000_000) {
+    return `${sign}$${trimZero(abs / 1_000_000_000)}B`;
+  }
+  if (abs >= 1_000_000) {
+    return `${sign}$${trimZero(abs / 1_000_000)}M`;
+  }
+  if (abs >= 1_000) {
+    return `${sign}$${trimZero(abs / 1_000)}K`;
+  }
+  return `${sign}$${Math.round(abs)}`;
+}
+
+/**
  * Formats a duration in seconds to MM:SS.
  */
 export function formatLapTime(seconds) {

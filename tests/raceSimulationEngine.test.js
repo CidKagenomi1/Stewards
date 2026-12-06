@@ -11,6 +11,7 @@ import {
   getTyreCompoundPaceDelta,
   shouldDriverPit,
   simulateRaceLap,
+  getGridHeatModifier,
 } from '../src/engine/raceSimulationEngine.js';
 
 function createTestGrid() {
@@ -208,5 +209,50 @@ describe('raceSimulationEngine (G2 & G3)', () => {
       allowFastestLapBonus: false,
     });
     assert.equal(zeroPoints.classification[0].totalPoints, 0);
+  });
+
+  it('simulates full 30-driver grid cleanly and reports mechanicalDnfs with varied reasons', () => {
+    const grid = createTestGrid();
+    assert.equal(grid.length, 30);
+
+    const step = simulateRaceLap({
+      drivers: grid,
+      lap: 3,
+      totalLaps: 15,
+      baseLapDuration: 74,
+      trackCondition: 'Dry',
+      safetyCar: 'Green Flag',
+      mods: {
+        lapPaceMultiplier: 1,
+        tyreWearMultiplier: 1,
+        overtakeVariance: 6.5,
+        mechanicalDnfChance: 0.95,
+      },
+      regulations: INITIAL_REGULATIONS,
+      trackHazardLevel: 0,
+      unnecessaryNeutralizationLaps: 0,
+      raceExcitement: 78,
+      rng: () => 0.05,
+    });
+
+    assert.equal(step.drivers.length, 30);
+    assert.ok(step.mechanicalDnfs.length >= 1);
+    assert.ok(typeof step.mechanicalDnfs[0].reason === 'string' && step.mechanicalDnfs[0].reason.length > 0);
+  });
+
+  it('scales grid heat intensity higher when fewer teams (10 vs 11 vs 12) are active', () => {
+    const heat10 = getGridHeatModifier(10);
+    const heat11 = getGridHeatModifier(11);
+    const heat12 = getGridHeatModifier(12);
+
+    assert.equal(heat10.level, 'super_hot');
+    assert.equal(heat11.level, 'hot');
+    assert.equal(heat12.level, 'standard');
+    assert.ok(heat10.incidentBonus > heat11.incidentBonus);
+    assert.ok(heat11.incidentBonus > heat12.incidentBonus);
+    assert.ok(heat10.overtakeVarianceBonus > heat11.overtakeVarianceBonus);
+    assert.ok(heat11.overtakeVarianceBonus > heat12.overtakeVarianceBonus);
+    assert.ok(heat10.excitementBonus > heat11.excitementBonus);
+    assert.ok(heat11.excitementBonus > heat12.excitementBonus);
   });
 });

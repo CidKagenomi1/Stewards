@@ -1,173 +1,419 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useRaceManagerStore } from '../../store/useRaceManagerStore.js';
 import Icon from '../../components/common/Icon.jsx';
-import { REGULATION_PRESETS } from './regulationPresets.js';
+import {
+  evaluatePaddockReaction,
+  evaluateRegulationTelemetry,
+} from '../../engine/regulationModifiers.js';
+import {
+  REGULATION_PRESETS,
+  generateChaosRegulations,
+} from './regulationPresets.js';
+import RegulationTelemetryPanel from './components/RegulationTelemetryPanel.jsx';
 import PowertrainTab from './components/PowertrainTab.jsx';
 import AeroChassisTab from './components/AeroChassisTab.jsx';
 import FinanceBoPTab from './components/FinanceBoPTab.jsx';
 import SportingTab from './components/SportingTab.jsx';
+import '../../styles/regulations.css';
 
 const TABS = [
   { id: 'powertrain', label: '1. Powertrain & Mesin', icon: 'zap' },
-  { id: 'aero', label: '2. Aerodinamika & Sasis', icon: 'car' },
+  { id: 'aero', label: '2. Aero, Sasis & Kokpit', icon: 'car' },
   { id: 'finance', label: '3. Anggaran, Cost Cap & BoP', icon: 'finance' },
   { id: 'sporting', label: '4. Format Balapan & Ban', icon: 'flag' },
 ];
 
+function computeChangedKeys(draft, active) {
+  const keys = new Set([
+    ...Object.keys(draft || {}),
+    ...Object.keys(active || {}),
+  ]);
+  const changed = [];
+  keys.forEach((k) => {
+    const a = draft?.[k];
+    const b = active?.[k];
+    if (Array.isArray(a) || Array.isArray(b)) {
+      if (JSON.stringify(a) !== JSON.stringify(b)) changed.push(k);
+    } else if (a !== b) {
+      changed.push(k);
+    }
+  });
+  return changed;
+}
+
 export default function RegulationsPage() {
-  const { regulations, season, updateRegulation, updateRegulations } = useRaceManagerStore(
+  const {
+    regulations,
+    characteristics,
+    teams,
+    season,
+    customRegulationPresets,
+    ratifyRegulations,
+    saveCustomRegulationPreset,
+    deleteCustomRegulationPreset,
+  } = useRaceManagerStore(
     useShallow((state) => ({
       regulations: state.regulations,
+      characteristics: state.characteristics,
+      teams: state.teams,
       season: state.season,
-      updateRegulation: state.updateRegulation,
-      updateRegulations: state.updateRegulations,
+      customRegulationPresets: state.customRegulationPresets || [],
+      ratifyRegulations: state.ratifyRegulations,
+      saveCustomRegulationPreset: state.saveCustomRegulationPreset,
+      deleteCustomRegulationPreset: state.deleteCustomRegulationPreset,
     }))
   );
+
+  const [mode, setMode] = useState('standard');
   const [activeTab, setActiveTab] = useState('powertrain');
+  const [draft, setDraft] = useState(() => ({ ...regulations }));
+  const [showSaveForm, setShowSaveForm] = useState(false);
+  const [presetName, setPresetName] = useState('');
+  const [ratifyNotice, setRatifyNotice] = useState('');
 
-  const isOpenFormula = regulations.engineFormula?.includes('Open') || regulations.engineFormula?.includes('Bebas');
-  const isV10 = regulations.engineFormula?.includes('V10') || regulations.rpmLimit?.includes('18,000') || regulations.rpmLimit?.includes('Tanpa');
-  const isGroundEffect = regulations.aeroConcept?.includes('Ground Effect');
-  const isRefueling = regulations.refuelingPermitted;
+  useEffect(() => {
+    setDraft({ ...regulations });
+  }, [regulations]);
 
-  const fanExcitement = Math.min(99, 70 + (isV10 ? 15 : 0) + (isRefueling ? 6 : 0) + (isOpenFormula ? 8 : 0));
-  const overtakePotential = isGroundEffect ? 'Sangat Tinggi (Dirty Air Minim)' : regulations.aeroActiveWings?.includes('Active') ? 'Tinggi (Active Aero)' : 'Moderat';
-  const loopholeRisk = (regulations.flexiWingToleranceMm || 8) > 12 ? 'Tinggi (Banyak Celah Aero)' : (regulations.costCapModel?.includes('Luxury') ? 'Moderat' : 'Terkontrol');
+  const updateDraftField = (key, value) => {
+    setDraft((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const applyDraftPatch = (patch) => {
+    setDraft((prev) => ({ ...prev, ...patch }));
+  };
+
+  const changedKeys = useMemo(
+    () => computeChangedKeys(draft, regulations),
+    [draft, regulations]
+  );
+  const isDirty = changedKeys.length > 0;
+
+  const telemetry = useMemo(
+    () => evaluateRegulationTelemetry(draft, characteristics),
+    [draft, characteristics]
+  );
+  const baselineTelemetry = useMemo(
+    () => evaluateRegulationTelemetry(regulations, characteristics),
+    [regulations, characteristics]
+  );
+  const paddock = useMemo(
+    () => evaluatePaddockReaction(draft, teams),
+    [draft, teams]
+  );
+  const baselinePaddock = useMemo(
+    () => evaluatePaddockReaction(regulations, teams),
+    [regulations, teams]
+  );
+
+  const handleRatify = (forceVeto = false) => {
+    if (!isDirty) return;
+    const controversyCount = telemetry.controversialFlags.length;
+    const vetoUsed = Boolean(forceVeto && paddock.needsVeto);
+    ratifyRegulations(draft, {
+      vetoUsed,
+      changedCount: changedKeys.length,
+      controversyCount,
+    });
+    setRatifyNotice(
+      vetoUsed
+        ? 'Executive Veto disahkan! Regulasi dipaksakan ke grid (-4 Reputasi).'
+        : `Paket ${changedKeys.length} perubahan regulasi resmi disahkan untuk Musim ${season}!`
+    );
+    window.setTimeout(() => setRatifyNotice(''), 4000);
+  };
+
+  const handleSavePreset = (e) => {
+    e.preventDefault();
+    if (!presetName.trim()) return;
+    const ok = saveCustomRegulationPreset(presetName, draft);
+    if (ok) {
+      setPresetName('');
+      setShowSaveForm(false);
+    }
+  };
 
   return (
-    <div className="animate-fadeIn">
-      {/* Header */}
+    <div>
+      {/* Header + Mode Switcher */}
       <div className="rm-page-header">
         <div>
           <h1 className="rm-page-title">
             <Icon name="book" size={22} className="rm-text-red" />
-            <span>BUKU KETETAPAN REGULASI DUNIA (TECHNICAL &amp; SPORTING CODE)</span>
+            <span>BUKU KETETAPAN REGULASI &amp; BLUEPRINT MOBIL</span>
           </h1>
           <p className="rm-page-desc">
-            Sebagai World Motorsport Commissioner, kamu memiliki wewenang penuh menetapkan arsitektur mesin, kebebasan aerodinamika, model pembatasan anggaran, dan format sportivitas liga. Aturan tidak kaku dan dapat disesuaikan secara fleksibel.
+            Racik aturan teknis dan sportivitas liga sebagai Commissioner. Gunakan{' '}
+            <strong>Mode Standar</strong> untuk pengaturan cepat, atau buka{' '}
+            <strong>Mode Advanced (Pro)</strong> untuk meracik volume mesin, konfigurasi silinder, &amp; aturan kontroversial.
           </p>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <span className="rm-tag rm-tag-info">Ketetapan Musim {season}</span>
+
+        <div className="rm-reg-header-actions">
+          <span className="rm-tag rm-tag-info">Musim {season}</span>
+          <div className="rm-mode-toggle" role="group" aria-label="Mode editor regulasi">
+            <button
+              type="button"
+              onClick={() => setMode('standard')}
+              className={`rm-mode-btn ${mode === 'standard' ? 'active' : ''}`}
+            >
+              <Icon name="sliders" size={13} />
+              <span>Mode Standar</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode('advanced')}
+              className={`rm-mode-btn ${mode === 'advanced' ? 'active-pro' : ''}`}
+            >
+              <Icon name="zap" size={13} />
+              <span>Mode Advanced (Pro)</span>
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* Preset Filosofi Cepat */}
-      <div
-        className="rm-card"
-        style={{
-          marginBottom: '20px',
-          background: 'var(--clr-bg-card)',
-          border: '1px solid var(--clr-border-subtle)',
-          padding: '14px 18px',
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: '12px'
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <Icon name="sliders" size={16} className="rm-text-red" />
-          <span style={{ fontSize: '13px', fontWeight: 700, fontFamily: 'var(--font-heading)', color: 'var(--clr-heading)' }}>
-            PRESET FILOSOFI REGULASI CEPAT:
-          </span>
+      {ratifyNotice && (
+        <div
+          className="rm-card"
+          style={{
+            marginBottom: '14px',
+            padding: '10px 16px',
+            borderColor: 'var(--clr-status-green)',
+            background: 'rgba(0, 210, 106, 0.12)',
+            color: '#6ee7b7',
+            fontWeight: 700,
+            fontSize: '13px',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+          }}
+        >
+          <Icon name="check" size={16} />
+          <span>{ratifyNotice}</span>
+        </div>
+      )}
+
+      {/* Preset Bar & Chaos / Save */}
+      <div className="rm-preset-bar">
+        <div className="rm-preset-top">
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <Icon name="sliders" size={16} className="rm-text-red" />
+            <span
+              style={{
+                fontSize: '13px',
+                fontWeight: 700,
+                fontFamily: 'var(--font-heading)',
+                color: 'var(--clr-heading)',
+              }}
+            >
+              PRESET FILOSOFI REGULASI &amp; EKSPERIMEN:
+            </span>
+          </div>
+
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+            <button
+              type="button"
+              className="rm-btn rm-btn-outline"
+              style={{ fontSize: '12px', padding: '5px 10px' }}
+              onClick={() => {
+                setMode('advanced');
+                applyDraftPatch(generateChaosRegulations());
+              }}
+              title="Acak parameter teknis & kontroversial secara otomatis"
+            >
+              🎲 Acak Chaos
+            </button>
+
+            <button
+              type="button"
+              className="rm-btn rm-btn-outline"
+              style={{ fontSize: '12px', padding: '5px 10px' }}
+              onClick={() => setShowSaveForm((prev) => !prev)}
+            >
+              💾 Simpan Preset
+            </button>
+          </div>
         </div>
 
-        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+        <div className="rm-preset-list">
           {REGULATION_PRESETS.map((preset) => (
             <button
               key={preset.id}
-              className="rm-btn rm-btn-outline"
-              style={{ fontSize: '12px', padding: '6px 12px' }}
-              onClick={() => updateRegulations(preset.patch)}
+              type="button"
+              className={`rm-preset-pill ${preset.isControversial ? 'controversial' : ''}`}
+              onClick={() => {
+                if (preset.isControversial) setMode('advanced');
+                applyDraftPatch(preset.patch);
+              }}
               title={preset.title}
             >
-              {preset.label}
+              <span>{preset.label}</span>
+              <span
+                className={`rm-eff-badge ${
+                  preset.isControversial ? 'warn' : 'info'
+                }`}
+              >
+                {preset.badge}
+              </span>
             </button>
           ))}
-        </div>
-      </div>
 
-      {/* Baris Ringkasan Dampak Regulasi */}
-      <div className="rm-grid-4" style={{ marginBottom: '20px' }}>
-        <div className="rm-stat-card">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11px', color: 'var(--clr-text-muted)', fontWeight: 700, textTransform: 'uppercase' }}>
-            <Icon name="trophy" size={13} className="rm-text-yellow" />
-            <span>Indeks Antusiasme Fans</span>
-          </div>
-          <div className="rm-text-yellow" style={{ fontSize: '20px', fontWeight: 800, fontFamily: 'var(--font-heading)' }}>
-            {fanExcitement}% Rating
-          </div>
-          <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)' }}>
-            {isV10 ? 'Fans tergila-gila dengan suara raungan mesin' : 'Tontonan stabil dan kompetitif'}
-          </div>
-        </div>
-
-        <div className="rm-stat-card">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11px', color: 'var(--clr-text-muted)', fontWeight: 700, textTransform: 'uppercase' }}>
-            <Icon name="car" size={13} className="rm-text-green" />
-            <span>Peluang Aksi Menyalip</span>
-          </div>
-          <div className="rm-text-green" style={{ fontSize: '16px', fontWeight: 800, fontFamily: 'var(--font-heading)' }}>
-            {overtakePotential}
-          </div>
-          <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)' }}>
-            Dipengaruhi konsep ground effect &amp; regulasi sayap
-          </div>
-        </div>
-
-        <div className="rm-stat-card">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11px', color: 'var(--clr-text-muted)', fontWeight: 700, textTransform: 'uppercase' }}>
-            <Icon name="finance" size={13} className="rm-text-blue" />
-            <span>Model Batasan Finansial</span>
-          </div>
-          <div style={{ fontSize: '15px', fontWeight: 800, fontFamily: 'var(--font-heading)', color: 'var(--clr-heading)' }}>
-            {regulations.costCapModel || 'Soft Cost Cap'}
-          </div>
-          <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)' }}>
-            Plafon: ${regulations.budgetCapMillions}M / Musim
-          </div>
+          {customRegulationPresets.map((cp) => (
+            <div
+              key={cp.id}
+              className="rm-preset-pill"
+              style={{ borderColor: 'rgba(56, 189, 248, 0.45)' }}
+            >
+              <button
+                type="button"
+                onClick={() => applyDraftPatch(cp.patch)}
+                style={{
+                  background: 'transparent',
+                  border: 'none',
+                  color: 'inherit',
+                  font: 'inherit',
+                  cursor: 'pointer',
+                  padding: 0,
+                }}
+              >
+                ⭐ {cp.label}
+              </button>
+              <button
+                type="button"
+                className="rm-preset-del"
+                onClick={() => deleteCustomRegulationPreset(cp.id)}
+                title="Hapus preset kustom"
+                aria-label={`Hapus preset ${cp.label}`}
+              >
+                ×
+              </button>
+            </div>
+          ))}
         </div>
 
-        <div className="rm-stat-card">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11px', color: 'var(--clr-text-muted)', fontWeight: 700, textTransform: 'uppercase' }}>
-            <Icon name="alert-triangle" size={13} className={loopholeRisk.includes('Tinggi') ? 'rm-text-red' : 'rm-text-blue'} />
-            <span>Potensi Celah Regulasi</span>
-          </div>
-          <div className={loopholeRisk.includes('Tinggi') ? 'rm-text-red' : 'rm-text-blue'} style={{ fontSize: '16px', fontWeight: 800, fontFamily: 'var(--font-heading)' }}>
-            {loopholeRisk}
-          </div>
-          <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)' }}>
-            Toleransi kelenturan &amp; ketegasan scrutineering
-          </div>
-        </div>
-      </div>
-
-      {/* Tabs Kategori Regulasi */}
-      <div className="rm-tabs-bar" role="tablist" aria-label="Kategori regulasi kejuaraan">
-        {TABS.map((tab) => (
-          <button
-            key={tab.id}
-            id={`reg-tab-${tab.id}`}
-            role="tab"
-            aria-selected={activeTab === tab.id}
-            aria-controls={`reg-panel-${tab.id}`}
-            onClick={() => setActiveTab(tab.id)}
-            className={`rm-tab-btn ${activeTab === tab.id ? 'active' : ''}`}
+        {showSaveForm && (
+          <form
+            onSubmit={handleSavePreset}
+            style={{
+              display: 'flex',
+              gap: '8px',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              paddingTop: '6px',
+              borderTop: '1px solid var(--clr-border-subtle)',
+            }}
           >
-            <Icon name={tab.icon} size={15} />
-            <span>{tab.label}</span>
-          </button>
-        ))}
+            <input
+              type="text"
+              value={presetName}
+              onChange={(e) => setPresetName(e.target.value)}
+              placeholder="Nama preset (mis. W16 Chaos 5.5L)..."
+              maxLength={36}
+              className="rm-pt-input"
+              style={{ maxWidth: '280px', padding: '6px 10px' }}
+            />
+            <button type="submit" className="rm-btn rm-btn-primary" style={{ fontSize: '12px', padding: '6px 12px' }}>
+              Simpan ke Daftar
+            </button>
+            <button
+              type="button"
+              className="rm-btn rm-btn-ghost"
+              style={{ fontSize: '12px', padding: '6px 10px' }}
+              onClick={() => setShowSaveForm(false)}
+            >
+              Batal
+            </button>
+          </form>
+        )}
       </div>
 
-      <div role="tabpanel" id={`reg-panel-${activeTab}`} aria-labelledby={`reg-tab-${activeTab}`}>
-        {activeTab === 'powertrain' && <PowertrainTab regulations={regulations} updateRegulation={updateRegulation} />}
-        {activeTab === 'aero' && <AeroChassisTab regulations={regulations} updateRegulation={updateRegulation} />}
-        {activeTab === 'finance' && <FinanceBoPTab regulations={regulations} updateRegulation={updateRegulation} />}
-        {activeTab === 'sporting' && <SportingTab regulations={regulations} updateRegulation={updateRegulation} />}
+      {/* Compact sticky strip on narrow/mobile screens */}
+      <div className="rm-mobile-tele-strip">
+        <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', fontWeight: 700 }}>
+          <span className="rm-text-yellow">⚡ {telemetry.topSpeedKmh} km/h</span>
+          <span>🔊 {telemetry.acousticDb} dB</span>
+          <span>💥 DNF {telemetry.dnfRiskPct}%</span>
+          <span>🏛️ Konsensus {paddock.overallConsensus}%</span>
+        </div>
+        {isDirty && (
+          <button
+            type="button"
+            className={`rm-btn ${paddock.needsVeto ? 'rm-btn-danger' : 'rm-btn-primary'}`}
+            style={{ fontSize: '11px', padding: '5px 10px' }}
+            onClick={() => handleRatify(paddock.needsVeto)}
+          >
+            {paddock.needsVeto ? 'Executive Veto' : `Sahkan (${changedKeys.length})`}
+          </button>
+        )}
+      </div>
+
+      {/* Two-Column Sticky Workspace */}
+      <div className="rm-reg-workspace">
+        <div className="rm-reg-main">
+          <div className="rm-tabs-bar" role="tablist" aria-label="Kategori regulasi kejuaraan">
+            {TABS.map((tab) => (
+              <button
+                key={tab.id}
+                id={`reg-tab-${tab.id}`}
+                type="button"
+                role="tab"
+                aria-selected={activeTab === tab.id}
+                aria-controls={`reg-panel-${tab.id}`}
+                onClick={() => setActiveTab(tab.id)}
+                className={`rm-tab-btn ${activeTab === tab.id ? 'active' : ''}`}
+              >
+                <Icon name={tab.icon} size={15} />
+                <span>{tab.label}</span>
+              </button>
+            ))}
+          </div>
+
+          <div role="tabpanel" id={`reg-panel-${activeTab}`} aria-labelledby={`reg-tab-${activeTab}`}>
+            {activeTab === 'powertrain' && (
+              <PowertrainTab
+                regulations={draft}
+                updateRegulation={updateDraftField}
+                applyPatch={applyDraftPatch}
+                isAdvanced={mode === 'advanced'}
+              />
+            )}
+            {activeTab === 'aero' && (
+              <AeroChassisTab
+                regulations={draft}
+                updateRegulation={updateDraftField}
+                isAdvanced={mode === 'advanced'}
+              />
+            )}
+            {activeTab === 'finance' && (
+              <FinanceBoPTab
+                regulations={draft}
+                updateRegulation={updateDraftField}
+                isAdvanced={mode === 'advanced'}
+              />
+            )}
+            {activeTab === 'sporting' && (
+              <SportingTab
+                regulations={draft}
+                updateRegulation={updateDraftField}
+                isAdvanced={mode === 'advanced'}
+              />
+            )}
+          </div>
+        </div>
+
+        {/* Sticky Live Telemetry & Paddock Politics Sidebar */}
+        <RegulationTelemetryPanel
+          telemetry={telemetry}
+          baselineTelemetry={baselineTelemetry}
+          paddock={paddock}
+          baselinePaddock={baselinePaddock}
+          regulations={draft}
+          isDirty={isDirty}
+          changedCount={changedKeys.length}
+          onRatify={handleRatify}
+          onResetDraft={() => setDraft({ ...regulations })}
+        />
       </div>
     </div>
   );

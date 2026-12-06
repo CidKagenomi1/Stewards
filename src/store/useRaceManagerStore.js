@@ -1,12 +1,14 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import worldCircuitsData from '../data/worldCircuits.json';
-import { INITIAL_TEAMS } from './initialState.js';
+import { INITIAL_TEAMS, INITIAL_REGULATIONS, MAX_ACTIVE_GRID_TEAMS } from './initialState.js';
 import {
   DEFAULT_SEASON_ROUNDS,
   buildSeasonCalendar,
   createInitialDriverStandings,
   createInitialConstructorStandings,
+  sortDriverStandings,
+  sortConstructorStandings,
 } from '../engine/championshipEngine.js';
 import { createLeagueSlice } from './slices/leagueSlice.js';
 import { createRaceSlice } from './slices/raceSlice.js';
@@ -19,7 +21,7 @@ export const useRaceManagerStore = create(
     }),
     {
       name: 'race_manager_save',
-      version: 4,
+      version: 8,
       partialize: (state) => {
         const { circuits: _circuits, ...rest } = state;
         return rest;
@@ -105,6 +107,136 @@ export const useRaceManagerStore = create(
               },
             };
           }
+        }
+
+        if (version < 5) {
+          const initTeamMap = new Map(INITIAL_TEAMS.map((t) => [t.id, t]));
+          const existingTeams = Array.isArray(nextState.teams) && nextState.teams.length > 0
+            ? nextState.teams
+            : INITIAL_TEAMS;
+
+          const enrichedTeams = existingTeams.map((team) => {
+            const template = initTeamMap.get(team.id);
+            const tplDrivers = new Map((template?.drivers || []).map((d) => [d.id, d]));
+            return {
+              ...team,
+              tier: team.tier || template?.tier || ((team.drivers?.length || 0) <= 1 ? 'Privateer' : 'Factory'),
+              drivers: (team.drivers || []).map((drv) => {
+                const tplDrv = tplDrivers.get(drv.id);
+                return {
+                  ...drv,
+                  aggression: drv.aggression ?? tplDrv?.aggression ?? 78,
+                  consistency: drv.consistency ?? tplDrv?.consistency ?? 82,
+                  wetSkill: drv.wetSkill ?? tplDrv?.wetSkill ?? 80,
+                  trait: drv.trait || tplDrv?.trait || 'Calm',
+                  rivalId: drv.rivalId !== undefined ? drv.rivalId : (tplDrv?.rivalId ?? null),
+                };
+              }),
+            };
+          });
+
+          const existingIds = new Set(enrichedTeams.map((t) => t.id));
+          const mergedTeams = [
+            ...enrichedTeams,
+            ...INITIAL_TEAMS.filter((t) => !existingIds.has(t.id)),
+          ];
+
+          const prevDrivers = Array.isArray(nextState.driverStandings)
+            ? nextState.driverStandings
+            : createInitialDriverStandings(mergedTeams);
+          const prevConstructors = Array.isArray(nextState.constructorStandings)
+            ? nextState.constructorStandings
+            : createInitialConstructorStandings(mergedTeams);
+
+          const driverStandingsMap = new Map(prevDrivers.map((d) => [d.driverId, { ...d }]));
+          const ctorStandingsMap = new Map(prevConstructors.map((c) => [c.teamId, { ...c }]));
+
+          mergedTeams.forEach((team) => {
+            if (!ctorStandingsMap.has(team.id)) {
+              ctorStandingsMap.set(team.id, {
+                teamId: team.id,
+                teamName: team.name,
+                country: team.country,
+                color: team.color,
+                points: 0,
+                wins: 0,
+                podiums: 0,
+                fastestLaps: 0,
+                dnfs: 0,
+                races: 0,
+              });
+            }
+            (team.drivers || []).forEach((drv) => {
+              if (!driverStandingsMap.has(drv.id)) {
+                driverStandingsMap.set(drv.id, {
+                  driverId: drv.id,
+                  name: drv.name,
+                  nationality: drv.nationality,
+                  teamId: team.id,
+                  teamName: team.name,
+                  teamColor: team.color,
+                  points: 0,
+                  wins: 0,
+                  podiums: 0,
+                  fastestLaps: 0,
+                  dnfs: 0,
+                  races: 0,
+                });
+              }
+            });
+          });
+
+          nextState = {
+            ...nextState,
+            teams: mergedTeams,
+            driverStandings: sortDriverStandings(Array.from(driverStandingsMap.values())),
+            constructorStandings: sortConstructorStandings(Array.from(ctorStandingsMap.values())),
+            liveRace: nextState.liveRace
+              ? {
+                  ...nextState.liveRace,
+                  rivalries: nextState.liveRace.rivalries || {},
+                  dramaHighlights: Array.isArray(nextState.liveRace.dramaHighlights)
+                    ? nextState.liveRace.dramaHighlights
+                    : [],
+                }
+              : nextState.liveRace,
+          };
+        }
+
+        if (version < 6) {
+          const currentTeams = Array.isArray(nextState.teams) ? nextState.teams : INITIAL_TEAMS;
+          const activeTeams = currentTeams.filter((t) => t.licenseActive);
+          if (activeTeams.length > MAX_ACTIVE_GRID_TEAMS) {
+            let kept = 0;
+            const cappedTeams = currentTeams.map((t) => {
+              if (t.licenseActive && kept < 10) {
+                kept += 1;
+                return t;
+              }
+              return {
+                ...t,
+                licenseActive: false,
+                forSale: t.isOwnedByPlayer ? false : true,
+              };
+            });
+            nextState = {
+              ...nextState,
+              teams: cappedTeams,
+            };
+          }
+        }
+
+        if (version < 8) {
+          nextState = {
+            ...nextState,
+            regulations: {
+              ...INITIAL_REGULATIONS,
+              ...(nextState.regulations || {}),
+            },
+            customRegulationPresets: Array.isArray(nextState.customRegulationPresets)
+              ? nextState.customRegulationPresets
+              : [],
+          };
         }
 
         return nextState;

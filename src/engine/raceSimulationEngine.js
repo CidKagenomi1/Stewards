@@ -3,6 +3,41 @@ export const MIN_TEAM_HOLD_RACES = 3;
 const clamp = (val, min, max) => Math.max(min, Math.min(max, val));
 
 /**
+ * Compute race heat / intensity bonus based on active grid team count (10-12 teams).
+ * Fewer active teams = tighter, hotter championship battles with higher incident & overtake drama.
+ */
+export function getGridHeatModifier(activeTeamCount = 10) {
+  if (activeTeamCount <= 10) {
+    return {
+      level: 'super_hot',
+      label: '🔥 SUPER PANAS (10 Tim)',
+      incidentBonus: 0.12,
+      overtakeVarianceBonus: 2.0,
+      excitementBonus: 7,
+      dramaChanceBonus: 0.14,
+    };
+  }
+  if (activeTeamCount === 11) {
+    return {
+      level: 'hot',
+      label: '⚡ PANAS (11 Tim)',
+      incidentBonus: 0.06,
+      overtakeVarianceBonus: 1.0,
+      excitementBonus: 3,
+      dramaChanceBonus: 0.07,
+    };
+  }
+  return {
+    level: 'standard',
+    label: '🏁 STANDAR PENUH (12 Tim)',
+    incidentBonus: 0,
+    overtakeVarianceBonus: 0,
+    excitementBonus: 0,
+    dramaChanceBonus: 0,
+  };
+}
+
+/**
  * Evaluate G3 anti-flip cooldown and fair resale valuation for player-owned franchises.
  */
 export function getTeamResaleInfo(team, racesCompleted = 0, constructorStandings = []) {
@@ -213,7 +248,9 @@ export function shouldDriverPit(
 
   const isNeutralized = safetyCar === 'Safety Car' || safetyCar === 'Virtual Safety Car';
   const wearThreshold = isNeutralized ? 44 : 28;
+  const mandatoryStops = regulations?.mandatoryPitStops ?? 1;
   const mustChangeCompound =
+    mandatoryStops > 0 &&
     driver.pitStops === 0 &&
     regulations?.tireSupplierRule === 'Single Supplier (Pirelli-style)';
 
@@ -226,6 +263,23 @@ export function shouldDriverPit(
       shouldPit: true,
       nextTyre,
       reason: isNeutralized ? 'Pit Strategis SC/VSC' : 'Keausan Ban Kritis',
+    };
+  }
+
+  if (
+    mandatoryStops >= 2 &&
+    (driver.pitStops || 0) < mandatoryStops &&
+    lapsRemaining <= 4 &&
+    lapsRemaining >= 2
+  ) {
+    const nextTyre =
+      trackCondition === 'Wet'
+        ? 'Wet'
+        : chooseDryCompound(driver.tyre, lapsRemaining, mustChangeCompound);
+    return {
+      shouldPit: true,
+      nextTyre,
+      reason: `Pit Wajib Regulasi (${mandatoryStops}x Pit)`,
     };
   }
 
@@ -266,9 +320,12 @@ export function simulateRaceLap({
     (typeof safetyCar === 'string' &&
       (safetyCar.startsWith('Yellow Flag') || safetyCar.startsWith('Double Yellow')));
 
+  const minRunningForHazard = Math.min(12, Math.max(5, Math.floor(drivers.length * 0.45)));
+  const minRunningForMechDnf = Math.min(14, Math.max(6, Math.floor(drivers.length * 0.5)));
+
   // G3: Ignored debris under Green Flag risks a secondary multi-car crash
   const secondaryVictimIds = new Set();
-  if (isGreen && trackHazardLevel >= 1 && runningCount > 5) {
+  if (isGreen && trackHazardLevel >= 1 && runningCount > minRunningForHazard) {
     const crashProb = trackHazardLevel >= 2 ? 0.55 : 0.3;
     if (rng() < crashProb) {
       const candidates = drivers.filter((d) => !d.dnf && (d.position || 99) >= 3);
@@ -322,6 +379,15 @@ export function simulateRaceLap({
       : 1.0;
 
   const pitEvents = [];
+  const mechanicalDnfs = [];
+  const punctureEvents = [];
+  const mechReasons = [
+    'Engine Blowout',
+    'Hydraulics Failure',
+    'Gearbox Seizure',
+    'Brake Failure',
+    'ERS Overheat',
+  ];
 
   const updatedDrivers = drivers.map((d) => {
     if (d.dnf) {
@@ -338,14 +404,25 @@ export function simulateRaceLap({
       };
     }
 
-    if (runningCount > 6 && safetyCar !== 'Safety Car') {
+    if (runningCount > minRunningForMechDnf && safetyCar !== 'Safety Car') {
       const dnfProb = (mods.mechanicalDnfChance ?? 0.008) * (1 - (d.reliability || 85) / 115);
-      if (rng() < dnfProb) {
+      const mechRoll = rng();
+      if (mechRoll < dnfProb) {
         runningCount -= 1;
+        const reason = mechReasons[Math.floor(rng() * mechReasons.length)] || 'Mechanical Failure';
+        mechanicalDnfs.push({
+          driverId: d.id,
+          driverName: d.name,
+          teamId: d.teamId,
+          teamName: d.teamName,
+          teamColor: d.teamColor,
+          position: d.position,
+          reason,
+        });
         return {
           ...d,
           dnf: true,
-          dnfReason: 'Mechanical Failure',
+          dnfReason: reason,
           justPitted: false,
         };
       }
@@ -363,17 +440,22 @@ export function simulateRaceLap({
     let newWear = d.tyreWear;
     let pitStops = d.pitStops || 0;
     let pitLossSec = 0;
+    let hadPuncture = false;
 
     if (pitDecision.shouldPit) {
       activeTyre = pitDecision.nextTyre;
       newWear = 100;
       pitStops += 1;
-      pitLossSec =
+      const basePitLoss =
         safetyCar === 'Safety Car'
           ? 11.5
           : safetyCar === 'Virtual Safety Car'
           ? 14.0
           : 21.5;
+      const botchedRoll = rng();
+      const isBotchedPit = drivers.length >= 16 && botchedRoll > 0.92;
+      const botchedDelaySec = isBotchedPit ? Number((6 + rng() * 5).toFixed(1)) : 0;
+      pitLossSec = Math.max(8, basePitLoss + (mods.pitStopTimeDeltaSec || 0) + botchedDelaySec);
       pitEvents.push({
         lap,
         driverId: d.id,
@@ -383,26 +465,67 @@ export function simulateRaceLap({
         teamColor: d.teamColor,
         fromTyre: d.tyre,
         toTyre: activeTyre,
-        reason: pitDecision.reason,
+        reason: isBotchedPit ? 'Pit Stop Bermasalah (Wheel Gun)' : pitDecision.reason,
         pitLossSec,
+        botchedPit: isBotchedPit,
+        botchedDelaySec,
       });
     } else {
       const baseWearRate =
         d.tyre === 'Soft' ? 4.6 : d.tyre === 'Medium' ? 3.1 : d.tyre === 'Hard' ? 2.1 : 2.5;
-      const wearLoss = baseWearRate * scSlowdown * (mods.tyreWearMultiplier ?? 1);
+      const traitWearMult = d.trait === 'Tyre Whisperer' ? 0.88 : 1.0;
+      const wearLoss = baseWearRate * scSlowdown * (mods.tyreWearMultiplier ?? 1) * traitWearMult;
       newWear = Math.max(12, Math.round(d.tyreWear - wearLoss));
+
+      // Sudden puncture risk if running critically worn tyres in green conditions
+      if (isGreen && newWear <= 24 && rng() < 0.16 && lapsRemainingCheck(lap, totalLaps)) {
+        hadPuncture = true;
+        activeTyre = trackCondition === 'Wet' ? 'Wet' : 'Medium';
+        newWear = 100;
+        pitStops += 1;
+        pitLossSec = 27.5;
+        punctureEvents.push({
+          lap,
+          driverId: d.id,
+          driverName: d.name,
+          teamId: d.teamId,
+          teamName: d.teamName,
+          teamColor: d.teamColor,
+          position: d.position,
+        });
+        pitEvents.push({
+          lap,
+          driverId: d.id,
+          driverName: d.name,
+          teamId: d.teamId,
+          teamName: d.teamName,
+          teamColor: d.teamColor,
+          fromTyre: d.tyre,
+          toTyre: activeTyre,
+          reason: 'Pit Darurat — Ban Pecah!',
+          pitLossSec,
+          botchedPit: false,
+          botchedDelaySec: 0,
+        });
+      }
     }
 
     const conditionPenalty =
       trackCondition === 'Wet' ? 4.5 : trackCondition === 'Damp' ? 2.0 : 0;
+    const wetSkillOffset =
+      trackCondition === 'Wet' || trackCondition === 'Damp'
+        ? (80 - (d.wetSkill ?? 80)) * 0.04
+        : 0;
     const cliffPenalty = newWear < 35 ? (35 - newWear) * 0.16 : 0;
     const compoundDelta = getTyreCompoundPaceDelta(activeTyre, trackCondition);
     const skillCarOffset = (88 - (d.pace || 85)) * 0.14;
-    const varianceSec = (rng() * 2 - 1) * ((mods.overtakeVariance ?? 6.5) * 0.12);
+    const traitAggroMult = d.trait === 'Hothead' || d.trait === 'Aggressive' ? 1.1 : 1.0;
+    const varianceSec = (rng() * 2 - 1) * ((mods.overtakeVariance ?? 6.5) * 0.12 * traitAggroMult);
 
     const rawGreenLap =
       (baseLapDuration || 74) * (mods.lapPaceMultiplier ?? 1) +
       skillCarOffset +
+      wetSkillOffset +
       compoundDelta +
       conditionPenalty +
       cliffPenalty +
@@ -412,7 +535,7 @@ export function simulateRaceLap({
       Math.max(55, rawGreenLap * scTimeMult + pitLossSec).toFixed(2)
     );
     const totalRaceTimeSec = Number(((d.totalRaceTimeSec || 0) + lapTimeSec).toFixed(2));
-    const isCleanFastLapCandidate = !pitDecision.shouldPit && isGreen;
+    const isCleanFastLapCandidate = !pitDecision.shouldPit && !hadPuncture && isGreen;
     const bestLapTimeSec = isCleanFastLapCandidate
       ? d.bestLapTimeSec
         ? Math.min(d.bestLapTimeSec, lapTimeSec)
@@ -426,7 +549,7 @@ export function simulateRaceLap({
       tyre: activeTyre,
       tyreWear: newWear,
       pitStops,
-      justPitted: pitDecision.shouldPit,
+      justPitted: pitDecision.shouldPit || hadPuncture,
       lastLapTimeSec: lapTimeSec,
       bestLapTimeSec,
       totalRaceTimeSec,
@@ -496,6 +619,8 @@ export function simulateRaceLap({
   return {
     drivers: [...rankedRunning, ...dnfs],
     pitEvents,
+    mechanicalDnfs,
+    punctureEvents,
     hazardEvent,
     nextHazardLevel,
     nextUnnecessaryNeutralizationLaps,
@@ -503,4 +628,8 @@ export function simulateRaceLap({
     integrityDelta,
     overtakeCount,
   };
+}
+
+function lapsRemainingCheck(lap, totalLaps) {
+  return Math.max(0, totalLaps - lap) >= 1;
 }

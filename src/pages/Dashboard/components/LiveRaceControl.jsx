@@ -444,7 +444,7 @@ export default function LiveRaceControl({
       </div>
 
       {/* 2 Kolom: Broadcast Timing Tower vs Evaluasi Insiden */}
-      <div className="rm-grid-split-live">
+      <div className={`rm-grid-split-live ${activeIncident && activeBriefing ? 'has-active-incident' : ''}`.trim()}>
         {/* Kolom Kiri: Broadcast Timing Tower */}
         <div className="rm-table-wrapper">
           <div className="rm-timing-header">
@@ -487,7 +487,7 @@ export default function LiveRaceControl({
                   return (
                     <tr
                       key={d.id}
-                      className={`${d.dnf ? 'rm-dnf-row' : ''} ${!d.dnf && d.position === 1 ? 'rm-leader-row' : ''}`.trim()}
+                      className={`${d.dnf ? 'rm-dnf-row' : ''} ${!d.dnf && d.position === 1 ? 'rm-leader-row' : ''} ${!d.dnf && d.position === 10 ? 'rm-points-cutoff-row' : ''}`.trim()}
                     >
                       <td>
                         <div className="rm-pos-cell-wrap">
@@ -515,7 +515,14 @@ export default function LiveRaceControl({
                           <span className="rm-driver-livery" style={{ background: d.teamColor }} />
                           <div>
                             <div className="rm-driver-name">{d.name}</div>
-                            <div className="rm-driver-nat">{d.nationality}</div>
+                            <div className="rm-driver-nat">
+                              {d.nationality}
+                              {d.trait && (
+                                <span className="rm-driver-trait-chip" title={`Karakter: ${d.trait} • Agresi ${d.aggression ?? 78}`}>
+                                  {d.trait}
+                                </span>
+                              )}
+                            </div>
                           </div>
                         </div>
                       </td>
@@ -707,27 +714,36 @@ export default function LiveRaceControl({
                 <div className="rm-track-clear-sub">Menunggu transmisi radio lintasan...</div>
               ) : (
                 <div className="rm-radio-feed">
-                  {radioFeed.slice(0, 10).map((entry) => (
-                    <div key={entry.id} className="rm-radio-item">
-                      <div className="rm-radio-item-head">
-                        <span
-                          className={`rm-tag ${
-                            entry.category === 'OVERTAKE'
-                              ? 'rm-tag-success'
-                              : entry.category === 'CUACA'
-                              ? 'rm-tag-info'
-                              : entry.category === 'SAFETY'
-                              ? 'rm-tag-danger'
-                              : 'rm-tag-warning'
-                          }`}
-                        >
-                          {entry.category}
-                        </span>
-                        <span className="rm-news-week">Lap {entry.lap}</span>
+                  {radioFeed.slice(0, 16).map((entry) => {
+                    const itemMod =
+                      entry.category === 'DRAMA'
+                        ? 'rm-radio-item--drama'
+                        : entry.category === 'CRASH'
+                        ? 'rm-radio-item--crash'
+                        : entry.category === 'MECHANICAL'
+                        ? 'rm-radio-item--mech'
+                        : '';
+                    const tagCls =
+                      entry.category === 'OVERTAKE'
+                        ? 'rm-tag-success'
+                        : entry.category === 'CUACA' || entry.category === 'TEAM RADIO'
+                        ? 'rm-tag-info'
+                        : entry.category === 'SAFETY' || entry.category === 'CRASH'
+                        ? 'rm-tag-danger'
+                        : entry.category === 'DRAMA'
+                        ? 'rm-tag-purple'
+                        : 'rm-tag-warning';
+
+                    return (
+                      <div key={entry.id} className={`rm-radio-item ${itemMod}`.trim()}>
+                        <div className="rm-radio-item-head">
+                          <span className={`rm-tag ${tagCls}`}>{entry.category}</span>
+                          <span className="rm-news-week">Lap {entry.lap}</span>
+                        </div>
+                        <div className="rm-radio-item-text">{entry.text}</div>
                       </div>
-                      <div className="rm-radio-item-text">{entry.text}</div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )
             )}
@@ -737,7 +753,7 @@ export default function LiveRaceControl({
                 <div className="rm-track-clear-sub">Belum ada mobil yang masuk pit stop.</div>
               ) : (
                 <div className="rm-pit-log">
-                  {pitStopHistory.slice(0, 8).map((pit) => (
+                  {pitStopHistory.slice(0, 12).map((pit) => (
                     <div key={pit.id} className="rm-pit-log-row">
                       <div className="rm-pit-log-left">
                         <span className="rm-livery-bar" style={{ background: pit.teamColor }} />

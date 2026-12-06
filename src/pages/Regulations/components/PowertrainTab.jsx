@@ -1,149 +1,541 @@
 import React from 'react';
 import Icon from '../../../components/common/Icon.jsx';
+import OptionCardGroup from './OptionCardGroup.jsx';
+import { formatEngineFormulaLabel } from '../regulationPresets.js';
 
-export default function PowertrainTab({ regulations, updateRegulation }) {
+const ENGINE_OPTIONS = [
+  {
+    value: 'Open Formula (BoP Equivalent)',
+    layout: 'Open',
+    aspiration: 'Twin-Turbo',
+    displacementL: 3.0,
+    title: '🚀 Open Formula (BoP)',
+    desc: 'Pabrikan bebas pilih arsitektur V6/V8/V10 dengan penyetaraan BoP.',
+    badges: [
+      { text: '+Fans', tone: 'pos' },
+      { text: '+TV Bonus', tone: 'pos' },
+    ],
+  },
+  {
+    value: 'Hybrid-Turbo V6 (1.6L)',
+    layout: 'V6',
+    aspiration: 'Single Turbo',
+    displacementL: 1.6,
+    title: '🔋 Hybrid-Turbo V6 1.6L',
+    desc: 'Standar efisiensi modern dengan sistem pemulihan energi MGU-K.',
+    badges: [
+      { text: 'Seimbang', tone: 'info' },
+      { text: 'Reliabel', tone: 'pos' },
+    ],
+  },
+  {
+    value: 'Naturally Aspirated V10 (3.0L)',
+    layout: 'V10',
+    aspiration: 'Naturally Aspirated',
+    displacementL: 3.0,
+    title: '🔊 V10 Screamer 3.0L',
+    desc: 'Raungan klasik high-rev tanpa turbo. Favorit penggemar sejati.',
+    badges: [
+      { text: '+Pace', tone: 'pos' },
+      { text: '+25% Fans', tone: 'pos' },
+    ],
+  },
+  {
+    value: 'Naturally Aspirated V12 Screamer (3.5L)',
+    layout: 'V12',
+    aspiration: 'Naturally Aspirated',
+    displacementL: 3.5,
+    title: '🔥 V12 Screamer 3.5L',
+    desc: '12 silinder paling buas & nyaring. Boros BBM & picu protes sponsor Eco.',
+    controversial: true,
+    badges: [
+      { text: '++Pace', tone: 'pos' },
+      { text: '+132 dB', tone: 'warn' },
+      { text: '+DNF', tone: 'neg' },
+    ],
+  },
+  {
+    value: 'Twin-Turbo V8 (4.0L)',
+    layout: 'V8',
+    aspiration: 'Twin-Turbo',
+    displacementL: 4.0,
+    title: '⚡ Twin-Turbo V8 4.0L',
+    desc: 'Torsi brutal dan kecepatan puncak tertinggi di trek lurus panjang.',
+    badges: [
+      { text: '+Top Speed', tone: 'pos' },
+      { text: '+Pace', tone: 'pos' },
+    ],
+  },
+  {
+    value: 'Turbocharged Inline-4 (2.0L)',
+    layout: 'Inline-4',
+    aspiration: 'Single Turbo',
+    displacementL: 2.0,
+    title: '🌱 Compact Turbo I4 2.0L',
+    desc: 'Mesin ringkas dan murah, sangat ramah bagi tim independen kecil.',
+    badges: [
+      { text: '+Privateer', tone: 'pos' },
+      { text: '-Pace', tone: 'neg' },
+    ],
+  },
+  {
+    value: 'Full Electric E-Drive',
+    layout: 'Electric',
+    aspiration: 'Electric',
+    displacementL: 0,
+    title: '⚡ All-Electric Dual-Motor',
+    desc: 'Nol emisi & akselerasi instan, namun suara mesin nyaris senyap.',
+    badges: [
+      { text: '86 dB', tone: 'info' },
+      { text: '-Pace', tone: 'neg' },
+    ],
+  },
+];
+
+const LAYOUT_OPTIONS = [
+  { value: 'Open', title: 'Open (Bebas)', desc: 'Pabrikan bebas pilih jumlah silinder.', badges: [{ text: 'BoP', tone: 'info' }] },
+  { value: 'Inline-4', title: 'Inline-4', desc: '4 silinder segaris, ringan & hemat.', badges: [{ text: '+Privateer', tone: 'pos' }] },
+  { value: 'V6', title: 'V6', desc: 'Arsitektur 6 silinder ringkas modern.', badges: [{ text: 'Efisien', tone: 'info' }] },
+  { value: 'V8', title: 'V8', desc: '8 silinder torsi tinggi & suara bertenaga.', badges: [{ text: '+Top Speed', tone: 'pos' }] },
+  { value: 'V10', title: 'V10', desc: '10 silinder klasik F1 era 2000-an.', badges: [{ text: '+Fans', tone: 'pos' }] },
+  { value: 'V12', title: '🔥 V12', desc: '12 silinder mekik nyaring & boros.', controversial: true, badges: [{ text: '+132 dB', tone: 'warn' }] },
+  { value: 'W16', title: '🛸 W16 Monster', desc: '16 silinder hiper-eksotis, torsi & panas ekstrem.', controversial: true, badges: [{ text: '++Speed', tone: 'pos' }, { text: '++DNF', tone: 'neg' }] },
+  { value: 'Rotary', title: '🌀 Rotary Wankel', desc: 'Tanpa piston, RPM liar & raungan unik.', controversial: true, badges: [{ text: '+20% Fans', tone: 'pos' }, { text: '+DNF', tone: 'neg' }] },
+  { value: 'Electric', title: '⚡ Electric EV', desc: 'Dual-motor listrik penuh, nol silinder.', badges: [{ text: '86 dB', tone: 'info' }] },
+];
+
+const ASPIRATION_OPTIONS = [
+  { value: 'Naturally Aspirated', title: 'Naturally Aspirated', desc: 'Tanpa turbo: respons spontan & raungan murni (+5 dB).', badges: [{ text: '+5 dB', tone: 'warn' }] },
+  { value: 'Single Turbo', title: 'Single Turbo', desc: 'Satu turbocharger seimbang untuk efisiensi & torsi.', badges: [{ text: 'Seimbang', tone: 'info' }] },
+  { value: 'Twin-Turbo', title: 'Twin-Turbo', desc: 'Dua turbo paralel untuk tenaga puncak & top speed tinggi.', badges: [{ text: '+Pace', tone: 'pos' }] },
+  { value: 'Supercharged', title: 'Supercharger', desc: 'Kompresor mekanik instan dengan lengkingan khas (+4 dB).', badges: [{ text: '+4 dB', tone: 'warn' }] },
+  { value: 'Quad-Turbo', title: '🔥 Quad-Turbo', desc: '4 turbocharger brutal! Kecepatan gila, rawan overheat.', controversial: true, badges: [{ text: '++Speed', tone: 'pos' }, { text: '++DNF', tone: 'neg' }] },
+];
+
+const QUICK_DISPLACEMENTS = [1.4, 1.6, 2.0, 2.4, 3.0, 3.5, 4.0, 5.0, 6.0];
+
+const FUEL_OPTIONS = [
+  {
+    value: '100% Sustainable E-Fuel (Zero Net Fossil)',
+    title: '♻️ 100% Sustainable E-Fuel',
+    desc: 'Nol emisi fosil, menarik sponsor korporat global (+12% TV Bonus).',
+    badges: [{ text: '+12% TV Bonus', tone: 'pos' }],
+  },
+  {
+    value: 'Standard Racing Fuel (102 RON)',
+    title: '⛽ Racing Fuel 102 RON',
+    desc: 'Bensin balap murni performa tinggi tanpa tuntutan komposisi sintetis.',
+    badges: [{ text: 'Netral', tone: 'info' }],
+  },
+  {
+    value: 'Formula Bebas Tanpa Batas / Aditif Terbuka',
+    title: '🧪 Kimiawi Bebas / Aditif',
+    desc: 'Tim bebas meracik oktan dan aditif eksotis di laboratorium.',
+    badges: [{ text: 'Inovasi Tinggi', tone: 'warn' }],
+  },
+];
+
+const RPM_OPTIONS = [
+  {
+    value: '12,000 RPM (Ekonomis & Tahan Banting)',
+    title: '12,000 RPM (Endurance)',
+    desc: 'Irit BBM dan risiko mesin jebol sangat kecil.',
+    badges: [{ text: '--DNF', tone: 'pos' }, { text: '-Pace', tone: 'neg' }],
+  },
+  {
+    value: '15,000 RPM (Standar Kompetisi)',
+    title: '15,000 RPM (Standar FIA)',
+    desc: 'Keseimbangan performa dan daya tahan komponen.',
+    badges: [{ text: 'Standar', tone: 'info' }],
+  },
+  {
+    value: '18,000 RPM (Screaming High-Rev)',
+    title: '18,000 RPM (High-Rev)',
+    desc: 'Raungan agresif dan tenaga puncak tinggi.',
+    badges: [{ text: '+Pace', tone: 'pos' }, { text: '+DNF', tone: 'neg' }],
+  },
+  {
+    value: '22,000 RPM (Ultra-Screamer)',
+    title: '22,000 RPM (Ultra-Screamer)',
+    desc: 'Batas ekstrem metalurgi: suara memekakkan telinga & rawan meledak!',
+    controversial: true,
+    badges: [{ text: '++Pace', tone: 'pos' }, { text: '++DNF', tone: 'neg' }],
+  },
+  {
+    value: 'Tanpa Batas RPM (Unlimited Free RPM)',
+    title: 'Unlimited Free RPM',
+    desc: 'Tim bebas memeras RPM mesin tanpa batas regulasi.',
+    controversial: true,
+    badges: [{ text: '++Pace', tone: 'pos' }, { text: '++DNF', tone: 'neg' }],
+  },
+];
+
+const ERS_OPTIONS = [
+  {
+    value: 'Dilarang (Pure ICE Murni)',
+    title: 'Pure ICE (Tanpa Hybrid)',
+    desc: 'Murni pembakaran internal, bobot lebih ringan & suara mekanikal murni.',
+    badges: [{ text: '-Pace', tone: 'neg' }],
+  },
+  {
+    value: 'Standar 160 kW MGU-K',
+    title: 'Standar 160 kW MGU-K',
+    desc: 'Dorongan listrik terstandarisasi untuk efisiensi keluar tikungan.',
+    badges: [{ text: 'Standar', tone: 'info' }],
+  },
+  {
+    value: 'Bebas KERS Unlimited (>350 kW)',
+    title: 'Unlimited KERS (>350 kW)',
+    desc: 'Pengembangan baterai & motor listrik bebas tanpa batas tenaga.',
+    badges: [{ text: '+Pace', tone: 'pos' }],
+  },
+];
+
+const EXHAUST_OPTIONS = [
+  {
+    value: 'Standard Silenced',
+    title: 'Standard Silenced',
+    desc: 'Knalpot teredam standar sirkuit modern dan regulasi kebisingan.',
+    badges: [{ text: 'Aman Sponsor', tone: 'pos' }],
+  },
+  {
+    value: 'Open Exhaust (No Muffler)',
+    title: 'Open Exhaust (Tanpa Muffler)',
+    desc: 'Suara knalpot lepas penuh! Fans menggila (+15%), sponsor Eco protes (-5% TV).',
+    controversial: true,
+    badges: [
+      { text: '+6 dB', tone: 'warn' },
+      { text: '+15% Fans', tone: 'pos' },
+      { text: '-5% TV', tone: 'neg' },
+    ],
+  },
+];
+
+const OVERTAKE_OPTIONS = [
+  {
+    value: 'Pure Racing (Tanpa Bantuan)',
+    title: 'Pure Racing (No Aid)',
+    desc: 'Tanpa DRS atau tombol boost — murni duel slipstream.',
+    badges: [{ text: '-Overtake', tone: 'neg' }],
+  },
+  {
+    value: 'DRS Konvensional',
+    title: 'DRS Konvensional',
+    desc: 'Sayap belakang terbuka di zona DRS saat jarak di bawah 1 detik.',
+    badges: [{ text: 'Standar', tone: 'info' }],
+  },
+  {
+    value: 'Push-to-Pass (Kuota Boost)',
+    title: 'Push-to-Pass (Boost Kuota)',
+    desc: 'Pembalap bebas pakai kuota tenaga ekstra untuk menyerang atau bertahan.',
+    badges: [{ text: '+Overtake', tone: 'pos' }],
+  },
+  {
+    value: 'Active Aero Override',
+    title: 'Active Aero Override',
+    desc: 'Bebas meratakan sayap untuk menembus 370+ km/h kapan saja saat menyerang.',
+    controversial: true,
+    badges: [
+      { text: '++Overtake', tone: 'pos' },
+      { text: '+Insiden', tone: 'neg' },
+    ],
+  },
+];
+
+export default function PowertrainTab({ regulations, updateRegulation, applyPatch, isAdvanced }) {
+  const fuelFlow = regulations.fuelFlowLimitKgH ?? 105;
+  const layout = regulations.engineLayout || 'Open';
+  const aspiration = regulations.engineAspiration || 'Twin-Turbo';
+  const dispL = typeof regulations.engineDisplacementL === 'number' ? regulations.engineDisplacementL : 3.0;
+  const isElectric = layout === 'Electric';
+
+  const handleEnginePresetSelect = (formulaVal) => {
+    const match = ENGINE_OPTIONS.find((o) => o.value === formulaVal);
+    if (match && applyPatch) {
+      applyPatch({
+        engineFormula: match.value,
+        engineLayout: match.layout,
+        engineAspiration: match.aspiration,
+        engineDisplacementL: match.displacementL,
+      });
+    } else {
+      updateRegulation('engineFormula', formulaVal);
+    }
+  };
+
+  const handleCustomEngineChange = (nextLayout, nextAspiration, nextDisp) => {
+    const safeDisp = nextLayout === 'Electric' ? 0 : nextDisp > 0 ? nextDisp : 3.0;
+    const safeAsp = nextLayout === 'Electric' ? 'Electric' : nextAspiration === 'Electric' ? 'Naturally Aspirated' : nextAspiration;
+    const label = formatEngineFormulaLabel(nextLayout, safeAsp, safeDisp);
+    if (applyPatch) {
+      applyPatch({
+        engineLayout: nextLayout,
+        engineAspiration: safeAsp,
+        engineDisplacementL: safeDisp,
+        engineFormula: label,
+      });
+    }
+  };
+
   return (
-    <div className="rm-grid-2">
-      <div className="rm-card">
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '14px', borderBottom: '1px solid var(--clr-border-subtle)', paddingBottom: '10px' }}>
-          <Icon name="car" size={18} className="rm-text-red" />
-          <h2 style={{ fontSize: '16px', fontWeight: 700, color: 'var(--clr-heading)' }}>
-            ARSITEKTUR &amp; FORMULA MESIN UTAMA
-          </h2>
-        </div>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+      {!isAdvanced && (
+        <div className="rm-card">
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              marginBottom: '14px',
+              borderBottom: '1px solid var(--clr-border-subtle)',
+              paddingBottom: '10px',
+            }}
+          >
+            <Icon name="car" size={18} className="rm-text-red" />
+            <h2 style={{ fontSize: '16px', fontWeight: 700, color: 'var(--clr-heading)' }}>
+              ARSITEKTUR MESIN CEPAT (MODE STANDAR)
+            </h2>
+          </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-          <div>
-            <label style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', display: 'block', marginBottom: '6px', fontWeight: 600 }}>
-              Formula Mesin & Derajat Kebebasan Pabrikan
-            </label>
-            <select
-              value={regulations.engineFormula}
-              onChange={(e) => updateRegulation('engineFormula', e.target.value)}
-              className="rm-select"
-            >
-              <option value="Open Formula (BoP Equivalent)">
-                🚀 Formula Terbuka (Open BoP) — Pabrikan bebas memilih V6, V8, V10, atau Turbo dengan regulasi Balance of Performance
-              </option>
-              <option value="Hybrid-Turbo V6 (1.6L)">
-                🔋 Hybrid-Turbo V6 (1.6L) — Standar efisiensi F1 modern, sistem MGU-K ganda
-              </option>
-              <option value="Naturally Aspirated V10 (3.0L)">
-                🔊 Naturally Aspirated V10 (3.0L) — Suara klasik menggelegar, tanpa turbo, kepuasan fans +30%
-              </option>
-              <option value="Twin-Turbo V8 (4.0L)">
-                ⚡ Twin-Turbo V8 (4.0L) — Torsi brutal, kecepatan garis lurus tertinggi
-              </option>
-              <option value="Turbocharged Inline-4 (2.0L)">
-                🌱 Compact Turbo I4 (2.0L) — Mesin ringan, biaya perakitan murah untuk tim independen
-              </option>
-              <option value="Full Electric E-Drive">
-                ⚡ All-Electric Dual-Motor — Nol emisi bahan bakar, akselerasi instan
-              </option>
-            </select>
-            <span style={{ fontSize: '11px', color: 'var(--clr-text-muted)', marginTop: '4px', display: 'block' }}>
-              Tidak mengunci tim ke satu jenis mesin kaku bila memilih opsi Formula Terbuka (Open BoP).
+          <OptionCardGroup
+            label="Pilih Formula Mesin Siap Pakai (Aktifkan Mode Advanced untuk Racik Volume & Silinder Sendiri)"
+            value={regulations.engineFormula}
+            options={ENGINE_OPTIONS}
+            onChange={handleEnginePresetSelect}
+            columns={2}
+          />
+        </div>
+      )}
+
+      {isAdvanced && (
+        <div className="rm-card rm-adv-banner">
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: '8px',
+              marginBottom: '14px',
+              borderBottom: '1px solid var(--clr-border-subtle)',
+              paddingBottom: '10px',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <Icon name="car" size={18} className="rm-text-yellow" />
+              <h2 style={{ fontSize: '16px', fontWeight: 800, color: 'var(--clr-heading)' }}>
+                CUSTOM ENGINE ARCHITECT — RACIK MESIN SENDIRI
+              </h2>
+            </div>
+            <span className="rm-tag rm-tag-warning">
+              {regulations.engineFormula}
             </span>
           </div>
 
-          <div>
-            <label style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', display: 'block', marginBottom: '6px', fontWeight: 600 }}>
-              Batas Putaran Mesin Maksimum (RPM Limit)
-            </label>
-            <select
-              value={regulations.rpmLimit || '15,000 RPM (Standar Kompetisi)'}
-              onChange={(e) => updateRegulation('rpmLimit', e.target.value)}
-              className="rm-select"
-            >
-              <option value="12,000 RPM (Ekonomis & Tahan Banting)">12,000 RPM — Hemat bahan bakar, keausan mesin rendah, murah</option>
-              <option value="15,000 RPM (Standar Kompetisi)">15,000 RPM — Standar kejuaraan dunia modern saat ini</option>
-              <option value="18,000 RPM (Screaming High-Rev)">18,000 RPM — Raungan rpm tinggi agresif, keausan mesin meningkat</option>
-              <option value="Tanpa Batas RPM (Unlimited Free RPM)">Tanpa Batas RPM (Unlimited) — Tim bebas memeras batas metalurgi mesin</option>
-            </select>
-          </div>
-
-          <div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
-              <span style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', fontWeight: 600 }}>
-                Batas Aliran Bahan Bakar (Fuel Flow Rate Limit):
-              </span>
-              <span className="rm-text-yellow" style={{ fontWeight: 700, fontFamily: 'var(--font-heading)', fontFeatureSettings: "'tnum' 1" }}>
-                {regulations.fuelFlowLimitKgH ? `${regulations.fuelFlowLimitKgH} kg/jam` : 'Bebas / Unlimited'}
-              </span>
-            </div>
-            <input
-              type="range"
-              min="85"
-              max="145"
-              step="5"
-              value={regulations.fuelFlowLimitKgH || 105}
-              onChange={(e) => updateRegulation('fuelFlowLimitKgH', Number(e.target.value))}
-              className="rm-range"
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
+            <OptionCardGroup
+              label="1. Konfigurasi Silinder & Tipe Mesin"
+              value={layout}
+              options={LAYOUT_OPTIONS}
+              onChange={(val) => handleCustomEngineChange(val, aspiration, dispL)}
+              columns={3}
             />
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: 'var(--clr-text-muted)' }}>
-              <span>85 kg/h (Sangat Irit)</span>
-              <span>105 kg/h (Standar FIA)</span>
-              <span>145 kg/h (Tenaga Maksimal)</span>
+
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px', flexWrap: 'wrap', gap: '8px' }}>
+                <span style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', fontWeight: 700 }}>
+                  2. Volume Mesin (Displacement):
+                </span>
+                <span
+                  className={!isElectric && dispL >= 4.5 ? 'rm-text-red' : 'rm-text-yellow'}
+                  style={{ fontWeight: 800, fontFamily: 'var(--font-heading)', fontSize: '16px' }}
+                >
+                  {isElectric
+                    ? '0.0 L (Full Electric)'
+                    : `${dispL.toFixed(1)} Liter (${Math.round(dispL * 1000)} cc)${dispL >= 4.5 ? ' — ⚠️ Ekstrem' : ''}`}
+                </span>
+              </div>
+
+              <input
+                type="range"
+                min="1.0"
+                max="6.0"
+                step="0.1"
+                disabled={isElectric}
+                value={isElectric ? 1.0 : dispL}
+                onChange={(e) =>
+                  handleCustomEngineChange(layout, aspiration, Number(e.target.value))
+                }
+                className="rm-range"
+              />
+
+              <div className="rm-quick-disp-row">
+                {QUICK_DISPLACEMENTS.map((val) => (
+                  <button
+                    key={val}
+                    type="button"
+                    disabled={isElectric}
+                    onClick={() => handleCustomEngineChange(layout, aspiration, val)}
+                    className={`rm-disp-chip ${!isElectric && Math.abs(dispL - val) < 0.05 ? 'active' : ''}`}
+                  >
+                    {val.toFixed(1)}L
+                  </button>
+                ))}
+              </div>
             </div>
+
+            {!isElectric && (
+              <OptionCardGroup
+                label="3. Sistem Induksi & Aspirasi"
+                value={aspiration}
+                options={ASPIRATION_OPTIONS}
+                onChange={(val) => handleCustomEngineChange(layout, val, dispL)}
+                columns={3}
+              />
+            )}
           </div>
         </div>
-      </div>
+      )}
 
       <div className="rm-card">
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '14px', borderBottom: '1px solid var(--clr-border-subtle)', paddingBottom: '10px' }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            marginBottom: '14px',
+            borderBottom: '1px solid var(--clr-border-subtle)',
+            paddingBottom: '10px',
+          }}
+        >
           <Icon name="zap" size={18} className="rm-text-green" />
           <h2 style={{ fontSize: '16px', fontWeight: 700, color: 'var(--clr-heading)' }}>
-            BAHAN BAKAR &amp; SISTEM HIBRIDA (ERS)
+            BAHAN BAKAR &amp; REFUELING
           </h2>
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-          <div>
-            <label style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', display: 'block', marginBottom: '6px', fontWeight: 600 }}>
-              Standar Bahan Bakar Kejuaraan
-            </label>
-            <select
-              value={regulations.fuelType || '100% Sustainable E-Fuel (Zero Net Fossil)'}
-              onChange={(e) => updateRegulation('fuelType', e.target.value)}
-              className="rm-select"
-            >
-              <option value="100% Sustainable E-Fuel (Zero Net Fossil)">100% Sustainable E-Fuel — Nol emisi fosil, menarik sponsor korporat global</option>
-              <option value="Standard Racing Fuel (102 RON)">Bahan Bakar Balap Standar 102 RON — Bensin murni performa tinggi</option>
-              <option value="Formula Bebas Tanpa Batas / Aditif Terbuka">Formula Kimiawi Bebas — Tim bebas meracik zat aditif oktan sendiri</option>
-            </select>
-          </div>
+          <OptionCardGroup
+            label="Standar Bahan Bakar Kejuaraan"
+            value={regulations.fuelType || '100% Sustainable E-Fuel (Zero Net Fossil)'}
+            options={FUEL_OPTIONS}
+            onChange={(val) => updateRegulation('fuelType', val)}
+            columns={3}
+          />
 
-          <div>
-            <label style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', display: 'block', marginBottom: '6px', fontWeight: 600 }}>
-              Regulasi Sistem Pemulihan Energi (ERS / KERS)
-            </label>
-            <select
-              value={regulations.ersHybridSystem || 'Standar 160 kW MGU-K'}
-              onChange={(e) => updateRegulation('ersHybridSystem', e.target.value)}
-              className="rm-select"
-            >
-              <option value="Dilarang (Pure ICE Murni)">Dilarang — Murni mesin pembakaran internal tanpa motor listrik</option>
-              <option value="Standar 160 kW MGU-K">Standar 160 kW (214 HP) — Bantuan dorongan motor listrik terstandarisasi</option>
-              <option value="Bebas KERS Unlimited (>350 kW)">Bebas / Unlimited KERS (&gt;350 kW) — Motor listrik tenaga tinggi bebas dikembangkan</option>
-            </select>
-          </div>
-
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 0', borderTop: '1px solid var(--clr-border-subtle)' }}>
+          <div className="rm-toggle-row">
             <div>
-              <div style={{ fontWeight: 600, fontSize: '13px', color: 'var(--clr-heading)' }}>Refueling Saat Pit Stop</div>
+              <div style={{ fontWeight: 600, fontSize: '13px', color: 'var(--clr-heading)' }}>
+                Refueling Saat Pit Stop
+              </div>
               <div style={{ fontSize: '12px', color: 'var(--clr-text-muted)' }}>
-                Memperbolehkan pengisian bahan bakar saat pit stop menambah variasi strategi namun meningkatkan risiko keselamatan.
+                Memperbolehkan isi ulang bahan bakar saat pit stop (+10% Antusiasme Fans, +8% Aus Ban).
               </div>
             </div>
             <input
               type="checkbox"
-              checked={regulations.refuelingPermitted || false}
+              checked={Boolean(regulations.refuelingPermitted)}
               onChange={(e) => updateRegulation('refuelingPermitted', e.target.checked)}
               className="rm-checkbox"
             />
           </div>
         </div>
       </div>
+
+      {isAdvanced && (
+        <div className="rm-card rm-adv-banner">
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              marginBottom: '14px',
+              borderBottom: '1px solid var(--clr-border-subtle)',
+              paddingBottom: '10px',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <Icon name="sliders" size={18} className="rm-text-yellow" />
+              <h2 style={{ fontSize: '16px', fontWeight: 700, color: 'var(--clr-heading)' }}>
+                LIMIT RPM, FUEL FLOW, KNALPOT &amp; OVERTAKE
+              </h2>
+            </div>
+            <span className="rm-tag rm-tag-warning">Advanced Blueprint</span>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
+            <OptionCardGroup
+              label="Batas Putaran Mesin (RPM Limit)"
+              value={regulations.rpmLimit || '15,000 RPM (Standar Kompetisi)'}
+              options={RPM_OPTIONS}
+              onChange={(val) => updateRegulation('rpmLimit', val)}
+              columns={3}
+            />
+
+            <div className="rm-grid-2">
+              <div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                  <span style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', fontWeight: 700 }}>
+                    Batas Aliran Bahan Bakar (Fuel Flow)
+                  </span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <span className="rm-text-yellow" style={{ fontWeight: 800, fontFamily: 'var(--font-heading)' }}>
+                      {fuelFlow === 0 ? 'UNLIMITED (Kontroversial)' : `${fuelFlow} kg/jam`}
+                    </span>
+                    <button
+                      type="button"
+                      className={`rm-btn ${fuelFlow === 0 ? 'rm-btn-primary' : 'rm-btn-outline'}`}
+                      style={{ fontSize: '11px', padding: '3px 8px' }}
+                      onClick={() => updateRegulation('fuelFlowLimitKgH', fuelFlow === 0 ? 105 : 0)}
+                    >
+                      {fuelFlow === 0 ? 'Buka Kunci ✓' : 'Set Unlimited'}
+                    </button>
+                  </div>
+                </div>
+                <input
+                  type="range"
+                  min="85"
+                  max="160"
+                  step="5"
+                  disabled={fuelFlow === 0}
+                  value={fuelFlow === 0 ? 160 : fuelFlow}
+                  onChange={(e) => updateRegulation('fuelFlowLimitKgH', Number(e.target.value))}
+                  className="rm-range"
+                />
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: 'var(--clr-text-muted)' }}>
+                  <span>85 kg/h (Irit)</span>
+                  <span>105 kg/h (FIA)</span>
+                  <span>160 kg/h (Maks)</span>
+                </div>
+              </div>
+
+              <OptionCardGroup
+                label="Regulasi Knalpot & Akustik"
+                value={regulations.exhaustRule || 'Standard Silenced'}
+                options={EXHAUST_OPTIONS}
+                onChange={(val) => updateRegulation('exhaustRule', val)}
+                columns={2}
+              />
+            </div>
+
+            <OptionCardGroup
+              label="Sistem Pemulihan Energi (ERS / KERS)"
+              value={regulations.ersHybridSystem || 'Standar 160 kW MGU-K'}
+              options={ERS_OPTIONS}
+              onChange={(val) => updateRegulation('ersHybridSystem', val)}
+              columns={3}
+            />
+
+            <OptionCardGroup
+              label="Mekanisme Bantuan Salip (Overtake System)"
+              value={regulations.overtakeSystem || 'DRS Konvensional'}
+              options={OVERTAKE_OPTIONS}
+              onChange={(val) => updateRegulation('overtakeSystem', val)}
+              columns={2}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

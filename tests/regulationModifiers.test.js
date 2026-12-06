@@ -1,6 +1,12 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { getSimulationModifiers, calculateLuxuryTax } from '../src/engine/regulationModifiers.js';
+import {
+  getSimulationModifiers,
+  calculateLuxuryTax,
+  evaluateRegulationTelemetry,
+  evaluatePaddockReaction,
+} from '../src/engine/regulationModifiers.js';
+import { INITIAL_TEAMS } from '../src/store/initialState.js';
 
 describe('getSimulationModifiers', () => {
   it('assigns higher driverWeight for Spec-Series and higher carWeight for Open Engineering', () => {
@@ -73,5 +79,108 @@ describe('calculateLuxuryTax', () => {
       calculateLuxuryTax({ costCapModel: 'Open Spending (Bebas Belanja Konglomerat)', budgetCapMillions: 135 }, sampleTeams),
       0
     );
+  });
+});
+
+describe('controversial rules, telemetry & paddock reaction', () => {
+  it('applies controversial cockpit, Fan Car, V12, and pit speed modifiers cleanly', () => {
+    const base = getSimulationModifiers({}, {}, 'Dry');
+    const wild = getSimulationModifiers(
+      {
+        engineFormula: 'Naturally Aspirated V12 Screamer (3.5L)',
+        rpmLimit: '22,000 RPM (Ultra-Screamer)',
+        exhaustRule: 'Open Exhaust (No Muffler)',
+        aeroConcept: 'Fan Car / Active Suction Floor',
+        minCarWeightKg: 600,
+        manualGearboxRequired: true,
+        cockpitManualOverride: true,
+        radioCoachingBan: true,
+        pitLaneSpeedLimitKmh: 100,
+      },
+      {},
+      'Dry'
+    );
+
+    assert.ok(wild.driverWeight > base.driverWeight);
+    assert.ok(wild.lapPaceMultiplier < base.lapPaceMultiplier);
+    assert.ok(wild.tyreWearMultiplier > base.tyreWearMultiplier);
+    assert.ok(wild.incidentChance > base.incidentChance);
+    assert.ok(wild.mechanicalDnfChance > base.mechanicalDnfChance);
+    assert.equal(wild.pitStopTimeDeltaSec, -2.5);
+  });
+
+  it('computes high acoustic dB, top speed, safetyAlert, and controversialFlags in telemetry', () => {
+    const telemetry = evaluateRegulationTelemetry({
+      engineFormula: 'Naturally Aspirated V12 Screamer (3.5L)',
+      rpmLimit: '22,000 RPM (Ultra-Screamer)',
+      exhaustRule: 'Open Exhaust (No Muffler)',
+      fuelFlowLimitKgH: 0,
+      aeroConcept: 'Fan Car / Active Suction Floor',
+      aeroActiveWings: 'Active Aerodynamics Bebas (Depan & Belakang Dinamis)',
+      minCarWeightKg: 600,
+      manualGearboxRequired: true,
+      cockpitManualOverride: true,
+      radioCoachingBan: true,
+      pitLaneSpeedLimitKmh: 100,
+    });
+
+    assert.ok(telemetry.acousticDb > 130);
+    assert.ok(telemetry.topSpeedKmh >= 375);
+    assert.ok(telemetry.corneringG >= 5.5);
+    assert.ok(telemetry.controversialFlags.length >= 8);
+    assert.ok(typeof telemetry.safetyAlert === 'string' && telemetry.safetyAlert.length > 0);
+  });
+
+  it('flags needsVeto on Open Spending + high budget and identifies grid winners/losers', () => {
+    const reaction = evaluatePaddockReaction(
+      {
+        costCapModel: 'Open Spending (Bebas Belanja Konglomerat)',
+        budgetCapMillions: 260,
+        balanceOfPerformance: 'Tanpa BoP (Kebebasan Murni)',
+        engineFormula: 'Naturally Aspirated V12 Screamer (3.5L)',
+        aeroConcept: 'Fan Car / Active Suction Floor',
+      },
+      INITIAL_TEAMS
+    );
+
+    assert.equal(reaction.needsVeto, true);
+    assert.ok(reaction.privateerApproval < 35);
+    assert.equal(reaction.winners.length, 2);
+    assert.equal(reaction.losers.length, 2);
+  });
+
+  it('scales telemetry and modifiers with custom engine displacement, W16/Rotary layouts, and Quad-Turbo', () => {
+    const small = evaluateRegulationTelemetry({
+      engineLayout: 'V6',
+      engineAspiration: 'Single Turbo',
+      engineDisplacementL: 1.6,
+    });
+    const monster = evaluateRegulationTelemetry({
+      engineLayout: 'W16',
+      engineAspiration: 'Quad-Turbo',
+      engineDisplacementL: 5.5,
+      fuelFlowLimitKgH: 0,
+    });
+
+    assert.ok(monster.topSpeedKmh > small.topSpeedKmh + 25);
+    assert.ok(monster.acousticDb > small.acousticDb);
+    assert.ok(monster.dnfRiskPct > small.dnfRiskPct);
+    assert.ok(monster.controversialFlags.some((f) => f.id === 'w16_monster'));
+    assert.ok(monster.controversialFlags.some((f) => f.id === 'quad_turbo'));
+    assert.ok(monster.controversialFlags.some((f) => f.id === 'big_displacement'));
+    assert.ok(typeof monster.safetyAlert === 'string' && monster.safetyAlert.length > 0);
+
+    const rotaryMods = getSimulationModifiers({
+      engineLayout: 'Rotary',
+      engineAspiration: 'Naturally Aspirated',
+      engineDisplacementL: 2.6,
+    });
+    const rotaryTel = evaluateRegulationTelemetry({
+      engineLayout: 'Rotary',
+      engineAspiration: 'Naturally Aspirated',
+      engineDisplacementL: 2.6,
+    });
+    assert.ok(rotaryMods.fanGrowthMultiplier > 1.15);
+    assert.ok(rotaryTel.controversialFlags.some((f) => f.id === 'rotary_wankel'));
   });
 });

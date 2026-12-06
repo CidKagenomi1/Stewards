@@ -5,6 +5,8 @@ import {
   pickAssistantAutoDecision,
   shouldAssistantResumeGreenFlag,
   buildOvertakeCommentary,
+  buildDramaRadioEntries,
+  buildStewardsReactionRadio,
 } from '../src/engine/raceAssistantEngine.js';
 
 describe('raceAssistantEngine', () => {
@@ -126,5 +128,78 @@ describe('raceAssistantEngine', () => {
     assert.equal(commentary[0].category, 'OVERTAKE');
     assert.ok(commentary[0].text.includes('Matteo Rossi'));
     assert.ok(commentary[1].text.includes('Erik Schmidt'));
+  });
+
+  it('supports all 6 new incident briefings and auto-decisions (lap1_chaos, heavy_crash, teammate_clash, mechanical_blowout, tyre_puncture, pit_disaster)', () => {
+    const cases = [
+      { type: 'lap1_chaos', involved: ['Lucas Vance', 'Matteo Rossi'], hazardLevel: 3, expectedAuto: 'deploy_sc' },
+      { type: 'heavy_crash', involved: ['Gabriel Costa'], teamName: 'Carioca Speed Lab', hazardLevel: 3, expectedAuto: 'deploy_red_flag' },
+      { type: 'teammate_clash', involved: ['Rafael Silva', 'Lukas Gruber'], teamName: 'Valkyrie Motorsport', hazardLevel: 0, expectedAuto: 'time_penalty_5s' },
+      { type: 'mechanical_blowout', involved: ['Arya Pratama'], teamName: 'Garuda Nusantara GP', failureReason: 'Engine Blowout', expectedAuto: 'deploy_vsc' },
+      { type: 'tyre_puncture', involved: ['Noah Tremblay'], teamName: 'Maple Leaf Autosport', expectedAuto: 'deploy_vsc' },
+      { type: 'pit_disaster', involved: ['Chase Hunter'], teamName: 'Trident GP Engineering', expectedAuto: 'fine_team_250k' },
+    ];
+
+    cases.forEach((c) => {
+      const briefing = buildIncidentBriefing(c, { lap: 4, totalLaps: 15, trackCondition: 'Dry' });
+      assert.ok(briefing.question.length > 10);
+      assert.ok(briefing.options.length >= 3);
+      const auto = pickAssistantAutoDecision(c, { trackCondition: 'Dry' });
+      assert.equal(auto.decisionKey, c.expectedAuto);
+      assert.ok(auto.radioMessage.includes('Deputy Elena'));
+    });
+  });
+
+  it('generates emotional drama radio entries and stewards reaction messages', () => {
+    const prev = [
+      { id: 'd1', name: 'Lucas Vance', teamId: 'team_apex', teamName: 'Apex GP', position: 1, dnf: false },
+      { id: 'd3', name: 'Matteo Rossi', teamId: 'team_scuderia', teamName: 'Scuderia Veloce', position: 2, dnf: false },
+    ];
+    const next = [
+      {
+        id: 'd1',
+        name: 'Lucas Vance',
+        teamId: 'team_apex',
+        teamName: 'Apex GP',
+        position: 1,
+        intervalSeconds: 0,
+        tyre: 'Soft',
+        tyreWear: 28,
+        justPitted: false,
+        rivalId: 'd3',
+        dnf: false,
+      },
+      {
+        id: 'd3',
+        name: 'Matteo Rossi',
+        teamId: 'team_scuderia',
+        teamName: 'Scuderia Veloce',
+        position: 2,
+        intervalSeconds: 0.45,
+        tyre: 'Soft',
+        tyreWear: 65,
+        justPitted: false,
+        rivalId: 'd1',
+        dnf: false,
+      },
+    ];
+
+    const radio = buildDramaRadioEntries({
+      prevDrivers: prev,
+      nextDrivers: next,
+      lap: 14,
+      totalLaps: 15,
+      safetyCar: 'Green Flag',
+      mechanicalDnfs: [{ driverName: 'Gabriel Costa', teamName: 'Carioca Speed Lab', reason: 'Engine Blowout' }],
+      rng: () => 0.1,
+    });
+    assert.ok(radio.length >= 2);
+    assert.equal(radio[0].category, 'MECHANICAL');
+
+    const reaction = buildStewardsReactionRadio(
+      { involved: ['Matteo Rossi'], teamName: 'Scuderia Veloce' },
+      'disqualify_black_flag'
+    );
+    assert.ok(reaction.includes('BLACK FLAG'));
   });
 });

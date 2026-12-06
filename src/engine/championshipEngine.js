@@ -7,9 +7,16 @@ const POINTS_ALL_GRID = [25, 20, 16, 13, 11, 9, 7, 5, 4, 3, 2, 1];
 /**
  * Resolve points array matching the active sporting regulation.
  * @param {string} pointsSystem
+ * @param {number[]} [customPointsTable]
  * @returns {number[]}
  */
-export function getPointsTable(pointsSystem) {
+export function getPointsTable(pointsSystem, customPointsTable) {
+  if (pointsSystem === 'Custom' && Array.isArray(customPointsTable) && customPointsTable.length > 0) {
+    return customPointsTable.map((val) => {
+      const n = Number(val);
+      return Number.isFinite(n) && n >= 0 ? Math.round(n) : 0;
+    });
+  }
   if (pointsSystem === 'Klasik Top 6 (10-6-4-3-2-1)') {
     return POINTS_CLASSIC_TOP_6;
   }
@@ -152,14 +159,19 @@ export function sortConstructorStandings(list = []) {
 export function calculateRaceClassificationPoints(
   drivers = [],
   regulations = {},
-  { pointsMultiplier = 1, allowFastestLapBonus = true } = {}
+  { pointsMultiplier = 1, allowFastestLapBonus = true, isSeasonFinale = false } = {}
 ) {
   const pointsSystem = regulations?.pointsSystem || 'Top 10 (25-18-15-12-10-8-6-4-2-1)';
-  const pointsTable = getPointsTable(pointsSystem);
+  const pointsTable = getPointsTable(pointsSystem, regulations?.customPointsTable);
   const isAllPoints = pointsSystem === 'Americas All-Points';
   const pointsZoneCutoff = isAllPoints ? Infinity : pointsTable.length;
+  const effectiveMultiplier =
+    isSeasonFinale && regulations?.doublePointsFinale && pointsMultiplier > 0
+      ? pointsMultiplier * 2
+      : pointsMultiplier;
   const bonusEnabled =
-    regulations?.bonusFastestLapPoint !== false && allowFastestLapBonus && pointsMultiplier > 0;
+    regulations?.bonusFastestLapPoint !== false && allowFastestLapBonus && effectiveMultiplier > 0;
+  const poleBonusEnabled = Boolean(regulations?.polePositionBonusPoint) && effectiveMultiplier > 0;
 
   const classified = drivers
     .filter((d) => !d.dnf)
@@ -219,15 +231,16 @@ export function calculateRaceClassificationPoints(
     }
 
     const basePoints =
-      pointsMultiplier === 0
+      effectiveMultiplier === 0
         ? 0
-        : pointsMultiplier === 1
+        : effectiveMultiplier === 1
         ? rawBasePoints
-        : Math.round(rawBasePoints * pointsMultiplier);
+        : Math.round(rawBasePoints * effectiveMultiplier);
 
     const isFastestLap = Boolean(fastestDriver && !d.dnf && d.id === fastestDriver.id);
     const fastestLapBonus = isFastestLap && fastestLapEligibleForBonus ? 1 : 0;
-    const totalPoints = basePoints + fastestLapBonus;
+    const poleBonus = poleBonusEnabled && !d.dnf && d.gridPosition === 1 ? 1 : 0;
+    const totalPoints = basePoints + fastestLapBonus + poleBonus;
 
     constructorPointsMap[d.teamId] = (constructorPointsMap[d.teamId] || 0) + totalPoints;
 
@@ -243,6 +256,7 @@ export function calculateRaceClassificationPoints(
       dnfReason: d.dnfReason || '',
       basePoints,
       fastestLapBonus,
+      poleBonus,
       totalPoints,
       isFastestLap,
       bestLapTimeSec: d.bestLapTimeSec ?? null,
