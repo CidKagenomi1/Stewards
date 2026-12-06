@@ -4,6 +4,7 @@ import { formatCurrency, formatPreciseLapTime } from '../../../utils/formatters.
 
 export default function PostRaceSummary({ liveRace, onExit }) {
   const {
+    sessionMode = 'season',
     podium,
     circuit,
     financialReward,
@@ -20,6 +21,9 @@ export default function PostRaceSummary({ liveRace, onExit }) {
   } = liveRace;
 
   const isLoss = financialReward < 0;
+  const isSeason = sessionMode === 'season';
+  const isSingle = sessionMode === 'single';
+  const isTest = sessionMode === 'test';
 
   return (
     <div className="animate-fadeIn rm-postrace-wrap">
@@ -31,8 +35,12 @@ export default function PostRaceSummary({ liveRace, onExit }) {
         </div>
 
         <div className="rm-postrace-series-pill">
-          <span className="rm-tag rm-tag-warning">
-            MUSIM {seasonNumber} • SERI #{roundNumber}
+          <span className={`rm-tag ${isTest ? 'rm-tag-info' : isSingle ? 'rm-tag-purple' : 'rm-tag-warning'}`}>
+            {isTest
+              ? `TEST SESSION • ${liveRace.totalLaps} LAPS`
+              : isSingle
+              ? `SINGLE RACE (EXHIBITION) • ${liveRace.totalLaps} LAPS`
+              : `MUSIM ${seasonNumber} • SERI #${roundNumber}`}
           </span>
           {redFlagRule && (
             <span className={`rm-tag ${redFlagRule.pointsMultiplier === 0 ? 'rm-tag-danger' : redFlagRule.pointsMultiplier < 1 ? 'rm-tag-warning' : 'rm-tag-info'}`}>
@@ -42,10 +50,18 @@ export default function PostRaceSummary({ liveRace, onExit }) {
         </div>
 
         <h1 className="rm-postrace-title">
-          HASIL RESMI GRAND PRIX {circuit?.name.toUpperCase()}
+          {isTest
+            ? `HASIL TELEMETRI TEST SESSION — ${circuit?.name.toUpperCase()}`
+            : isSingle
+            ? `HASIL SINGLE RACE — ${circuit?.name.toUpperCase()}`
+            : `HASIL RESMI GRAND PRIX ${circuit?.name.toUpperCase()}`}
         </h1>
         <p className="rm-postrace-sub">
-          Sesi kejuaraan selesai diawasi oleh panel komisioner dan pengawas balap.
+          {isTest
+            ? 'Sesi uji coba & pengumpulan telemetri selesai. Data tidak memengaruhi klasemen maupun kas kejuaraan.'
+            : isSingle
+            ? 'Balapan tunggal (eksebisi) selesai tanpa memengaruhi poin klasemen musim atau neraca liga.'
+            : 'Sesi kejuaraan selesai diawasi oleh panel komisioner dan pengawas balap.'}
         </p>
 
         {/* Podium P2 - P1 - P3 */}
@@ -89,40 +105,42 @@ export default function PostRaceSummary({ liveRace, onExit }) {
               </span>
             </div>
             <span className={`rm-tag ${fastestLap.bonusAwarded ? 'rm-tag-purple' : 'rm-tag-info'}`}>
-              {fastestLap.bonusAwarded ? '+1 PTS BONUS' : 'Tanpa Bonus Poin'}
+              {isTest ? 'Lap Uji Tercepat' : fastestLap.bonusAwarded ? '+1 PTS BONUS' : 'Tanpa Bonus Poin'}
             </span>
           </div>
         )}
 
         {/* Race Director Performance & Tension Evaluation */}
-        <div className="rm-director-report">
-          <div className="rm-director-report-head">
-            <span>LAPORAN EVALUASI RACE DIRECTOR</span>
-            <span className={`rm-tag ${reputationDelta >= 0 ? 'rm-tag-success' : 'rm-tag-danger'}`}>
-              Integritas Liga: {reputationDelta >= 0 ? `+${reputationDelta}%` : `${reputationDelta}%`}
-            </span>
+        {isSeason && (
+          <div className="rm-director-report">
+            <div className="rm-director-report-head">
+              <span>LAPORAN EVALUASI RACE DIRECTOR</span>
+              <span className={`rm-tag ${reputationDelta >= 0 ? 'rm-tag-success' : 'rm-tag-danger'}`}>
+                Integritas Liga: {reputationDelta >= 0 ? `+${reputationDelta}%` : `${reputationDelta}%`}
+              </span>
+            </div>
+            <div className="rm-director-report-grid">
+              <div className="rm-director-report-item">
+                <span className="rm-director-report-label">Antusiasme Balapan</span>
+                <strong className={raceExcitement >= 80 ? 'rm-text-green' : raceExcitement <= 55 ? 'rm-text-red' : 'rm-text-yellow'}>
+                  {raceExcitement}%
+                </strong>
+              </div>
+              <div className="rm-director-report-item">
+                <span className="rm-director-report-label">SC/VSC Tanpa Bahaya</span>
+                <strong className={unnecessaryNeutralizationLaps >= 2 ? 'rm-text-red' : 'rm-text-green'}>
+                  {unnecessaryNeutralizationLaps} Lap
+                </strong>
+              </div>
+              <div className="rm-director-report-item">
+                <span className="rm-director-report-label">Skala Poin Seri</span>
+                <strong>
+                  {redFlagRule ? redFlagRule.label : 'Poin Penuh (100%)'}
+                </strong>
+              </div>
+            </div>
           </div>
-          <div className="rm-director-report-grid">
-            <div className="rm-director-report-item">
-              <span className="rm-director-report-label">Antusiasme Balapan</span>
-              <strong className={raceExcitement >= 80 ? 'rm-text-green' : raceExcitement <= 55 ? 'rm-text-red' : 'rm-text-yellow'}>
-                {raceExcitement}%
-              </strong>
-            </div>
-            <div className="rm-director-report-item">
-              <span className="rm-director-report-label">SC/VSC Tanpa Bahaya</span>
-              <strong className={unnecessaryNeutralizationLaps >= 2 ? 'rm-text-red' : 'rm-text-green'}>
-                {unnecessaryNeutralizationLaps} Lap
-              </strong>
-            </div>
-            <div className="rm-director-report-item">
-              <span className="rm-director-report-label">Skala Poin Seri</span>
-              <strong>
-                {redFlagRule ? redFlagRule.label : 'Poin Penuh (100%)'}
-              </strong>
-            </div>
-          </div>
-        </div>
+        )}
 
         {/* Drama & Major Incident Highlights */}
         {dramaHighlights.length > 0 && (
@@ -156,8 +174,12 @@ export default function PostRaceSummary({ liveRace, onExit }) {
         {raceClassification.length > 0 && (
           <div className="rm-postrace-class-box">
             <div className="rm-postrace-class-head">
-              <span>KLASIFIKASI &amp; PEROLEHAN POIN SERI</span>
-              <span>{raceClassification.filter((r) => r.totalPoints > 0).length} Pembalap Meraih Poin</span>
+              <span>{isTest ? 'CATATAN WAKTU & POSISI TEST SESSION' : 'KLASIFIKASI & PEROLEHAN POIN SERI'}</span>
+              <span>
+                {isTest
+                  ? `${raceClassification.filter((r) => !r.dnf).length} Mobil Menyelesaikan Uji Coba`
+                  : `${raceClassification.filter((r) => r.totalPoints > 0).length} Pembalap Meraih Poin`}
+              </span>
             </div>
             <div className="rm-table-scroll">
               <table className="rm-standings-table rm-standings-table--compact">
@@ -167,7 +189,7 @@ export default function PostRaceSummary({ liveRace, onExit }) {
                     <th>PEMBALAP</th>
                     <th>TIM</th>
                     <th className="rm-col-num">BEST LAP</th>
-                    <th className="rm-col-num">POIN</th>
+                    {!isTest && <th className="rm-col-num">POIN</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -191,9 +213,11 @@ export default function PostRaceSummary({ liveRace, onExit }) {
                       <td className="rm-col-num rm-lap-time-cell">
                         {entry.dnf ? 'DNF' : formatPreciseLapTime(entry.bestLapTimeSec)}
                       </td>
-                      <td className="rm-col-num rm-standings-pts">
-                        {entry.dnf ? '0' : entry.totalPoints > 0 ? `+${entry.totalPoints}` : '0'}
-                      </td>
+                      {!isTest && (
+                        <td className="rm-col-num rm-standings-pts">
+                          {entry.dnf ? '0' : entry.totalPoints > 0 ? `+${entry.totalPoints}` : '0'}
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
@@ -202,32 +226,42 @@ export default function PostRaceSummary({ liveRace, onExit }) {
           </div>
         )}
 
-        {/* Hadiah Pemasukan atau Penalti Refund Asosiasi */}
-        <div className={`rm-payout-panel ${isLoss ? 'rm-payout-panel--loss' : ''}`}>
-          <div>
-            <div className="rm-payout-label">
-              {isLoss ? 'Beban Refund Penyelenggara' : 'Pendapatan Bersih Penyelenggara'}
+        {/* Hadiah Pemasukan atau Penalti Refund Asosiasi (khusus Season Race) */}
+        {isSeason ? (
+          <div className={`rm-payout-panel ${isLoss ? 'rm-payout-panel--loss' : ''}`}>
+            <div>
+              <div className="rm-payout-label">
+                {isLoss ? 'Beban Refund Penyelenggara' : 'Pendapatan Bersih Penyelenggara'}
+              </div>
+              <div className={`rm-payout-total ${isLoss ? 'rm-text-red' : ''}`}>
+                {isLoss ? `-${formatCurrency(Math.abs(financialReward))}` : `+${formatCurrency(financialReward)}`}
+              </div>
             </div>
-            <div className={`rm-payout-total ${isLoss ? 'rm-text-red' : ''}`}>
-              {isLoss ? `-${formatCurrency(Math.abs(financialReward))}` : `+${formatCurrency(financialReward)}`}
+            <div className="rm-payout-breakdown">
+              <div>• Biaya Izin Tuan Rumah: {formatCurrency(rewardBreakdown?.sanctionFee ?? 0)}</div>
+              <div>• Bagi Hasil Tiket Penonton: {formatCurrency(rewardBreakdown?.ticketGate ?? 0)}</div>
+              <div>• Bonus Distribusi Hak Siar: {formatCurrency(rewardBreakdown?.tvBonus ?? 0)}</div>
+              {(rewardBreakdown?.luxuryTax ?? 0) > 0 && (
+                <div>• Pajak Kemewahan (Luxury Tax): {formatCurrency(rewardBreakdown.luxuryTax)}</div>
+              )}
+              {(rewardBreakdown?.refundPenalty ?? 0) > 0 && (
+                <div className="rm-text-red">• Penalti Refund Tiket (&lt;25%): -{formatCurrency(rewardBreakdown.refundPenalty)}</div>
+              )}
             </div>
           </div>
-          <div className="rm-payout-breakdown">
-            <div>• Biaya Izin Tuan Rumah: {formatCurrency(rewardBreakdown?.sanctionFee ?? 0)}</div>
-            <div>• Bagi Hasil Tiket Penonton: {formatCurrency(rewardBreakdown?.ticketGate ?? 0)}</div>
-            <div>• Bonus Distribusi Hak Siar: {formatCurrency(rewardBreakdown?.tvBonus ?? 0)}</div>
-            {(rewardBreakdown?.luxuryTax ?? 0) > 0 && (
-              <div>• Pajak Kemewahan (Luxury Tax): {formatCurrency(rewardBreakdown.luxuryTax)}</div>
-            )}
-            {(rewardBreakdown?.refundPenalty ?? 0) > 0 && (
-              <div className="rm-text-red">• Penalti Refund Tiket (&lt;25%): -{formatCurrency(rewardBreakdown.refundPenalty)}</div>
-            )}
+        ) : (
+          <div className="rm-report-box" style={{ marginBottom: '18px' }}>
+            {isTest
+              ? 'Mode Test Session: Sesi uji coba murni untuk validasi setup, performa ban, dan simulasi kondisi lintasan tanpa dampak ke klasemen maupun finansial.'
+              : 'Mode Single Race: Klasemen kejuaraan musim dan neraca keuangan liga tidak berubah.'}
           </div>
-        </div>
+        )}
 
         <button type="button" className="rm-btn rm-btn-primary rm-hq-start-btn" onClick={onExit}>
           <Icon name="check" size={16} />
-          <span>Selesaikan Seri &amp; Kembali ke Race Control</span>
+          <span>
+            {isSeason ? 'Selesaikan Seri & Kembali ke Race Control' : 'Kembali ke Race Control HQ'}
+          </span>
         </button>
       </div>
     </div>

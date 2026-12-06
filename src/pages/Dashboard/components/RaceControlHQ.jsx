@@ -1,9 +1,10 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import Icon from '../../../components/common/Icon.jsx';
 import TrackTelemetryGraphic from '../../../components/common/TrackTelemetryGraphic.jsx';
 import { MIN_ACTIVE_GRID_TEAMS, MAX_ACTIVE_GRID_TEAMS } from '../../../store/initialState.js';
 import { getGridHeatModifier } from '../../../engine/raceSimulationEngine.js';
+import { SEASON_CALENDAR_PRESETS } from '../../../engine/championshipEngine.js';
 
 const PROTOCOL_STEPS = [
   {
@@ -41,10 +42,19 @@ export default function RaceControlHQ({
   driverStandings,
   constructorStandings,
   startNextSeason,
+  circuits = [],
   selectedCircuit,
   circuitsCount,
+  selectCircuit,
   raceSetup,
   setRaceSetup,
+  setSessionMode,
+  applyCalendarPreset,
+  reorderCalendarRound,
+  setCalendarRoundCircuit,
+  addCalendarRound,
+  removeCalendarRound,
+  shuffleUpcomingCalendar,
   startGrandPrix,
   teams,
   activeTeamsCount,
@@ -52,6 +62,13 @@ export default function RaceControlHQ({
   regulations,
   characteristics,
 }) {
+  const [showScheduleEditor, setShowScheduleEditor] = useState(false);
+
+  const sessionMode = raceSetup?.sessionMode || 'season';
+  const isSeasonMode = sessionMode === 'season';
+  const isSingleMode = sessionMode === 'single';
+  const isTestMode = sessionMode === 'test';
+
   const totalRounds = calendar?.length || 10;
   const currentRoundNum = Math.min((currentRoundIndex ?? 0) + 1, totalRounds);
   const topDrivers = (driverStandings || []).slice(0, 3);
@@ -61,6 +78,18 @@ export default function RaceControlHQ({
   const isGridValid =
     activeTeamsCount >= MIN_ACTIVE_GRID_TEAMS && activeTeamsCount <= MAX_ACTIVE_GRID_TEAMS;
   const gridHeat = getGridHeatModifier(activeTeamsCount);
+
+  const activeLayout =
+    selectedCircuit?.layouts?.find((l) => l.name === raceSetup.layoutName) ||
+    selectedCircuit?.layouts?.[0] ||
+    { name: 'Grand Prix Circuit', lengthKm: selectedCircuit?.lengthKm || 5.5, laps: 53 };
+  const fullLayoutLaps = activeLayout?.laps || 53;
+  const layoutKm = activeLayout?.lengthKm || selectedCircuit?.lengthKm || 5.5;
+  const totalRaceKm = (layoutKm * (raceSetup.totalLaps || fullLayoutLaps)).toFixed(1);
+  const raceDistancePct = raceSetup.raceDistancePct ?? 100;
+  const calendarPresetId = raceSetup.calendarPreset || 'classic_10';
+  const activePreset =
+    SEASON_CALENDAR_PRESETS.find((p) => p.id === calendarPresetId) || SEASON_CALENDAR_PRESETS[0];
   return (
     <div className="animate-fadeIn">
       {/* Page Header */}
@@ -88,8 +117,59 @@ export default function RaceControlHQ({
         </div>
       </div>
 
+      {/* Session Mode Switcher: Season Race vs Single Race vs Test Session */}
+      <div className="rm-mode-switcher" role="tablist" aria-label="Pilih mode sesi balap">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={isSeasonMode}
+          onClick={() => setSessionMode?.('season')}
+          className={`rm-mode-tab ${isSeasonMode ? 'active' : ''}`}
+        >
+          <span className="rm-mode-tab-title">
+            <Icon name="trophy" size={14} />
+            <span>Season Race (1 Musim)</span>
+          </span>
+          <span className="rm-mode-tab-sub">
+            Klasemen resmi, jadwal berurutan &amp; pemasukan liga
+          </span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={isSingleMode}
+          onClick={() => setSessionMode?.('single')}
+          className={`rm-mode-tab ${isSingleMode ? 'active' : ''}`}
+        >
+          <span className="rm-mode-tab-title">
+            <Icon name="flag" size={14} />
+            <span>Single Race (Bebas)</span>
+          </span>
+          <span className="rm-mode-tab-sub">
+            Balapan tunggal di sirkuit mana saja tanpa ubah klasemen
+          </span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={isTestMode}
+          onClick={() => setSessionMode?.('test')}
+          className={`rm-mode-tab ${isTestMode ? 'active' : ''}`}
+        >
+          <span className="rm-mode-tab-title">
+            <Icon name="sliders" size={14} />
+            <span>Test Session (Uji Coba)</span>
+          </span>
+          <span className="rm-mode-tab-sub">
+            Sesi pendek (5–25 lap) untuk uji cuaca, ban &amp; regulasi
+          </span>
+        </button>
+      </div>
+
       {/* Hero Grand Prix Setup Card or Season Finale Coronation */}
-      {seasonFinished ? (
+      {isSeasonMode && seasonFinished ? (
         <div className="rm-card-featured rm-coronation-card rm-hq-coronation">
           <div className="rm-coronation-top">
             <div>
@@ -154,8 +234,12 @@ export default function RaceControlHQ({
         <div className="rm-card-featured rm-hq-hero">
           <div className="rm-hq-hero-top">
             <div>
-              <span className="rm-tag rm-tag-warning">
-                MUSIM {season} • SERI {currentRoundNum}/{totalRounds} — GRAND PRIX BERIKUTNYA
+              <span className={`rm-tag ${isTestMode ? 'rm-tag-info' : isSingleMode ? 'rm-tag-purple' : 'rm-tag-warning'}`}>
+                {isTestMode
+                  ? 'TEST SESSION • SHAKEDOWN & TELEMETRI'
+                  : isSingleMode
+                  ? 'SINGLE RACE • EKSEBISI BEBAS'
+                  : `MUSIM ${season} • SERI ${currentRoundNum}/${totalRounds} — GRAND PRIX BERIKUTNYA`}
               </span>
               <div className="rm-hq-title-row">
                 <span className="rm-flag-chip">{selectedCircuit.flag}</span>
@@ -182,11 +266,17 @@ export default function RaceControlHQ({
                   title={
                     !isGridValid
                       ? `Harus ada ${MIN_ACTIVE_GRID_TEAMS}–${MAX_ACTIVE_GRID_TEAMS} tim aktif di grid (saat ini: ${activeTeamsCount})`
-                      : 'Mulai sesi Grand Prix'
+                      : 'Mulai sesi balap'
                   }
                 >
                   <Icon name="play" size={15} />
-                  <span>MULAI BALAPAN (START GRAND PRIX)</span>
+                  <span>
+                    {isTestMode
+                      ? 'MULAI TEST SESSION'
+                      : isSingleMode
+                      ? 'MULAI SINGLE RACE'
+                      : 'MULAI BALAPAN (START GRAND PRIX)'}
+                  </span>
                 </button>
               </div>
             </div>
@@ -208,7 +298,9 @@ export default function RaceControlHQ({
             </div>
             <div className="rm-telemetry-cell">
               <div className="rm-telemetry-cell-label">Jarak Lomba</div>
-              <div className="rm-telemetry-cell-val">{raceSetup.totalLaps} Laps</div>
+              <div className="rm-telemetry-cell-val">
+                {raceSetup.totalLaps} Laps ({totalRaceKm} km)
+              </div>
             </div>
           </div>
 
@@ -233,6 +325,26 @@ export default function RaceControlHQ({
 
           {/* Configuration Bars */}
           <div className="rm-grid-setup">
+            {!isSeasonMode && (
+              <div>
+                <label htmlFor="hq-circuit-select" className="rm-field-label">
+                  Pilih Sirkuit ({circuitsCount})
+                </label>
+                <select
+                  id="hq-circuit-select"
+                  value={selectedCircuit.id}
+                  onChange={(e) => selectCircuit?.(e.target.value)}
+                  className="rm-select"
+                >
+                  {circuits.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.flag} {c.name} ({c.layouts?.[0]?.laps || 53} Laps)
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
             <div>
               <label htmlFor="hq-layout-select" className="rm-field-label">
                 Layout Sirkuit
@@ -245,7 +357,7 @@ export default function RaceControlHQ({
               >
                 {selectedCircuit.layouts.map((l, idx) => (
                   <option key={idx} value={l.name}>
-                    {l.name} ({l.lengthKm} km)
+                    {l.name} ({l.lengthKm} km • {l.laps} Laps)
                   </option>
                 ))}
               </select>
@@ -262,32 +374,229 @@ export default function RaceControlHQ({
                 className="rm-select"
               >
                 <option value="Dry">Kering (Dry / High Grip)</option>
-                <option value="Wet">Basah (Wet / Licin)</option>
+                <option value="Wet">Basah (Wet / Hujan Deras)</option>
                 <option value="Dynamic">Berubah-ubah (Variable)</option>
               </select>
             </div>
 
             <div>
               <label htmlFor="hq-laps-range" className="rm-field-label">
-                Jarak Balapan: <span className="rm-field-label-accent">{raceSetup.totalLaps} Laps</span>
+                {isTestMode ? 'Sesi Uji Coba (Pendek): ' : 'Jarak Balapan: '}
+                <span className="rm-field-label-accent">
+                  {raceSetup.totalLaps} Laps ({totalRaceKm} km)
+                </span>
               </label>
-              <input
-                id="hq-laps-range"
-                type="range"
-                min="10"
-                max="35"
-                step="5"
-                value={raceSetup.totalLaps}
-                onChange={(e) => setRaceSetup({ totalLaps: Number(e.target.value) })}
-                className="rm-range-input"
-              />
-              <div className="rm-range-ticks">
-                <span>10 Laps (Sprint)</span>
-                <span>20 Laps (Standard)</span>
-                <span>35 Laps (Endurance)</span>
-              </div>
+
+              {isTestMode ? (
+                <>
+                  <input
+                    id="hq-laps-range"
+                    type="range"
+                    min="5"
+                    max="25"
+                    step="1"
+                    value={raceSetup.totalLaps}
+                    onChange={(e) => setRaceSetup({ totalLaps: Number(e.target.value) })}
+                    className="rm-range-input"
+                  />
+                  <div className="rm-range-ticks">
+                    <span>5 Laps (Shakedown)</span>
+                    <span>15 Laps</span>
+                    <span>25 Laps (Long Run)</span>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="rm-distance-pills" role="group" aria-label="Pilih persentase jarak balapan">
+                    {[25, 50, 75, 100].map((pct) => (
+                      <button
+                        key={pct}
+                        type="button"
+                        onClick={() => setRaceSetup({ raceDistancePct: pct })}
+                        className={`rm-distance-pill ${raceDistancePct === pct ? 'active' : ''}`}
+                      >
+                        {pct === 100 ? '100% Full GP' : `${pct}%`}
+                      </button>
+                    ))}
+                  </div>
+                  <input
+                    id="hq-laps-range"
+                    type="range"
+                    min="15"
+                    max={Math.max(25, fullLayoutLaps)}
+                    step="1"
+                    value={raceSetup.totalLaps}
+                    onChange={(e) => setRaceSetup({ totalLaps: Number(e.target.value) })}
+                    className="rm-range-input"
+                  />
+                  <div className="rm-range-ticks">
+                    <span>15 Laps (Min)</span>
+                    <span>{Math.round(fullLayoutLaps * 0.5)} Laps (50%)</span>
+                    <span>{fullLayoutLaps} Laps (100% Asli)</span>
+                  </div>
+                </>
+              )}
             </div>
           </div>
+
+          {/* Season Mode: Full Season Schedule Strip & Format/Order Editor */}
+          {isSeasonMode && (
+            <div className="rm-season-schedule-box">
+              <div className="rm-season-schedule-head">
+                <div>
+                  <div className="rm-season-schedule-title">
+                    JADWAL URUTAN MUSIM {season} ({totalRounds} SERI) — {activePreset.label}
+                  </div>
+                  <div className="rm-season-schedule-sub">
+                    {activePreset.desc}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className={`rm-btn ${showScheduleEditor ? 'rm-btn-primary' : 'rm-btn-outline'}`}
+                  onClick={() => setShowScheduleEditor((prev) => !prev)}
+                >
+                  <Icon name="calendar" size={14} />
+                  <span>{showScheduleEditor ? 'Tutup Pengaturan Jadwal' : 'Atur Format & Urutan Sirkuit'}</span>
+                </button>
+              </div>
+
+              <div className="rm-season-track-pills">
+                {calendar.map((entry, idx) => {
+                  const isDone = entry.status === 'completed';
+                  const isCurrent = !seasonFinished && idx === currentRoundIndex && !isDone;
+                  return (
+                    <div
+                      key={`${entry.round}-${entry.circuitId}`}
+                      className={`rm-track-order-pill ${isCurrent ? 'is-current' : ''} ${isDone ? 'is-done' : ''}`}
+                      title={`Seri ${entry.round}: ${entry.circuitName} (${entry.defaultLaps || 53} Laps)`}
+                    >
+                      <span className="rm-track-order-num">R{entry.round}</span>
+                      <span>{entry.flag}</span>
+                      <span className="rm-track-order-name">{entry.circuitName.split(' ')[0]}</span>
+                      <span className="rm-track-order-laps">{entry.defaultLaps || 53}L</span>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {showScheduleEditor && (
+                <div className="rm-schedule-editor">
+                  <div className="rm-schedule-editor-bar">
+                    <div className="rm-schedule-preset-wrap">
+                      <label htmlFor="hq-calendar-preset" className="rm-field-label">
+                        Format Urutan Musim
+                      </label>
+                      <select
+                        id="hq-calendar-preset"
+                        value={calendarPresetId}
+                        onChange={(e) => applyCalendarPreset?.(e.target.value)}
+                        className="rm-select"
+                      >
+                        {SEASON_CALENDAR_PRESETS.map((preset) => (
+                          <option key={preset.id} value={preset.id}>
+                            {preset.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="rm-schedule-editor-actions">
+                      <button
+                        type="button"
+                        className="rm-btn rm-btn-outline"
+                        onClick={() => shuffleUpcomingCalendar?.()}
+                        title="Acak urutan seri yang belum digelar"
+                      >
+                        <Icon name="sliders" size={13} />
+                        <span>Acak Urutan Tersisa</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="rm-btn rm-btn-outline"
+                        onClick={() => addCalendarRound?.()}
+                        disabled={calendar.length >= circuits.length}
+                        title="Tambah 1 seri sirkuit baru ke kalender musim"
+                      >
+                        <Icon name="play" size={13} />
+                        <span>+ Tambah Seri ({calendar.length}/{circuits.length})</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="rm-schedule-rows">
+                    {calendar.map((entry, idx) => {
+                      const isDone = entry.status === 'completed';
+                      const isCurrent = !seasonFinished && idx === currentRoundIndex && !isDone;
+                      const prevDone = idx > 0 && calendar[idx - 1]?.status === 'completed';
+                      return (
+                        <div
+                          key={`${entry.round}-${entry.circuitId}`}
+                          className={`rm-schedule-row ${isCurrent ? 'is-current' : ''} ${isDone ? 'is-done' : ''}`}
+                        >
+                          <span className="rm-schedule-round-badge">SERI {entry.round}</span>
+
+                          <select
+                            aria-label={`Pilih sirkuit untuk seri ${entry.round}`}
+                            value={entry.circuitId}
+                            disabled={isDone}
+                            onChange={(e) => setCalendarRoundCircuit?.(idx, e.target.value)}
+                            className="rm-select rm-schedule-circuit-select"
+                          >
+                            {circuits.map((c) => (
+                              <option key={c.id} value={c.id}>
+                                {c.flag} {c.name} ({c.layouts?.[0]?.laps || 53} Laps)
+                              </option>
+                            ))}
+                          </select>
+
+                          <span className="rm-schedule-laps-tag">
+                            {entry.defaultLaps || 53} Laps
+                          </span>
+
+                          <div className="rm-schedule-row-btns">
+                            {isDone ? (
+                              <span className="rm-tag rm-tag-success">Selesai</span>
+                            ) : (
+                              <>
+                                <button
+                                  type="button"
+                                  className="rm-btn rm-btn-outline rm-icon-btn"
+                                  disabled={idx === 0 || prevDone}
+                                  onClick={() => reorderCalendarRound?.(idx, idx - 1)}
+                                  title="Naikkan urutan seri"
+                                >
+                                  ▲
+                                </button>
+                                <button
+                                  type="button"
+                                  className="rm-btn rm-btn-outline rm-icon-btn"
+                                  disabled={idx >= calendar.length - 1}
+                                  onClick={() => reorderCalendarRound?.(idx, idx + 1)}
+                                  title="Turunkan urutan seri"
+                                >
+                                  ▼
+                                </button>
+                                <button
+                                  type="button"
+                                  className="rm-btn rm-btn-danger rm-icon-btn"
+                                  disabled={calendar.length <= 1}
+                                  onClick={() => removeCalendarRound?.(idx)}
+                                  title="Hapus seri ini dari kalender"
+                                >
+                                  ✕
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
 

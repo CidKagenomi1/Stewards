@@ -10,12 +10,15 @@ import { getSimulationModifiers, calculateLuxuryTax } from '../../engine/regulat
 import {
   calculateRaceClassificationPoints,
   applyRaceResultToStandings,
+  getRealisticLapCount,
 } from '../../engine/championshipEngine.js';
 import {
   getRedFlagFinishRule,
   advanceDynamicWeather,
   simulateRaceLap,
   getGridHeatModifier,
+  debrisPctToHazardLevel,
+  getTrackGripPct,
 } from '../../engine/raceSimulationEngine.js';
 import {
   buildIncidentBriefing,
@@ -95,14 +98,47 @@ function sortDriversByCumulativeTime(drivers) {
 
 function buildRaceFinishUpdate(state, updatedDrivers, { isRedFlag = false } = {}) {
   const { liveRace } = state;
+  const sessionMode = liveRace.sessionMode || 'season';
   const activeCondition = liveRace.trackCondition || liveRace.weather || 'Dry';
   const mods = getSimulationModifiers(state.regulations, state.characteristics, activeCondition);
   const activeTeams = state.teams.filter((t) => t.licenseActive);
   const podium = updatedDrivers.filter((d) => !d.dnf).slice(0, 3);
 
   const rfRule = isRedFlag ? getRedFlagFinishRule(liveRace.lap, liveRace.totalLaps) : null;
-  const pointsMultiplier = rfRule ? rfRule.pointsMultiplier : 1;
-  const allowFastestLapBonus = rfRule ? rfRule.allowFastestLapBonus : true;
+  const pointsMultiplier =
+    sessionMode === 'test' ? 0 : rfRule ? rfRule.pointsMultiplier : 1;
+  const allowFastestLapBonus =
+    sessionMode === 'test' ? false : rfRule ? rfRule.allowFastestLapBonus : true;
+
+  const isSeasonFinale =
+    sessionMode === 'season' &&
+    (state.currentRoundIndex ?? 0) >= Math.max(0, (state.calendar?.length || 1) - 1);
+  const raceResult = calculateRaceClassificationPoints(updatedDrivers, state.regulations, {
+    pointsMultiplier,
+    allowFastestLapBonus,
+    isSeasonFinale,
+  });
+
+  if (sessionMode !== 'season') {
+    return {
+      liveRace: {
+        ...liveRace,
+        lap: isRedFlag ? liveRace.lap : liveRace.totalLaps,
+        isRacing: false,
+        isFinished: true,
+        isPaused: false,
+        drivers: updatedDrivers,
+        podium,
+        raceClassification: raceResult.classification,
+        fastestLap: raceResult.fastestLap,
+        redFlagRule: rfRule,
+        reputationDelta: 0,
+        financialReward: 0,
+        rewardBreakdown: null,
+        incidentsQueue: [],
+      },
+    };
+  }
 
   const raceExcitement = liveRace.raceExcitement ?? 78;
   const unnecessaryNeutralizationLaps = liveRace.unnecessaryNeutralizationLaps ?? 0;
@@ -138,14 +174,6 @@ function buildRaceFinishUpdate(state, updatedDrivers, { isRedFlag = false } = {}
   const baseFans = rfRule ? rfRule.fansDelta : 45_000;
   const fansGained =
     baseFans >= 0 ? Math.round(baseFans * mods.fanGrowthMultiplier) : baseFans;
-
-  const isSeasonFinale =
-    (state.currentRoundIndex ?? 0) >= Math.max(0, (state.calendar?.length || 1) - 1);
-  const raceResult = calculateRaceClassificationPoints(updatedDrivers, state.regulations, {
-    pointsMultiplier,
-    allowFastestLapBonus,
-    isSeasonFinale,
-  });
 
   const standingsUpdate =
     pointsMultiplier > 0
@@ -266,9 +294,13 @@ function buildRaceFinishUpdate(state, updatedDrivers, { isRedFlag = false } = {}
           ...state.raceSetup,
           circuitId: nextCircuit.id,
           layoutName: nextCircuit.layouts?.[0]?.name || 'Grand Prix Circuit',
-          totalLaps: Math.min(
-            25,
-            nextCircuit.layouts?.[0]?.laps ? Math.round(nextCircuit.layouts[0].laps * 0.4) : 15
+          totalLaps: getRealisticLapCount(
+            nextCircuit,
+            nextCircuit.layouts?.[0]?.name || 'Grand Prix Circuit',
+            {
+              sessionMode: 'season',
+              raceDistancePct: state.raceSetup?.raceDistancePct ?? 100,
+            }
           ),
         }
       : state.raceSetup,
@@ -343,20 +375,71 @@ export const createRaceSlice = (set, get) => ({
     }));
   },
 
-  // 1. Setup Balapan & Pemilihan Sirkuit
+  // 1. Setup Balapan, Mode Sesi & Pemilihan Sirkuit
+  setSessionMode: (mode) => {
+    const nextMode = mode === 'single' || mode === 'test' ? mode : 'season';
+    set((state) => {
+      const circuits = state.circuits || worldCircuitsData;
+      const currentRound = state.calendar?.[state.currentRoundIndex ?? 0];
+      const targetCircuitId =
+        nextMode === 'season' && !state.seasonFinished && currentRound?.circuitId
+          ? currentRound.circuitId
+          : state.raceSetup?.circuitId || state.selectedCircuitId;
+      const circuit = circuits.find((c) => c.id === targetCircuitId) || circuits[0];
+      const nextLayout =
+        circuit?.layouts?.some((l) => l.name === state.raceSetup?.layoutName)
+          ? state.raceSetup.layoutName
+          : circuit?.layouts?.[0]?.name || 'Grand Prix Circuit';
+      const raceDistancePct = state.raceSetup?.raceDistancePct ?? 100;
+
+      return {
+        selectedCircuitId: circuit?.id || state.selectedCircuitId,
+        raceSetup: {
+          ...state.raceSetup,
+          sessionMode: nextMode,
+          circuitId: circuit?.id || state.raceSetup?.circuitId,
+          layoutName: nextLayout,
+          totalLaps: getRealisticLapCount(circuit, nextLayout, {
+            sessionMode: nextMode,
+            raceDistancePct,
+          }),
+        },
+      };
+    });
+  },
+
   setRaceSetup: (patch) => {
-    set((state) => ({
-      raceSetup: { ...state.raceSetup, ...patch },
-    }));
+    set((state) => {
+      const merged = { ...state.raceSetup, ...patch };
+      if (
+        (patch.layoutName !== undefined || patch.raceDistancePct !== undefined) &&
+        patch.totalLaps === undefined
+      ) {
+        const circuits = state.circuits || worldCircuitsData;
+        const circuit =
+          circuits.find((c) => c.id === (merged.circuitId || state.selectedCircuitId)) ||
+          circuits[0];
+        merged.totalLaps = getRealisticLapCount(circuit, merged.layoutName, {
+          sessionMode: merged.sessionMode || 'season',
+          raceDistancePct: merged.raceDistancePct ?? 100,
+        });
+      }
+      return { raceSetup: merged };
+    });
   },
 
   selectCircuit: (circuitId) => {
     const c = get().circuits.find((item) => item.id === circuitId);
     if (!c) return;
     set((state) => {
+      const sessionMode = state.raceSetup?.sessionMode || 'season';
+      const raceDistancePct = state.raceSetup?.raceDistancePct ?? 100;
+      const nextLayoutName = c.layouts?.[0]?.name || 'Grand Prix Circuit';
       const idx = state.currentRoundIndex ?? 0;
       const updatedCalendar =
-        !state.seasonFinished && state.calendar?.[idx]?.status === 'upcoming'
+        sessionMode === 'season' &&
+        !state.seasonFinished &&
+        state.calendar?.[idx]?.status === 'upcoming'
           ? state.calendar.map((entry, entryIdx) =>
               entryIdx === idx
                 ? {
@@ -367,6 +450,8 @@ export const createRaceSlice = (set, get) => ({
                     location: c.location,
                     flag: c.flag,
                     lengthKm: c.lengthKm,
+                    defaultLayoutName: nextLayoutName,
+                    defaultLaps: c.layouts?.[0]?.laps || 53,
                   }
                 : entry
             )
@@ -378,8 +463,11 @@ export const createRaceSlice = (set, get) => ({
         raceSetup: {
           ...state.raceSetup,
           circuitId: circuitId,
-          layoutName: c.layouts[0]?.name || 'Grand Prix Circuit',
-          totalLaps: Math.min(25, c.layouts[0]?.laps ? Math.round(c.layouts[0].laps * 0.4) : 15),
+          layoutName: nextLayoutName,
+          totalLaps: getRealisticLapCount(c, nextLayoutName, {
+            sessionMode,
+            raceDistancePct,
+          }),
         },
       };
     });
@@ -388,7 +476,8 @@ export const createRaceSlice = (set, get) => ({
   // 2. Memulai Balapan Live (Masuk ke Tampilan Race)
   startGrandPrix: () => {
     const state = get();
-    if (state.seasonFinished) return false;
+    const sessionMode = state.raceSetup?.sessionMode || 'season';
+    if (sessionMode === 'season' && state.seasonFinished) return false;
     const circuit = state.circuits.find((c) => c.id === state.raceSetup.circuitId) || state.circuits[0];
 
     const activeTeams = state.teams.filter((t) => t.licenseActive);
@@ -403,6 +492,14 @@ export const createRaceSlice = (set, get) => ({
 
     const weatherMode = state.raceSetup.weather || 'Dry';
     const initialTrackCondition = weatherMode === 'Wet' ? 'Wet' : 'Dry';
+    const initialRainIntensityPct = weatherMode === 'Wet' ? 76 : 0;
+    const initialTrackWetnessPct = weatherMode === 'Wet' ? 78 : 0;
+    const initialTrackGripPct = getTrackGripPct({
+      lap: 1,
+      totalLaps: state.raceSetup.totalLaps,
+      trackWetnessPct: initialTrackWetnessPct,
+      debrisPct: 0,
+    });
     const initialForecast =
       weatherMode === 'Wet'
         ? 'Hujan Deras Berkelanjutan'
@@ -491,12 +588,15 @@ export const createRaceSlice = (set, get) => ({
     useRaceTimerStore.getState().resetLapElapsed();
 
     const openingText =
-      state.assistantMode === 'auto'
+      sessionMode === 'test'
+        ? 'Deputy Elena: Sesi Test & Shakedown dimulai. Semua transponder telemetri aktif — fokus pengumpulan data ban & setup.'
+        : state.assistantMode === 'auto'
         ? 'Deputy Elena: Radio Race Control terhubung (Mode Santai). Silakan nikmati live timing — saya siap membantu mengawal jalannya lomba!'
         : 'Deputy Elena: Radio Race Control terhubung, Chief. Semua transponder aktif dan saya siap berkonsultasi kapan pun ada insiden!';
 
     set({
       liveRace: {
+        sessionMode,
         isRacing: true,
         isFinished: false,
         isPaused: false,
@@ -505,13 +605,18 @@ export const createRaceSlice = (set, get) => ({
         lap: 1,
         totalLaps: state.raceSetup.totalLaps,
         lapDuration: initialLapDuration,
-        roundNumber: (state.currentRoundIndex ?? 0) + 1,
+        roundNumber: sessionMode === 'season' ? (state.currentRoundIndex ?? 0) + 1 : 0,
         seasonNumber: state.season,
         safetyCar: 'Green Flag',
         weather: weatherMode,
         weatherMode,
         trackCondition: initialTrackCondition,
         weatherForecast: initialForecast,
+        rainIntensityPct: initialRainIntensityPct,
+        trackWetnessPct: initialTrackWetnessPct,
+        debrisPct: 0,
+        debrisSector: null,
+        trackGripPct: initialTrackGripPct,
         trackHazardLevel: 0,
         unnecessaryNeutralizationLaps: 0,
         lapsUnderCaution: 0,
@@ -545,6 +650,7 @@ export const createRaceSlice = (set, get) => ({
     if (!liveRace.isRacing || liveRace.isFinished || liveRace.isPaused) return;
 
     const nextLap = liveRace.lap + 1;
+    const sessionMode = liveRace.sessionMode || state.raceSetup?.sessionMode || 'season';
     const weatherMode = liveRace.weatherMode || liveRace.weather || 'Dry';
     const currentCondition = liveRace.trackCondition || (weatherMode === 'Wet' ? 'Wet' : 'Dry');
 
@@ -552,7 +658,12 @@ export const createRaceSlice = (set, get) => ({
       weatherMode,
       currentCondition,
       nextLap,
-      liveRace.totalLaps
+      liveRace.totalLaps,
+      Math.random,
+      {
+        rainIntensityPct: liveRace.rainIntensityPct,
+        trackWetnessPct: liveRace.trackWetnessPct,
+      }
     );
     if (
       state.regulations?.artificialRainEnabled &&
@@ -563,11 +674,15 @@ export const createRaceSlice = (set, get) => ({
         trackCondition: 'Wet',
         forecast: 'Sprinkler Aktif (Hujan Buatan!)',
         changed: currentCondition !== 'Wet',
+        rainIntensityPct: 78,
+        trackWetnessPct: 76,
         transitionLog:
           'SPRINKLER KONTROVERSIAL AKTIF! Penyiram lintasan buatan menyemprotkan air di tengah balapan kering!',
       };
     }
     const activeCondition = weatherStep.trackCondition;
+    const activeRainIntensityPct = weatherStep.rainIntensityPct ?? (activeCondition === 'Wet' ? 75 : activeCondition === 'Damp' ? 30 : 0);
+    const activeTrackWetnessPct = weatherStep.trackWetnessPct ?? (activeCondition === 'Wet' ? 78 : activeCondition === 'Damp' ? 35 : 0);
     const mods = getSimulationModifiers(state.regulations, state.characteristics, activeCondition);
     const activeTeamsCount = state.teams.filter((t) => t.licenseActive).length;
     const gridHeat = getGridHeatModifier(activeTeamsCount);
@@ -590,6 +705,11 @@ export const createRaceSlice = (set, get) => ({
       trackHazardLevel: liveRace.trackHazardLevel ?? 0,
       unnecessaryNeutralizationLaps: liveRace.unnecessaryNeutralizationLaps ?? 0,
       raceExcitement: liveRace.raceExcitement ?? 78,
+      debrisPct: liveRace.debrisPct ?? 0,
+      debrisSector: liveRace.debrisSector ?? null,
+      trackWetnessPct: activeTrackWetnessPct,
+      rainIntensityPct: activeRainIntensityPct,
+      sessionMode,
     });
 
     const updatedDriversWithDelta = simStep.drivers.map((d) => {
@@ -603,6 +723,8 @@ export const createRaceSlice = (set, get) => ({
 
     let activeDrivers = updatedDriversWithDelta;
     let activeSafetyCar = liveRace.safetyCar;
+    let nextDebrisPct = simStep.nextDebrisPct ?? 0;
+    let nextDebrisSector = simStep.nextDebrisSector ?? null;
     let nextHazardLevel = simStep.nextHazardLevel;
     let nextHistory = [...liveRace.incidentHistory];
     let nextRadioFeed = [...(liveRace.radioFeed || [])];
@@ -718,8 +840,9 @@ export const createRaceSlice = (set, get) => ({
     let rainConsulted = Boolean(liveRace.rainConsulted);
     let candidateIncident = null;
 
-    // 1. Lap 1 Turn 1 Chaos (scaled by Grid Heat intensity)
+    // 1. Lap 1 Turn 1 Chaos (scaled by Grid Heat intensity, skipped in Test Session)
     if (
+      sessionMode !== 'test' &&
       nextLap === 2 &&
       activeSafetyCar === 'Green Flag' &&
       liveRace.incidentsQueue.length === 0 &&
@@ -749,7 +872,9 @@ export const createRaceSlice = (set, get) => ({
           })
         );
 
-        nextHazardLevel = 3;
+        nextDebrisPct = Math.min(100, nextDebrisPct + 75);
+        nextDebrisSector = 1;
+        nextHazardLevel = debrisPctToHazardLevel(nextDebrisPct);
         nextRaceExcitement = Math.min(100, nextRaceExcitement + 6);
         const involvedNames = twoOut ? [c1.name, c2.name, c3.name] : [c1.name, c2.name];
         const chaosTitle = `Kekacauan Start Lap 1 T1: ${involvedNames.join(' vs ')}`;
@@ -794,8 +919,7 @@ export const createRaceSlice = (set, get) => ({
     // 2. Rain escalation consultation
     if (
       !candidateIncident &&
-      weatherStep.changed &&
-      activeCondition === 'Wet' &&
+      (activeTrackWetnessPct >= 70 || (weatherStep.changed && activeCondition === 'Wet')) &&
       !rainConsulted &&
       liveRace.incidentsQueue.length === 0 &&
       nextLap < liveRace.totalLaps
@@ -805,12 +929,12 @@ export const createRaceSlice = (set, get) => ({
         id: 'inc_rain_' + Date.now(),
         lap: nextLap,
         type: 'heavy_rain',
-        title: `Hujan Deras Mengguyur ${liveRace.circuit?.name || 'Sirkuit'}`,
+        title: `Hujan Deras (${activeRainIntensityPct}%) Mengguyur ${liveRace.circuit?.name || 'Sirkuit'}`,
         severity: 'High',
-        desc: `Radar mendeteksi hujan lebat di Lap ${nextLap}. Tim mulai beralih ke ban Wet dan tingkat grip menurun tajam.`,
+        desc: `Radar mendeteksi intensitas hujan ${activeRainIntensityPct}% dengan genangan air lintasan mencapai ${activeTrackWetnessPct}% di Lap ${nextLap}. Risiko aquaplaning meningkat tajam.`,
         involved: [],
         teamName: 'All Teams',
-        suggestedSC: 'Virtual Safety Car',
+        suggestedSC: activeTrackWetnessPct >= 82 ? 'Safety Car' : 'Virtual Safety Car',
       };
     }
 
@@ -824,16 +948,18 @@ export const createRaceSlice = (set, get) => ({
       Math.random() < 0.5
     ) {
       const m = simStep.mechanicalDnfs[0];
-      nextHazardLevel = Math.max(nextHazardLevel, 1);
+      nextDebrisPct = Math.min(100, nextDebrisPct + 25);
+      nextDebrisSector = nextDebrisSector || Math.floor(Math.random() * 3) + 1;
+      nextHazardLevel = debrisPctToHazardLevel(nextDebrisPct);
       candidateIncident = {
         id: nextUid('inc'),
         lap: nextLap,
         type: 'mechanical_blowout',
-        title: `Mobil Mogok di Sektor Cepat: ${m.driverName} (${m.reason})`,
+        title: `Mobil Mogok di Sektor ${nextDebrisSector}: ${m.driverName} (${m.reason})`,
         severity: 'High',
-        hazardLevel: 1,
+        hazardLevel: nextHazardLevel,
         failureReason: m.reason,
-        desc: `${m.driverName} (${m.teamName}) berhenti di pinggir trek akibat ${m.reason} dengan asap tebal mengepul.`,
+        desc: `${m.driverName} (${m.teamName}) berhenti di pinggir trek Sektor ${nextDebrisSector} akibat ${m.reason} (serpihan/oli ${nextDebrisPct}%).`,
         involved: [m.driverName],
         driver1Id: m.driverId,
         teamId: m.teamId,
@@ -853,15 +979,17 @@ export const createRaceSlice = (set, get) => ({
       Math.random() < 0.6
     ) {
       const p = simStep.punctureEvents[0];
-      nextHazardLevel = Math.max(nextHazardLevel, 1);
+      nextDebrisPct = Math.min(100, nextDebrisPct + 22);
+      nextDebrisSector = nextDebrisSector || Math.floor(Math.random() * 3) + 1;
+      nextHazardLevel = debrisPctToHazardLevel(nextDebrisPct);
       candidateIncident = {
         id: nextUid('inc'),
         lap: nextLap,
         type: 'tyre_puncture',
         title: `Ban Pecah Mendadak: ${p.driverName}`,
         severity: 'Medium',
-        hazardLevel: 1,
-        desc: `Ban ${p.driverName} (${p.teamName}) pecah saat melaju kencang, meninggalkan serpihan karet di racing line.`,
+        hazardLevel: nextHazardLevel,
+        desc: `Ban ${p.driverName} (${p.teamName}) pecah di Sektor ${nextDebrisSector}, meninggalkan serpihan karet di racing line (serpihan ${nextDebrisPct}%).`,
         involved: [p.driverName],
         driver1Id: p.driverId,
         teamId: p.teamId,
@@ -871,11 +999,13 @@ export const createRaceSlice = (set, get) => ({
       };
     }
 
-    // 5. General Green Flag dramatic incidents (expanded 10-type catalog + Grid Heat)
+    // 5. General Green Flag dramatic incidents (expanded 10-type catalog + Grid Heat, scaled by lap distance)
     const activeOnesForIncident = activeDrivers.filter((d) => !d.dnf);
+    const lapScale = liveRace.totalLaps > 20 ? Math.min(1, 20 / Math.max(15, liveRace.totalLaps)) : 1;
+    const modeIncidentScale = sessionMode === 'test' ? 0.35 : 1;
     const effectiveIncidentChance = Math.min(
       0.75,
-      mods.incidentChance + 0.12 + gridHeat.incidentBonus
+      (mods.incidentChance + 0.12 + gridHeat.incidentBonus) * lapScale * modeIncidentScale
     );
 
     if (
@@ -944,12 +1074,16 @@ export const createRaceSlice = (set, get) => ({
         } else if (teammatePair && Math.random() < 0.34) {
           const [tm1, tm2] = teammatePair;
           const hasDebris = Math.random() < 0.5;
-          if (hasDebris) nextHazardLevel = 1;
+          if (hasDebris) {
+            nextDebrisPct = Math.min(100, nextDebrisPct + 22);
+            nextDebrisSector = nextDebrisSector || Math.floor(Math.random() * 3) + 1;
+            nextHazardLevel = debrisPctToHazardLevel(nextDebrisPct);
+          }
           chosen = {
             type: 'teammate_clash',
             title: `PERANG SAUDARA ${tm1.teamName}: ${tm1.name} vs ${tm2.name}!`,
             severity: 'High',
-            hazardLevel: hasDebris ? 1 : 0,
+            hazardLevel: hasDebris ? nextHazardLevel : 0,
             desc: `${tm2.name} mengabaikan team orders dan mencoba menyalip rekan setimnya ${tm1.name} hingga keduanya bersenggolan roda!`,
             involved: [tm2.name, tm1.name],
             driver1Id: tm2.id,
@@ -982,14 +1116,16 @@ export const createRaceSlice = (set, get) => ({
                 d.id === crashCar.id ? { ...d, dnf: true, dnfReason: 'Heavy Crash' } : d
               )
             );
-            nextHazardLevel = 3;
+            nextDebrisPct = Math.min(100, nextDebrisPct + 75);
+            nextDebrisSector = Math.floor(Math.random() * 3) + 1;
+            nextHazardLevel = debrisPctToHazardLevel(nextDebrisPct);
             nextRaceExcitement = Math.min(100, nextRaceExcitement + 5);
             chosen = {
               type: 'heavy_crash',
               title: `KECELAKAAN BERAT: ${crashCar.name} Menghantam Pembatas!`,
               severity: 'Critical',
-              hazardLevel: 3,
-              desc: `${crashCar.name} (${crashCar.teamName}) kehilangan kendali di tikungan cepat dan menghantam barrier TechPro! Pembalap keluar kokpit dengan selamat, namun lintasan penuh puing.`,
+              hazardLevel: nextHazardLevel,
+              desc: `${crashCar.name} (${crashCar.teamName}) kehilangan kendali di Sektor ${nextDebrisSector} dan menghantam barrier TechPro! Serpihan menutup lintasan (${nextDebrisPct}%).`,
               involved: [crashCar.name],
               driver1Id: crashCar.id,
               teamId: crashCar.teamId,
@@ -1014,14 +1150,16 @@ export const createRaceSlice = (set, get) => ({
               },
             ]);
           } else if (roll < 0.65) {
-            nextHazardLevel = 2;
+            nextDebrisPct = Math.min(100, nextDebrisPct + 38);
+            nextDebrisSector = nextDebrisSector || Math.floor(Math.random() * 3) + 1;
+            nextHazardLevel = debrisPctToHazardLevel(nextDebrisPct);
             const pairKey = [d1.id, d2.id].sort().join('|');
             nextRivalries[pairKey] = (nextRivalries[pairKey] || 0) + 1;
             chosen = {
               type: 'collision',
               title: `Benturan Overtake di Tikungan: ${d1.name} vs ${d2.name}`,
               severity: 'High',
-              desc: `${d1.name} (${d1.teamName}) mencoba manuver agresif di sisi dalam dan bersenggolan dengan ${d2.name} (${d2.teamName}). Puing sayap depan berserakan di lintasan!`,
+              desc: `${d1.name} (${d1.teamName}) mencoba manuver agresif di Sektor ${nextDebrisSector} dan bersenggolan dengan ${d2.name} (${d2.teamName}). Puing sayap depan berserakan (${nextDebrisPct}%)!`,
               involved: [d1.name, d2.name],
               driver1Id: d1.id,
               driver2Id: d2.id,
@@ -1074,20 +1212,26 @@ export const createRaceSlice = (set, get) => ({
 
         if (auto.decisionKey === 'deploy_vsc') {
           activeSafetyCar = 'Virtual Safety Car';
-          if (nextHazardLevel > 0) {
-            nextHazardLevel = 0;
+          if (nextDebrisPct > 0 || nextHazardLevel > 0) {
+            nextDebrisPct = Math.max(0, nextDebrisPct - 45);
+            nextHazardLevel = debrisPctToHazardLevel(nextDebrisPct);
+            if (nextDebrisPct < 20) nextDebrisSector = null;
             extraRepDelta += 1;
           }
         } else if (auto.decisionKey === 'deploy_sc') {
           activeSafetyCar = 'Safety Car';
-          if (nextHazardLevel > 0) {
-            nextHazardLevel = 0;
+          if (nextDebrisPct > 0 || nextHazardLevel > 0) {
+            nextDebrisPct = Math.max(0, nextDebrisPct - 70);
+            nextHazardLevel = debrisPctToHazardLevel(nextDebrisPct);
+            if (nextDebrisPct < 20) nextDebrisSector = null;
             extraRepDelta += 1;
           }
         } else if (auto.decisionKey === 'deploy_red_flag') {
           activeSafetyCar = 'Red Flag';
           shouldAutoPause = true;
-          if (nextHazardLevel > 0) {
+          if (nextDebrisPct > 0 || nextHazardLevel > 0) {
+            nextDebrisPct = 0;
+            nextDebrisSector = null;
             nextHazardLevel = 0;
             extraRepDelta += 1;
           }
@@ -1144,6 +1288,13 @@ export const createRaceSlice = (set, get) => ({
     const updatedReputation = Math.max(10, Math.min(100, state.reputation + totalLapRepDelta));
     const cumulativeRepDelta = (liveRace.reputationDelta || 0) + totalLapRepDelta;
 
+    const nextTrackGripPct = getTrackGripPct({
+      lap: nextLap,
+      totalLaps: liveRace.totalLaps,
+      trackWetnessPct: activeTrackWetnessPct,
+      debrisPct: nextDebrisPct,
+    });
+
     const intermediateState = {
       ...state,
       funds: state.funds + fineIncome,
@@ -1160,6 +1311,11 @@ export const createRaceSlice = (set, get) => ({
         autoPausedByIncident: shouldAutoPause ? true : liveRace.autoPausedByIncident,
         trackCondition: activeCondition,
         weatherForecast: weatherStep.forecast,
+        rainIntensityPct: activeRainIntensityPct,
+        trackWetnessPct: activeTrackWetnessPct,
+        debrisPct: nextDebrisPct,
+        debrisSector: nextDebrisSector,
+        trackGripPct: nextTrackGripPct,
         trackHazardLevel: nextHazardLevel,
         unnecessaryNeutralizationLaps: simStep.nextUnnecessaryNeutralizationLaps,
         lapsUnderCaution: updatedLapsUnderCaution,
@@ -1204,7 +1360,26 @@ export const createRaceSlice = (set, get) => ({
 
       const isRed = status === 'Red Flag';
       const isCautionOrRed = status !== 'Green Flag';
-      const clearedDebris = isCautionOrRed && (liveRace.trackHazardLevel ?? 0) > 0;
+      const currentDebrisPct = liveRace.debrisPct ?? 0;
+      const hadDebris = currentDebrisPct >= 20 || (liveRace.trackHazardLevel ?? 0) > 0;
+
+      let nextDebrisPct = currentDebrisPct;
+      let nextDebrisSector = liveRace.debrisSector ?? null;
+      if (isRed) {
+        nextDebrisPct = 0;
+        nextDebrisSector = null;
+      } else if (isCautionOrRed && currentDebrisPct > 0) {
+        const clearAmt =
+          status === 'Safety Car'
+            ? 70
+            : status === 'Virtual Safety Car'
+            ? 45
+            : 30;
+        nextDebrisPct = Math.max(0, currentDebrisPct - clearAmt);
+        if (nextDebrisPct < 20) nextDebrisSector = null;
+      }
+      const nextHazardLevel = isRed ? 0 : debrisPctToHazardLevel(nextDebrisPct);
+      const clearedDebris = isCautionOrRed && hadDebris && nextHazardLevel === 0;
 
       const activeCondition = liveRace.trackCondition || liveRace.weather || 'Dry';
       const mods = getSimulationModifiers(state.regulations, state.characteristics, activeCondition);
@@ -1236,6 +1411,12 @@ export const createRaceSlice = (set, get) => ({
       const nextRepDelta = clearedDebris
         ? (liveRace.reputationDelta || 0) + 1
         : liveRace.reputationDelta || 0;
+      const nextTrackGripPct = getTrackGripPct({
+        lap: liveRace.lap || 1,
+        totalLaps: liveRace.totalLaps || 53,
+        trackWetnessPct: liveRace.trackWetnessPct ?? 0,
+        debrisPct: nextDebrisPct,
+      });
 
       return {
         reputation: nextRep,
@@ -1244,7 +1425,10 @@ export const createRaceSlice = (set, get) => ({
           safetyCar: status,
           isPaused: isRed ? true : liveRace.isPaused,
           lapDuration: newDuration,
-          trackHazardLevel: clearedDebris ? 0 : liveRace.trackHazardLevel ?? 0,
+          debrisPct: nextDebrisPct,
+          debrisSector: nextDebrisSector,
+          trackGripPct: nextTrackGripPct,
+          trackHazardLevel: nextHazardLevel,
           reputationDelta: nextRepDelta,
           incidentHistory:
             extraLogs.length > 0
@@ -1332,6 +1516,8 @@ export const createRaceSlice = (set, get) => ({
     let penaltyImpactSeconds = 0;
     let fineToLeague = 0;
     let scToTrigger = liveRace.safetyCar;
+    let nextDebrisPct = liveRace.debrisPct ?? 0;
+    let nextDebrisSector = liveRace.debrisSector ?? null;
     let nextHazardLevel = liveRace.trackHazardLevel ?? 0;
     let repChange = 0;
     let excitementDelta = 0;
@@ -1339,8 +1525,10 @@ export const createRaceSlice = (set, get) => ({
 
     if (decisionKey === 'no_action') {
       if ((inc.type === 'collision' || inc.type === 'lap1_chaos') && scToTrigger === 'Green Flag') {
-        nextHazardLevel = Math.max(nextHazardLevel, 2);
-        decisionLog = `VONIS STEWARDS: No Further Action untuk insiden ${inc.title}. PERINGATAN: Puing lintasan tetap aktif di Green Flag!`;
+        nextDebrisPct = Math.max(nextDebrisPct, 45);
+        nextDebrisSector = nextDebrisSector || 2;
+        nextHazardLevel = Math.max(nextHazardLevel, debrisPctToHazardLevel(nextDebrisPct));
+        decisionLog = `VONIS STEWARDS: No Further Action untuk insiden ${inc.title}. PERINGATAN: Puing lintasan (${nextDebrisPct}%) tetap aktif di Green Flag!`;
         radioConfirm = 'Deputy Elena: Baik Chief, Green Flag dipertahankan. Hati-hati, Marshal melaporkan masih ada puing di trek.';
       } else if (inc.type === 'teammate_clash') {
         excitementDelta = 4;
@@ -1381,23 +1569,29 @@ export const createRaceSlice = (set, get) => ({
       decisionLog = `RACE DIRECTOR: Virtual Safety Car (VSC) diaktifkan guna evakuasi lintasan & pembersihan puing.`;
       radioConfirm = 'Deputy Elena: Virtual Safety Car diaktifkan! Marshal sedang bergerak menyapu lintasan.';
       scToTrigger = 'Virtual Safety Car';
-      if (nextHazardLevel > 0) {
-        nextHazardLevel = 0;
+      if (nextDebrisPct > 0 || nextHazardLevel > 0) {
+        nextDebrisPct = Math.max(0, nextDebrisPct - 45);
+        nextHazardLevel = debrisPctToHazardLevel(nextDebrisPct);
+        if (nextDebrisPct < 20) nextDebrisSector = null;
         repChange += 1;
       }
     } else if (decisionKey === 'deploy_sc') {
       decisionLog = `RACE DIRECTOR: Full Safety Car (SC) resmi diterjunkan ke lintasan! Seluruh mobil merapatkan barisan.`;
       radioConfirm = 'Deputy Elena: Safety Car keluar dari pit-lane sekarang, seluruh barisan merapat aman.';
       scToTrigger = 'Safety Car';
-      if (nextHazardLevel > 0) {
-        nextHazardLevel = 0;
+      if (nextDebrisPct > 0 || nextHazardLevel > 0) {
+        nextDebrisPct = Math.max(0, nextDebrisPct - 70);
+        nextHazardLevel = debrisPctToHazardLevel(nextDebrisPct);
+        if (nextDebrisPct < 20) nextDebrisSector = null;
         repChange += 1;
       }
     } else if (decisionKey === 'deploy_red_flag') {
       decisionLog = `RACE DIRECTOR: ALL RED — Red Flag resmi dikibarkan! Sesi dihentikan sementara di pit lane.`;
       radioConfirm = 'Deputy Elena: All Red! Bendera merah dikibarkan, seluruh mobil kembali masuk pit lane.';
       scToTrigger = 'Red Flag';
-      if (nextHazardLevel > 0) {
+      if (nextDebrisPct > 0 || nextHazardLevel > 0) {
+        nextDebrisPct = 0;
+        nextDebrisSector = null;
         nextHazardLevel = 0;
         repChange += 1;
       }
@@ -1516,6 +1710,13 @@ export const createRaceSlice = (set, get) => ({
       ? false
       : liveRace.isPaused;
 
+    const nextTrackGripPct = getTrackGripPct({
+      lap: liveRace.lap || 1,
+      totalLaps: liveRace.totalLaps || 53,
+      trackWetnessPct: liveRace.trackWetnessPct ?? 0,
+      debrisPct: nextDebrisPct,
+    });
+
     set({
       funds: state.funds + fineToLeague,
       reputation: Math.max(10, Math.min(100, state.reputation + repChange)),
@@ -1530,6 +1731,9 @@ export const createRaceSlice = (set, get) => ({
         isPaused: nextPausedState,
         autoPausedByIncident: false,
         lapDuration: updatedLapDuration,
+        debrisPct: nextDebrisPct,
+        debrisSector: nextDebrisSector,
+        trackGripPct: nextTrackGripPct,
         trackHazardLevel: nextHazardLevel,
         raceExcitement: Math.max(10, Math.min(100, (liveRace.raceExcitement ?? 78) + excitementDelta)),
         reputationDelta: (liveRace.reputationDelta || 0) + repChange,

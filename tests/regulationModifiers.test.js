@@ -183,4 +183,40 @@ describe('controversial rules, telemetry & paddock reaction', () => {
     assert.ok(rotaryMods.fanGrowthMultiplier > 1.15);
     assert.ok(rotaryTel.controversialFlags.some((f) => f.id === 'rotary_wankel'));
   });
+
+  it('wires safetyStandard, driverAggressionPenalty, and driverSuperlicenseThreshold into modifiers & telemetry', () => {
+    const strict = getSimulationModifiers(
+      {},
+      {
+        carDisparity: 'Medium',
+        safetyStandard: 'FIA Grade 1 Halo & Titanium Cell',
+        driverAggressionPenalty: 'Strict (Zero-Contact)',
+        driverSuperlicenseThreshold: 50,
+      },
+      'Dry'
+    );
+    const wild = getSimulationModifiers(
+      {},
+      {
+        carDisparity: 'Medium',
+        safetyStandard: 'Classic Open Cockpit',
+        driverAggressionPenalty: 'Lenient (Hard Racing)',
+        driverSuperlicenseThreshold: 20,
+      },
+      'Dry'
+    );
+
+    assert.ok(wild.incidentChance > strict.incidentChance);
+    assert.ok(wild.overtakeVariance > strict.overtakeVariance);
+    assert.ok(wild.fanGrowthMultiplier > strict.fanGrowthMultiplier);
+
+    const tel = evaluateRegulationTelemetry(
+      { manualGearboxRequired: true },
+      { carDisparity: 'Spec-Series', safetyStandard: 'Classic Open Cockpit' }
+    );
+    assert.ok(tel.controversialFlags.some((f) => f.id === 'open_cockpit'));
+    assert.ok(typeof tel.safetyAlert === 'string' && tel.safetyAlert.length > 0);
+    assert.equal(tel.driverWeightPct + tel.carWeightPct, 100);
+    assert.ok(tel.driverWeightPct >= 90);
+  });
 });

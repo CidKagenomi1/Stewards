@@ -2675,3 +2675,345 @@
     text-align: center;
   }
 }
+
+/* ============================================================
+   Session Mode Switcher, Full Season Schedule & % Track Meters
+   ============================================================ */
+
+.rm-mode-switcher {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.rm-mode-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 12px 14px;
+  background: var(--clr-bg-card);
+  border: 1px solid var(--clr-border-subtle);
+  border-left: 3px solid var(--clr-border-strong);
+  border-radius: var(--rm-radius-sharp);
+  color: var(--clr-text-secondary);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.16s var(--ease-out), background-color 0.16s var(--ease-out);
+}
+
+.rm-mode-tab:hover {
+  border-color: var(--clr-border-strong);
+  background: var(--rm-surface);
+}
+
+.rm-mode-tab.active {
+  border-color: rgba(225, 6, 0, 0.45);
+  border-left-color: var(--rm-red);
+  background: linear-gradient(90deg, rgba(225, 6, 0, 0.14), rgba(20, 20, 28, 0.92));
+  color: var(--clr-heading);
+}
+
+.rm-mode-tab-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--font-heading);
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--clr-heading);
+}
+
+.rm-mode-tab-sub {
+  font-size: 11px;
+  color: var(--clr-text-muted);
+  line-height: 1.35;
+}
+
+.rm-distance-pills {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.rm-distance-pill {
+  padding: 4px 9px;
+  font-family: var(--font-heading);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  border-radius: var(--rm-radius-sharp);
+  border: 1px solid var(--clr-border-subtle);
+  background: var(--rm-carbon-deep);
+  color: var(--clr-text-secondary);
+  cursor: pointer;
+}
+
+.rm-distance-pill.active {
+  background: var(--rm-red-tint);
+  border-color: var(--rm-red);
+  color: var(--clr-heading);
+}
+
+.rm-season-schedule-box {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--clr-border-subtle);
+}
+
+.rm-season-schedule-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.rm-season-schedule-title {
+  font-family: var(--font-heading);
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: var(--clr-heading);
+  text-transform: uppercase;
+}
+
+.rm-season-schedule-sub {
+  font-size: 12px;
+  color: var(--clr-text-muted);
+  margin-top: 2px;
+}
+
+.rm-season-track-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.rm-track-order-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  background: var(--rm-carbon-deep);
+  border: 1px solid var(--clr-border-subtle);
+  border-radius: var(--rm-radius-sharp);
+  font-size: 11px;
+  color: var(--clr-text-secondary);
+}
+
+.rm-track-order-pill.is-current {
+  border-color: var(--clr-status-yellow);
+  background: rgba(255, 209, 0, 0.12);
+  color: var(--clr-heading);
+  font-weight: 700;
+}
+
+.rm-track-order-pill.is-done {
+  border-color: rgba(16, 185, 129, 0.45);
+  background: rgba(16, 185, 129, 0.09);
+  color: var(--clr-text-muted);
+}
+
+.rm-track-order-num {
+  font-family: var(--font-heading);
+  font-weight: 800;
+  color: var(--clr-status-yellow);
+}
+
+.rm-track-order-pill.is-done .rm-track-order-num {
+  color: var(--clr-status-green);
+}
+
+.rm-track-order-name {
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rm-track-order-laps {
+  font-family: var(--font-heading);
+  font-size: 10px;
+  color: var(--clr-text-muted);
+}
+
+.rm-schedule-editor {
+  margin-top: 14px;
+  padding: 14px;
+  background: rgba(12, 12, 18, 0.72);
+  border: 1px solid var(--clr-border-strong);
+  border-radius: var(--rm-radius-control);
+}
+
+.rm-schedule-editor-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.rm-schedule-preset-wrap {
+  flex: 1;
+  min-width: 240px;
+}
+
+.rm-schedule-editor-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.rm-schedule-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 320px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.rm-schedule-row {
+  display: grid;
+  grid-template-columns: 74px minmax(180px, 1fr) 72px auto;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--clr-bg-card);
+  border: 1px solid var(--clr-border-subtle);
+  border-radius: var(--rm-radius-sharp);
+}
+
+.rm-schedule-row.is-current {
+  border-left: 3px solid var(--clr-status-yellow);
+}
+
+.rm-schedule-row.is-done {
+  opacity: 0.72;
+}
+
+.rm-schedule-round-badge {
+  font-family: var(--font-heading);
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--clr-status-yellow);
+  letter-spacing: 0.05em;
+}
+
+.rm-schedule-circuit-select {
+  padding: 6px 10px;
+  font-size: 12px;
+}
+
+.rm-schedule-laps-tag {
+  font-family: var(--font-heading);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--clr-text-secondary);
+  text-align: right;
+}
+
+.rm-schedule-row-btns {
+  display: flex;
+  gap: 4px;
+  justify-content: flex-end;
+}
+
+.rm-icon-btn {
+  padding: 4px 8px;
+  font-size: 11px;
+  min-width: 28px;
+}
+
+.rm-director-strip--4col {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.rm-director-pct-pair {
+  font-size: 12px;
+  color: var(--clr-text-secondary);
+  font-feature-settings: 'tnum' 1;
+}
+
+.rm-director-pct-pair strong {
+  color: var(--clr-heading);
+}
+
+.rm-meter-track {
+  width: 100%;
+  height: 5px;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.rm-meter-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.25s var(--ease-out);
+}
+
+.rm-meter-fill--green {
+  background: var(--clr-status-green);
+}
+
+.rm-meter-fill--yellow {
+  background: var(--clr-status-yellow);
+}
+
+.rm-meter-fill--red {
+  background: var(--rm-red);
+}
+
+.rm-meter-fill--blue {
+  background: var(--clr-status-blue);
+}
+
+.rm-meter-fill--blue-crit {
+  background: #38bdf8;
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.7);
+}
+
+.rm-sector-debris-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: rgba(225, 6, 0, 0.22);
+  border: 1px solid rgba(255, 77, 79, 0.65);
+  color: #ffd1d1;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+@media (max-width: 1024px) {
+  .rm-director-strip--4col {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 768px) {
+  .rm-mode-switcher {
+    grid-template-columns: 1fr;
+  }
+
+  .rm-director-strip--4col {
+    grid-template-columns: 1fr;
+  }
+
+  .rm-schedule-row {
+    grid-template-columns: 60px 1fr;
+  }
+
+  .rm-schedule-laps-tag {
+    text-align: left;
+  }
+}

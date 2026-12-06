@@ -12,6 +12,8 @@ import {
   shouldDriverPit,
   simulateRaceLap,
   getGridHeatModifier,
+  debrisPctToHazardLevel,
+  getTrackGripPct,
 } from '../src/engine/raceSimulationEngine.js';
 
 function createTestGrid() {
@@ -254,5 +256,47 @@ describe('raceSimulationEngine (G2 & G3)', () => {
     assert.ok(heat11.overtakeVarianceBonus > heat12.overtakeVarianceBonus);
     assert.ok(heat10.excitementBonus > heat11.excitementBonus);
     assert.ok(heat11.excitementBonus > heat12.excitementBonus);
+  });
+
+  it('tracks percentage rain, standing water, debris hazard, and track grip realistically', () => {
+    assert.equal(debrisPctToHazardLevel(10), 0);
+    assert.equal(debrisPctToHazardLevel(30), 1);
+    assert.equal(debrisPctToHazardLevel(60), 2);
+    assert.equal(debrisPctToHazardLevel(85), 3);
+
+    const dryGrip = getTrackGripPct({ lap: 40, totalLaps: 53, trackWetnessPct: 0, debrisPct: 0 });
+    const wetGrip = getTrackGripPct({ lap: 40, totalLaps: 53, trackWetnessPct: 85, debrisPct: 40 });
+    assert.ok(dryGrip >= 90);
+    assert.ok(wetGrip < 55);
+
+    const wetStep = advanceDynamicWeather('Wet', 'Wet', 10, 53, () => 0.5, {
+      rainIntensityPct: 80,
+      trackWetnessPct: 82,
+    });
+    assert.equal(wetStep.trackCondition, 'Wet');
+    assert.ok(wetStep.rainIntensityPct >= 62 && wetStep.rainIntensityPct <= 95);
+    assert.ok(wetStep.trackWetnessPct >= 68 && wetStep.trackWetnessPct <= 96);
+
+    const grid = createTestGrid();
+    const scClearStep = simulateRaceLap({
+      drivers: grid,
+      lap: 12,
+      totalLaps: 53,
+      baseLapDuration: 74,
+      trackCondition: 'Wet',
+      safetyCar: 'Safety Car',
+      mods: { lapPaceMultiplier: 1.08, tyreWearMultiplier: 1, overtakeVariance: 4, mechanicalDnfChance: 0 },
+      regulations: INITIAL_REGULATIONS,
+      debrisPct: 60,
+      debrisSector: 2,
+      trackWetnessPct: 82,
+      rainIntensityPct: 80,
+      sessionMode: 'season',
+      rng: () => 0.5,
+    });
+    assert.equal(scClearStep.nextDebrisPct, 0);
+    assert.equal(scClearStep.nextDebrisSector, null);
+    assert.equal(scClearStep.nextHazardLevel, 0);
+    assert.ok(scClearStep.nextTrackGripPct < 60);
   });
 });

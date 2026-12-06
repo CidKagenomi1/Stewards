@@ -4,8 +4,12 @@ import worldCircuitsData from '../src/data/worldCircuits.json' with { type: 'jso
 import { INITIAL_TEAMS } from '../src/store/initialState.js';
 import {
   DEFAULT_SEASON_ROUNDS,
+  SEASON_CALENDAR_PRESETS,
   getPointsTable,
   buildSeasonCalendar,
+  buildCalendarFromPreset,
+  getRealisticLapCount,
+  renumberCalendar,
   createInitialDriverStandings,
   createInitialConstructorStandings,
   calculateRaceClassificationPoints,
@@ -229,5 +233,35 @@ describe('championshipEngine', () => {
     assert.equal(res.classification[0].totalPoints, 61);
     // P2 gets 22 * 2 = 44
     assert.equal(res.classification[1].totalPoints, 44);
+  });
+
+  it('computes realistic GP lap counts, test session laps, and builds preset calendars cleanly', () => {
+    const monza = worldCircuitsData.find((c) => c.id === 'monza');
+    assert.equal(
+      getRealisticLapCount(monza, 'Grand Prix Circuit (Full)', { sessionMode: 'season', raceDistancePct: 100 }),
+      53
+    );
+    assert.equal(
+      getRealisticLapCount(monza, 'Grand Prix Circuit (Full)', { sessionMode: 'single', raceDistancePct: 50 }),
+      27
+    );
+    assert.equal(
+      getRealisticLapCount(monza, 'Grand Prix Circuit (Full)', { sessionMode: 'test', raceDistancePct: 100 }),
+      10
+    );
+
+    assert.ok(SEASON_CALENDAR_PRESETS.length >= 6);
+    const full24 = buildCalendarFromPreset(worldCircuitsData, 'full_f1_24', 1);
+    assert.equal(full24.length, 24);
+    assert.equal(new Set(full24.map((r) => r.circuitId)).size, 24);
+    assert.equal(full24[0].defaultLaps, 53);
+
+    const euro = buildCalendarFromPreset(worldCircuitsData, 'european_leg', 1);
+    assert.equal(euro.length, 12);
+    const renumbered = renumberCalendar([...euro].reverse());
+    assert.deepEqual(
+      renumbered.map((r) => r.round),
+      [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+    );
   });
 });

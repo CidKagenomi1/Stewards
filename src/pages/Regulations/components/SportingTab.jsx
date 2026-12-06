@@ -6,7 +6,7 @@ const TIRE_OPTIONS = [
   {
     value: 'Single Supplier (Pirelli-style)',
     title: 'Single Supplier (Wajib 2 Kompon)',
-    desc: 'Ban terstandarisasi dan wajib memakai minimal 2 jenis kompon saat kering.',
+    desc: 'Ban terstandarisasi; wajib mengganti ke kompon berbeda bila ada pit stop wajib di trek kering.',
     badges: [{ text: 'Strategi Klasik', tone: 'info' }],
   },
   {

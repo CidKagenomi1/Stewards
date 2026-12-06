@@ -117,67 +117,131 @@ export function getRedFlagFinishRule(lap = 0, totalLaps = 15) {
 }
 
 /**
- * Advance real-time track weather condition smoothly each lap.
+ * Map percentage-based track debris (0..100%) to discrete hazard severity tier (0..3).
+ */
+export function debrisPctToHazardLevel(debrisPct = 0) {
+  const pct = clamp(Number(debrisPct) || 0, 0, 100);
+  if (pct < 20) return 0;
+  if (pct < 45) return 1;
+  if (pct < 75) return 2;
+  return 3;
+}
+
+/**
+ * Compute live track surface grip percentage (28..99%) from rubbering-in, wetness, and debris.
+ */
+export function getTrackGripPct({
+  lap = 1,
+  totalLaps = 53,
+  trackWetnessPct = 0,
+  debrisPct = 0,
+} = {}) {
+  const baseDry = 84 + Math.min(14, (Math.max(1, lap) / Math.max(15, totalLaps)) * 18);
+  const rawGrip = baseDry - (Number(trackWetnessPct) || 0) * 0.48 - (Number(debrisPct) || 0) * 0.18;
+  return Math.round(clamp(rawGrip, 28, 99));
+}
+
+/**
+ * Advance real-time track weather condition smoothly each lap,
+ * returning both discrete condition and percentage-based rain & standing-water metrics.
  */
 export function advanceDynamicWeather(
   weatherMode = 'Dry',
   currentCondition = 'Dry',
   lap = 1,
   totalLaps = 15,
-  rng = Math.random
+  rng = Math.random,
+  currentWeatherState = null
 ) {
+  const prevWetness = Number(currentWeatherState?.trackWetnessPct ?? (currentCondition === 'Wet' ? 78 : currentCondition === 'Damp' ? 35 : 0));
+  const prevRain = Number(currentWeatherState?.rainIntensityPct ?? (currentCondition === 'Wet' ? 75 : currentCondition === 'Damp' ? 28 : 0));
+
   if (weatherMode === 'Dry') {
+    const nextWetness = Math.max(0, Math.round(prevWetness - 12));
     return {
       trackCondition: 'Dry',
       forecast: 'Cerah Stabil',
       changed: false,
       transitionLog: null,
+      rainIntensityPct: 0,
+      trackWetnessPct: nextWetness,
     };
   }
 
   if (weatherMode === 'Wet') {
+    const delta = Math.round((rng() * 2 - 1) * 10);
+    const rainIntensityPct = Math.round(clamp((prevRain >= 55 ? prevRain : 74) + delta, 62, 95));
+    const targetWet = Math.round(clamp(rainIntensityPct * 0.92 + 8, 68, 96));
+    const trackWetnessPct = Math.round(clamp(prevWetness + (targetWet - prevWetness) * 0.45, 68, 96));
     return {
       trackCondition: 'Wet',
-      forecast: 'Hujan Deras Berkelanjutan',
+      forecast:
+        rainIntensityPct >= 82
+          ? 'Hujan Badai — Risiko Aquaplaning!'
+          : 'Hujan Deras Berkelanjutan',
       changed: false,
       transitionLog: null,
+      rainIntensityPct,
+      trackWetnessPct,
     };
   }
 
   let nextCondition = currentCondition;
   const roll = rng();
+  const probScale = totalLaps > 20 ? Math.min(1, 20 / totalLaps) : 1;
 
   if (currentCondition === 'Dry') {
-    if (lap >= 2 && lap < totalLaps && roll < 0.24) {
+    if (lap >= 2 && lap < totalLaps && roll < 0.24 * probScale) {
       nextCondition = 'Damp';
     }
   } else if (currentCondition === 'Damp') {
-    if (roll < 0.4) {
+    if (roll < 0.4 * probScale) {
       nextCondition = 'Wet';
-    } else if (roll > 0.72) {
+    } else if (roll > 1 - 0.28 * probScale) {
       nextCondition = 'Dry';
     }
   } else if (currentCondition === 'Wet') {
-    if (roll < 0.3) {
+    if (roll < 0.3 * probScale) {
       nextCondition = 'Damp';
     }
   }
 
   const changed = nextCondition !== currentCondition;
+  let rainIntensityPct = 0;
+  let trackWetnessPct = 0;
+
+  if (nextCondition === 'Dry') {
+    rainIntensityPct = 0;
+    trackWetnessPct = Math.round(clamp(prevWetness - 10, 0, 15));
+  } else if (nextCondition === 'Damp') {
+    const jitter = Math.round((rng() * 2 - 1) * 8);
+    rainIntensityPct = Math.round(clamp((prevRain >= 15 && prevRain <= 50 ? prevRain : 30) + jitter, 20, 45));
+    const targetWet = Math.round(clamp(rainIntensityPct * 1.15, 25, 52));
+    trackWetnessPct = Math.round(clamp(prevWetness + (targetWet - prevWetness) * 0.5, 25, 52));
+  } else {
+    const jitter = Math.round((rng() * 2 - 1) * 9);
+    rainIntensityPct = Math.round(clamp((prevRain >= 55 ? prevRain : 74) + jitter, 60, 92));
+    const targetWet = Math.round(clamp(rainIntensityPct * 0.96 + 4, 60, 94));
+    trackWetnessPct = Math.round(clamp(prevWetness + (targetWet - prevWetness) * 0.5, 60, 94));
+  }
+
   const forecastMap = {
     Dry: lap >= totalLaps - 3 ? 'Cerah Hingga Finis' : 'Awan Gelap Terpantau di Radar',
     Damp: 'Gerimis & Lintasan Lembap',
-    Wet: 'Hujan Deras Aktif di Seluruh Sektor',
+    Wet:
+      rainIntensityPct >= 82
+        ? 'Hujan Badai — Risiko Aquaplaning!'
+        : 'Hujan Deras Aktif di Seluruh Sektor',
   };
 
   let transitionLog = null;
   if (changed) {
     if (nextCondition === 'Damp' && currentCondition === 'Dry') {
-      transitionLog = 'CUACA DINAMIS: Gerimis mulai turun membasahi beberapa tikungan!';
+      transitionLog = `CUACA DINAMIS: Gerimis mulai turun (${rainIntensityPct}% intensitas) membasahi beberapa tikungan!`;
     } else if (nextCondition === 'Wet') {
-      transitionLog = 'CUACA DINAMIS: Hujan deras turun! Seluruh tim bergegas menyiapkan ban Wet.';
+      transitionLog = `CUACA DINAMIS: Hujan deras turun (${rainIntensityPct}% • Genangan ${trackWetnessPct}%)! Seluruh tim bergegas menyiapkan ban Wet.`;
     } else if (nextCondition === 'Damp' && currentCondition === 'Wet') {
-      transitionLog = 'CUACA DINAMIS: Hujan mulai mereda, racing line perlahan mengering.';
+      transitionLog = `CUACA DINAMIS: Hujan mulai mereda (${rainIntensityPct}%), racing line perlahan mengering.`;
     } else if (nextCondition === 'Dry') {
       transitionLog = 'CUACA DINAMIS: Lintasan kembali kering — tim bersiap beralih ke ban Slick.';
     }
@@ -188,6 +252,8 @@ export function advanceDynamicWeather(
     forecast: forecastMap[nextCondition] || 'Tidak Menentu',
     changed,
     transitionLog,
+    rainIntensityPct,
+    trackWetnessPct,
   };
 }
 
@@ -302,12 +368,32 @@ export function simulateRaceLap({
   trackHazardLevel = 0,
   unnecessaryNeutralizationLaps = 0,
   raceExcitement = 78,
+  debrisPct = undefined,
+  debrisSector = null,
+  trackWetnessPct = undefined,
+  rainIntensityPct: _rainIntensityPct = undefined,
+  sessionMode = 'season',
   rng = Math.random,
 }) {
   const prevPositions = new Map(drivers.map((d) => [d.id, d.position || 99]));
   let runningCount = drivers.filter((d) => !d.dnf).length;
 
-  let nextHazardLevel = trackHazardLevel;
+  const hasExplicitDebrisPct = typeof debrisPct === 'number' && Number.isFinite(debrisPct);
+  const currentDebrisPct = hasExplicitDebrisPct
+    ? clamp(Math.round(debrisPct), 0, 100)
+    : trackHazardLevel >= 3
+    ? 85
+    : trackHazardLevel === 2
+    ? 60
+    : trackHazardLevel === 1
+    ? 30
+    : 0;
+
+  let nextDebrisPct = currentDebrisPct;
+  let nextDebrisSector = debrisSector;
+  let nextHazardLevel = hasExplicitDebrisPct
+    ? debrisPctToHazardLevel(currentDebrisPct)
+    : trackHazardLevel;
   let hazardEvent = null;
   let integrityDelta = 0;
   let nextUnnecessaryNeutralizationLaps = unnecessaryNeutralizationLaps;
@@ -325,13 +411,28 @@ export function simulateRaceLap({
 
   // G3: Ignored debris under Green Flag risks a secondary multi-car crash
   const secondaryVictimIds = new Set();
-  if (isGreen && trackHazardLevel >= 1 && runningCount > minRunningForHazard) {
-    const crashProb = trackHazardLevel >= 2 ? 0.55 : 0.3;
+  const hasSignificantHazard = hasExplicitDebrisPct
+    ? currentDebrisPct >= 20
+    : trackHazardLevel >= 1;
+
+  if (isGreen && hasSignificantHazard && runningCount > minRunningForHazard) {
+    let crashProb = hasExplicitDebrisPct
+      ? currentDebrisPct >= 50
+        ? 0.55
+        : 0.3
+      : trackHazardLevel >= 2
+      ? 0.55
+      : 0.3;
+    if (hasExplicitDebrisPct && sessionMode === 'test' && currentDebrisPct < 65) {
+      crashProb = 0;
+    }
     if (rng() < crashProb) {
       const candidates = drivers.filter((d) => !d.dnf && (d.position || 99) >= 3);
       if (candidates.length > 0) {
         const pick = candidates[Math.floor(rng() * candidates.length)];
         secondaryVictimIds.add(pick.id);
+        nextDebrisPct = 0;
+        nextDebrisSector = null;
         nextHazardLevel = 0;
         integrityDelta -= 5;
         nextRaceExcitement = clamp(nextRaceExcitement - 6, 10, 100);
@@ -342,13 +443,45 @@ export function simulateRaceLap({
         };
       }
     }
-  } else if (isCaution && trackHazardLevel > 0) {
-    nextHazardLevel = 0;
-    integrityDelta += 1;
-    hazardEvent = {
-      title: 'MARSHAL CLEARANCE: Puing Lintasan Dibersihkan',
-      decisionLog: `RACE DIRECTOR: Marshal berhasil membersihkan puing lintasan saat ${safetyCar} aktif (+1% Integritas Liga).`,
-    };
+  } else if (isGreen && hasExplicitDebrisPct && currentDebrisPct < 8 && lap % 8 === 0) {
+    nextDebrisPct = clamp(currentDebrisPct + 1, 0, 8);
+    nextHazardLevel = debrisPctToHazardLevel(nextDebrisPct);
+  } else if (isCaution && (hasExplicitDebrisPct ? currentDebrisPct > 0 : trackHazardLevel > 0)) {
+    if (!hasExplicitDebrisPct) {
+      nextDebrisPct = 0;
+      nextDebrisSector = null;
+      nextHazardLevel = 0;
+      integrityDelta += 1;
+      hazardEvent = {
+        title: 'MARSHAL CLEARANCE: Puing Lintasan Dibersihkan',
+        decisionLog: `RACE DIRECTOR: Marshal berhasil membersihkan puing lintasan saat ${safetyCar} aktif (+1% Integritas Liga).`,
+      };
+    } else {
+      let clearAmount = 30;
+      if (safetyCar === 'Safety Car') {
+        clearAmount = 70;
+      } else if (safetyCar === 'Virtual Safety Car') {
+        clearAmount = 45;
+      } else if (
+        debrisSector &&
+        typeof safetyCar === 'string' &&
+        safetyCar.includes(`Sector ${debrisSector}`)
+      ) {
+        clearAmount = 45;
+      }
+      nextDebrisPct = Math.max(0, currentDebrisPct - clearAmount);
+      nextHazardLevel = debrisPctToHazardLevel(nextDebrisPct);
+      if (nextDebrisPct < 20) {
+        nextDebrisSector = null;
+      }
+      if (currentDebrisPct >= 20 && nextDebrisPct < 20) {
+        integrityDelta += 1;
+        hazardEvent = {
+          title: 'MARSHAL CLEARANCE: Puing Lintasan Dibersihkan',
+          decisionLog: `RACE DIRECTOR: Marshal berhasil menurunkan serpihan lintasan menjadi ${nextDebrisPct}% saat ${safetyCar} aktif (+1% Integritas Liga).`,
+        };
+      }
+    }
   }
 
   // G3: Over-neutralization without hazard or heavy rain drains fan excitement
@@ -405,7 +538,13 @@ export function simulateRaceLap({
     }
 
     if (runningCount > minRunningForMechDnf && safetyCar !== 'Safety Car') {
-      const dnfProb = (mods.mechanicalDnfChance ?? 0.008) * (1 - (d.reliability || 85) / 115);
+      const lengthScale = totalLaps > 20 ? Math.min(1, 20 / Math.max(15, totalLaps)) : 1;
+      const modeScale = sessionMode === 'test' ? 0.6 : 1;
+      const dnfProb =
+        (mods.mechanicalDnfChance ?? 0.008) *
+        (1 - (d.reliability || 85) / 115) *
+        lengthScale *
+        modeScale;
       const mechRoll = rng();
       if (mechRoll < dnfProb) {
         runningCount -= 1;
@@ -477,8 +616,11 @@ export function simulateRaceLap({
       const wearLoss = baseWearRate * scSlowdown * (mods.tyreWearMultiplier ?? 1) * traitWearMult;
       newWear = Math.max(12, Math.round(d.tyreWear - wearLoss));
 
-      // Sudden puncture risk if running critically worn tyres in green conditions
-      if (isGreen && newWear <= 24 && rng() < 0.16 && lapsRemainingCheck(lap, totalLaps)) {
+      // Sudden puncture risk if running critically worn tyres or heavy track debris in green conditions
+      const debrisPunctureBonus =
+        hasExplicitDebrisPct && currentDebrisPct >= 20 ? 0.04 * (currentDebrisPct / 50) : 0;
+      const punctureRisk = newWear <= 24 ? 0.16 + debrisPunctureBonus : debrisPunctureBonus * 0.5;
+      if (isGreen && punctureRisk > 0 && rng() < punctureRisk && lapsRemainingCheck(lap, totalLaps)) {
         hadPuncture = true;
         activeTyre = trackCondition === 'Wet' ? 'Wet' : 'Medium';
         newWear = 100;
@@ -510,8 +652,21 @@ export function simulateRaceLap({
       }
     }
 
-    const conditionPenalty =
-      trackCondition === 'Wet' ? 4.5 : trackCondition === 'Damp' ? 2.0 : 0;
+    const hasExplicitWetness = typeof trackWetnessPct === 'number' && Number.isFinite(trackWetnessPct);
+    const effectiveWetness = hasExplicitWetness
+      ? clamp(trackWetnessPct, 0, 100)
+      : trackCondition === 'Wet'
+      ? 80
+      : trackCondition === 'Damp'
+      ? 38
+      : 0;
+    const conditionPenalty = hasExplicitWetness
+      ? (effectiveWetness / 100) * 5.2 + (effectiveWetness >= 80 ? 1.4 : 0)
+      : trackCondition === 'Wet'
+      ? 4.5
+      : trackCondition === 'Damp'
+      ? 2.0
+      : 0;
     const wetSkillOffset =
       trackCondition === 'Wet' || trackCondition === 'Damp'
         ? (80 - (d.wetSkill ?? 80)) * 0.04
@@ -615,6 +770,20 @@ export function simulateRaceLap({
   }
 
   const dnfs = updatedDrivers.filter((d) => d.dnf);
+  const effectiveFinalWetness =
+    typeof trackWetnessPct === 'number' && Number.isFinite(trackWetnessPct)
+      ? clamp(trackWetnessPct, 0, 100)
+      : trackCondition === 'Wet'
+      ? 80
+      : trackCondition === 'Damp'
+      ? 38
+      : 0;
+  const nextTrackGripPct = getTrackGripPct({
+    lap,
+    totalLaps,
+    trackWetnessPct: effectiveFinalWetness,
+    debrisPct: nextDebrisPct,
+  });
 
   return {
     drivers: [...rankedRunning, ...dnfs],
@@ -623,6 +792,9 @@ export function simulateRaceLap({
     punctureEvents,
     hazardEvent,
     nextHazardLevel,
+    nextDebrisPct,
+    nextDebrisSector,
+    nextTrackGripPct,
     nextUnnecessaryNeutralizationLaps,
     nextRaceExcitement,
     integrityDelta,

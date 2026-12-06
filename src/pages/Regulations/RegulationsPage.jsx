@@ -222,7 +222,8 @@ export default function RegulationsPage() {
               }}
               title="Acak parameter teknis & kontroversial secara otomatis"
             >
-              🎲 Acak Chaos
+              <Icon name="zap" size={13} />
+              <span>Acak Chaos</span>
             </button>
 
             <button
@@ -231,7 +232,8 @@ export default function RegulationsPage() {
               style={{ fontSize: '12px', padding: '5px 10px' }}
               onClick={() => setShowSaveForm((prev) => !prev)}
             >
-              💾 Simpan Preset
+              <Icon name="book" size={13} />
+              <span>Simpan Preset</span>
             </button>
           </div>
         </div>
@@ -277,7 +279,7 @@ export default function RegulationsPage() {
                   padding: 0,
                 }}
               >
-                ⭐ {cp.label}
+                {cp.label}
               </button>
               <button
                 type="button"
@@ -330,11 +332,11 @@ export default function RegulationsPage() {
 
       {/* Compact sticky strip on narrow/mobile screens */}
       <div className="rm-mobile-tele-strip">
-        <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', fontWeight: 700 }}>
-          <span className="rm-text-yellow">⚡ {telemetry.topSpeedKmh} km/h</span>
-          <span>🔊 {telemetry.acousticDb} dB</span>
-          <span>💥 DNF {telemetry.dnfRiskPct}%</span>
-          <span>🏛️ Konsensus {paddock.overallConsensus}%</span>
+        <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', fontWeight: 700, fontFamily: 'var(--font-heading)' }}>
+          <span className="rm-text-yellow">Top Speed {telemetry.topSpeedKmh} km/h</span>
+          <span>Akustik {telemetry.acousticDb} dB</span>
+          <span>DNF {telemetry.dnfRiskPct}%</span>
+          <span>Konsensus {paddock.overallConsensus}%</span>
         </div>
         {isDirty && (
           <button

@@ -44,18 +44,23 @@ export default function RegulationTelemetryPanel({
   onRatify,
   onResetDraft,
 }) {
+  const isOpenSpending = (regulations.costCapModel || '').includes('Open Spending');
+  const capSummary = isOpenSpending
+    ? 'Tanpa Batas Cap'
+    : `Cap $${regulations.budgetCapMillions}M`;
+
   return (
     <div className="rm-reg-sidebar">
       {/* Draft Ratification Card pinned at top of sticky sidebar when dirty */}
       {isDirty && (
         <div className="rm-sidebar-ratify">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-            <span style={{ fontWeight: 800, fontSize: '13px', color: 'var(--clr-heading)', fontFamily: 'var(--font-heading)' }}>
+            <span style={{ fontWeight: 800, fontSize: '13px', color: 'var(--clr-heading)', fontFamily: 'var(--font-heading)', letterSpacing: '0.03em' }}>
               DRAFT: {changedCount} PERUBAHAN
             </span>
             <span className="rm-tag rm-tag-warning">Belum Disahkan</span>
           </div>
-          <div style={{ fontSize: '11px', color: 'var(--clr-text-secondary)', lineHeight: 1.4 }}>
+          <div style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', lineHeight: 1.45 }}>
             {paddock.needsVeto
               ? 'Paddock menolak paket ini. Gunakan Executive Veto (-4 Reputasi) atau sesuaikan aturan.'
               : `Konsensus paddock ${paddock.overallConsensus}% — Siap disahkan ke buku aturan resmi.`}
@@ -108,7 +113,7 @@ export default function RegulationTelemetryPanel({
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
             <Icon name="zap" size={15} className="rm-text-red" />
-            <h2 style={{ fontSize: '13px', fontWeight: 800, color: 'var(--clr-heading)' }}>
+            <h2 style={{ fontSize: '14px', fontWeight: 700, color: 'var(--clr-heading)', letterSpacing: '0.04em' }}>
               LIVE TELEMETRI MOBIL
             </h2>
           </div>
@@ -117,27 +122,17 @@ export default function RegulationTelemetryPanel({
           </span>
         </div>
 
-        <div
-          style={{
-            fontSize: '11px',
-            fontWeight: 700,
-            color: 'var(--clr-text-secondary)',
-            marginBottom: '8px',
-            background: 'var(--rm-carbon-deep)',
-            padding: '6px 9px',
-            borderRadius: '4px',
-            border: '1px solid var(--clr-border-subtle)',
-          }}
-        >
-          Powertrain: <span className="rm-text-yellow">{telemetry.displacementLabel}</span> •{' '}
-          <span>{regulations.minCarWeightKg} kg</span>
+        <div className="rm-spec-summary-strip">
+          <span className="rm-text-yellow">{telemetry.displacementLabel}</span>
+          <span>• {regulations.minCarWeightKg} kg</span>
+          <span>• {capSummary}</span>
         </div>
 
         <div className="rm-telemetry-metrics">
           <div className="rm-tele-tile">
             <div className="rm-tele-label">
               <span>Top Speed</span>
-              <DeltaBadge current={telemetry.topSpeedKmh} base={baselineTelemetry?.topSpeedKmh} suffix="" />
+              <DeltaBadge current={telemetry.topSpeedKmh} base={baselineTelemetry?.topSpeedKmh} suffix=" km/h" />
             </div>
             <div className="rm-tele-value rm-text-yellow">{telemetry.topSpeedKmh} km/h</div>
             <div className="rm-tele-sub">Monza Straight</div>
@@ -145,7 +140,7 @@ export default function RegulationTelemetryPanel({
 
           <div className="rm-tele-tile">
             <div className="rm-tele-label">
-              <span>Lap &amp; Grip</span>
+              <span>Est. Lap Monza</span>
               <DeltaBadge
                 current={telemetry.estimatedMonzaLapSec}
                 base={baselineTelemetry?.estimatedMonzaLapSec}
@@ -154,7 +149,7 @@ export default function RegulationTelemetryPanel({
                 higherIsGood={false}
               />
             </div>
-            <div className="rm-tele-value rm-text-blue">{telemetry.estimatedMonzaLapSec}s</div>
+            <div className="rm-tele-value rm-text-blue">{telemetry.estimatedMonzaLapFormatted}</div>
             <div className="rm-tele-sub">Cornering {telemetry.corneringG} G</div>
           </div>
 
@@ -164,7 +159,7 @@ export default function RegulationTelemetryPanel({
               <DeltaBadge
                 current={telemetry.acousticDb}
                 base={baselineTelemetry?.acousticDb}
-                suffix="dB"
+                suffix=" dB"
                 higherIsGood={null}
               />
             </div>
@@ -183,12 +178,12 @@ export default function RegulationTelemetryPanel({
               <DeltaBadge current={telemetry.overtakeIndex} base={baselineTelemetry?.overtakeIndex} />
             </div>
             <div className="rm-tele-value rm-text-green">{telemetry.overtakeIndex}/99</div>
-            <div className="rm-tele-sub">Cost Cap ${regulations.budgetCapMillions}M</div>
+            <div className="rm-tele-sub">Indeks Duel &amp; Aero</div>
           </div>
 
           <div className="rm-tele-tile">
             <div className="rm-tele-label">
-              <span>Mesin Jebol</span>
+              <span>DNF Mekanis</span>
               <DeltaBadge
                 current={telemetry.dnfRiskPct}
                 base={baselineTelemetry?.dnfRiskPct}
@@ -202,7 +197,7 @@ export default function RegulationTelemetryPanel({
             >
               {telemetry.dnfRiskPct}%
             </div>
-            <div className="rm-tele-sub">DNF Mekanis</div>
+            <div className="rm-tele-sub">Risiko Gagal Mesin</div>
           </div>
 
           <div className="rm-tele-tile">
@@ -221,7 +216,7 @@ export default function RegulationTelemetryPanel({
             >
               {telemetry.incidentRiskPct}%
             </div>
-            <div className="rm-tele-sub">Kejadian Trek</div>
+            <div className="rm-tele-sub">Insiden Lintasan</div>
           </div>
         </div>
 
@@ -247,7 +242,7 @@ export default function RegulationTelemetryPanel({
           <div className="rm-flag-chips">
             {telemetry.controversialFlags.map((flag) => (
               <span key={flag.id} className="rm-flag-chip" title={flag.detail}>
-                ⚡ {flag.label}
+                {flag.label}
               </span>
             ))}
           </div>
@@ -275,7 +270,7 @@ export default function RegulationTelemetryPanel({
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
             <Icon name="shield" size={15} className="rm-text-yellow" />
-            <h2 style={{ fontSize: '13px', fontWeight: 800, color: 'var(--clr-heading)' }}>
+            <h2 style={{ fontSize: '14px', fontWeight: 700, color: 'var(--clr-heading)', letterSpacing: '0.04em' }}>
               POLITIK PADDOCK &amp; GRID
             </h2>
           </div>
@@ -287,7 +282,7 @@ export default function RegulationTelemetryPanel({
         <div className="rm-meter-row">
           <div className="rm-meter-item">
             <div className="rm-meter-head">
-              <span>🏭 Tim Pabrikan</span>
+              <span>Tim Pabrikan (Factory)</span>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
                 <DeltaBadge current={paddock.factoryApproval} base={baselinePaddock?.factoryApproval} suffix="%" />
                 <strong>{paddock.factoryApproval}%</strong>
@@ -303,7 +298,7 @@ export default function RegulationTelemetryPanel({
 
           <div className="rm-meter-item">
             <div className="rm-meter-head">
-              <span>🛠️ Tim Privateer</span>
+              <span>Tim Independen (Privateer)</span>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
                 <DeltaBadge current={paddock.privateerApproval} base={baselinePaddock?.privateerApproval} suffix="%" />
                 <strong>{paddock.privateerApproval}%</strong>
@@ -319,7 +314,7 @@ export default function RegulationTelemetryPanel({
 
           <div className="rm-meter-item">
             <div className="rm-meter-head">
-              <span>📺 Fans &amp; Broadcast</span>
+              <span>Fans &amp; Hak Siar TV</span>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
                 <DeltaBadge current={paddock.fansApproval} base={baselinePaddock?.fansApproval} suffix="%" />
                 <strong>{paddock.fansApproval}%</strong>
@@ -347,11 +342,11 @@ export default function RegulationTelemetryPanel({
             {paddock.winners.map((t) => (
               <div key={t.teamId} className="rm-impact-row">
                 <div>
-                  <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--clr-heading)', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                  <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--clr-heading)', display: 'flex', alignItems: 'center', gap: '5px' }}>
                     <span style={{ width: 7, height: 7, borderRadius: '50%', background: t.color, display: 'inline-block' }} />
                     {t.teamName}
                   </div>
-                  <div style={{ fontSize: '10px', color: 'var(--clr-text-muted)' }}>{t.reason}</div>
+                  <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)' }}>{t.reason}</div>
                 </div>
                 <span className="rm-eff-badge pos">{t.deltaLabel}</span>
               </div>
@@ -365,11 +360,11 @@ export default function RegulationTelemetryPanel({
             {paddock.losers.map((t) => (
               <div key={t.teamId} className="rm-impact-row">
                 <div>
-                  <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--clr-heading)', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                  <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--clr-heading)', display: 'flex', alignItems: 'center', gap: '5px' }}>
                     <span style={{ width: 7, height: 7, borderRadius: '50%', background: t.color, display: 'inline-block' }} />
                     {t.teamName}
                   </div>
-                  <div style={{ fontSize: '10px', color: 'var(--clr-text-muted)' }}>{t.reason}</div>
+                  <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)' }}>{t.reason}</div>
                 </div>
                 <span className="rm-eff-badge neg">{t.deltaLabel}</span>
               </div>

@@ -383,7 +383,7 @@ export default function StandingsPage() {
                       <div>
                         <div className="rm-calendar-circuit-name">{roundEntry.circuitName}</div>
                         <div className="rm-calendar-circuit-loc">
-                          {roundEntry.location}, {roundEntry.country} • {roundEntry.lengthKm} km
+                          {roundEntry.location}, {roundEntry.country} • {roundEntry.lengthKm} km • {roundEntry.defaultLaps || 53} Laps
                         </div>
                       </div>
                     </div>

@@ -67,7 +67,16 @@ export default function LiveRaceControl({
       ? 'yellow'
       : 'green';
 
+  const sessionMode = liveRace.sessionMode || 'season';
   const trackCondition = liveRace.trackCondition || (liveRace.weather === 'Wet' ? 'Wet' : 'Dry');
+  const rainIntensityPct =
+    liveRace.rainIntensityPct ?? (trackCondition === 'Wet' ? 76 : trackCondition === 'Damp' ? 30 : 0);
+  const trackWetnessPct =
+    liveRace.trackWetnessPct ?? (trackCondition === 'Wet' ? 78 : trackCondition === 'Damp' ? 35 : 0);
+  const debrisPct = liveRace.debrisPct ?? 0;
+  const debrisSector = liveRace.debrisSector ?? null;
+  const trackGripPct =
+    liveRace.trackGripPct ?? (trackCondition === 'Wet' ? 48 : trackCondition === 'Damp' ? 70 : 88);
   const hazardLevel = liveRace.trackHazardLevel ?? 0;
   const raceExcitement = liveRace.raceExcitement ?? 78;
   const unnecessaryNeutralizationLaps = liveRace.unnecessaryNeutralizationLaps ?? 0;
@@ -76,7 +85,11 @@ export default function LiveRaceControl({
   const isNeutralized =
     liveRace.safetyCar === 'Safety Car' || liveRace.safetyCar === 'Virtual Safety Car';
   const showBroadcastWarn =
-    isNeutralized && hazardLevel === 0 && trackCondition !== 'Wet' && unnecessaryNeutralizationLaps >= 1;
+    sessionMode === 'season' &&
+    isNeutralized &&
+    hazardLevel === 0 &&
+    trackCondition !== 'Wet' &&
+    unnecessaryNeutralizationLaps >= 1;
 
   const activeBriefing = activeIncident
     ? activeIncident.briefing ||
@@ -98,9 +111,24 @@ export default function LiveRaceControl({
             <span className="rm-live-circuit-title">
               {liveRace.circuit?.name.toUpperCase()}
             </span>
+            <span
+              className={`rm-tag ${
+                sessionMode === 'test'
+                  ? 'rm-tag-info'
+                  : sessionMode === 'single'
+                  ? 'rm-tag-purple'
+                  : 'rm-tag-warning'
+              }`}
+            >
+              {sessionMode === 'test'
+                ? 'TEST SESSION'
+                : sessionMode === 'single'
+                ? 'SINGLE RACE'
+                : `SEASON R${liveRace.roundNumber || 1}`}
+            </span>
           </div>
           <span className="rm-live-circuit-sub">
-            Layout: {layoutName} • Mode: {liveRace.weatherMode || liveRace.weather}
+            Layout: {layoutName} • Mode Cuaca: {liveRace.weatherMode || liveRace.weather}
           </span>
         </div>
 
@@ -162,7 +190,7 @@ export default function LiveRaceControl({
         {/* Simulation Speed & Action Buttons */}
         <div className="rm-live-actions">
           <div className="rm-speed-group">
-            {[1, 2, 4].map((spd) => (
+            {[1, 2, 4, 8, 16].map((spd) => (
               <button
                 key={spd}
                 type="button"
@@ -199,9 +227,15 @@ export default function LiveRaceControl({
         <div className="rm-sector-track-bar">
           {[1, 2, 3].map((secNum) => {
             const secState = getLiveSectorState(secNum, liveRace.safetyCar);
+            const hasSectorDebris = debrisPct >= 20 && debrisSector === secNum;
             return (
               <div key={secNum} className={`rm-sector-seg rm-sector-seg--${secState.cls}`}>
-                <span>SECTOR {secNum}</span>
+                <span>
+                  SECTOR {secNum}
+                  {hasSectorDebris && (
+                    <span className="rm-sector-debris-badge">DEBRIS {debrisPct}%</span>
+                  )}
+                </span>
                 <span>{secState.label}</span>
               </div>
             );
@@ -214,37 +248,108 @@ export default function LiveRaceControl({
         </div>
       </div>
 
-      {/* G2 & G3 Live Track Weather, Hazard & Director Tension Strip */}
-      <div className="rm-director-strip">
+      {/* Live Percentage Track Weather, Debris, Grip & Director Telemetry Strip */}
+      <div className="rm-director-strip rm-director-strip--4col">
         <div className={`rm-director-cell rm-director-cell--wx-${trackCondition.toLowerCase()}`}>
-          <div className="rm-director-cell-label">KONDISI ASPAL &amp; RADAR CUACA</div>
+          <div className="rm-director-cell-label">HUJAN &amp; GENANGAN AIR</div>
           <div className="rm-director-cell-val">
             <span className={`rm-tag ${trackCondition === 'Wet' ? 'rm-tag-info' : trackCondition === 'Damp' ? 'rm-tag-warning' : 'rm-tag-success'}`}>
               {trackCondition.toUpperCase()}
             </span>
-            <span className="rm-director-cell-sub">{liveRace.weatherForecast || 'Cerah Stabil'}</span>
-          </div>
-        </div>
-
-        <div className={`rm-director-cell ${hazardLevel > 0 ? 'rm-hazard-alert' : ''}`}>
-          <div className="rm-director-cell-label">STATUS PUING &amp; KEAMANAN</div>
-          <div className="rm-director-cell-val">
-            <span className={`rm-tag ${hazardLevel > 0 ? 'rm-tag-danger' : 'rm-tag-success'}`}>
-              {hazardLevel > 0 ? 'BAHAYA PUING — BUTUH SC/VSC!' : 'Lintasan Aman'}
+            <span className="rm-director-pct-pair">
+              Hujan: <strong>{rainIntensityPct}%</strong> • Genangan: <strong>{trackWetnessPct}%</strong>
             </span>
           </div>
+          <div className="rm-meter-track">
+            <div
+              className={`rm-meter-fill ${trackWetnessPct >= 75 ? 'rm-meter-fill--blue-crit' : 'rm-meter-fill--blue'}`}
+              style={{ width: `${trackWetnessPct}%` }}
+            />
+          </div>
+          <span className="rm-director-cell-sub">
+            {trackWetnessPct >= 80
+              ? 'Bahaya Aquaplaning — Ban Wet Wajib!'
+              : liveRace.weatherForecast || 'Cerah Stabil'}
+          </span>
+        </div>
+
+        <div className={`rm-director-cell ${debrisPct >= 20 ? 'rm-hazard-alert' : ''}`}>
+          <div className="rm-director-cell-label">SERPIHAN LINTASAN (DEBRIS)</div>
+          <div className="rm-director-cell-val">
+            <span className={`rm-director-excitement ${debrisPct >= 50 ? 'rm-text-red' : debrisPct >= 20 ? 'rm-text-yellow' : 'rm-text-green'}`}>
+              {debrisPct}%
+            </span>
+            {debrisPct >= 20 && debrisSector && (
+              <span className="rm-tag rm-tag-danger">Sektor {debrisSector}</span>
+            )}
+          </div>
+          <div className="rm-meter-track">
+            <div
+              className={`rm-meter-fill ${debrisPct >= 50 ? 'rm-meter-fill--red' : debrisPct >= 20 ? 'rm-meter-fill--yellow' : 'rm-meter-fill--green'}`}
+              style={{ width: `${debrisPct}%` }}
+            />
+          </div>
+          <span className="rm-director-cell-sub">
+            {debrisPct >= 50
+              ? 'Puing Parah — Segera SC/Red Flag!'
+              : debrisPct >= 20
+              ? 'Serpihan Aktif — Butuh Yellow/VSC'
+              : debrisPct > 0
+              ? 'Kotoran Karet (Marbles) Ringan'
+              : 'Lintasan Bersih (0%)'}
+          </span>
         </div>
 
         <div className="rm-director-cell">
-          <div className="rm-director-cell-label">ANTUSIASME PENONTON LIVE</div>
+          <div className="rm-director-cell-label">GRIP ASPAL LINTASAN</div>
+          <div className="rm-director-cell-val">
+            <span className={`rm-director-excitement ${trackGripPct >= 80 ? 'rm-text-green' : trackGripPct <= 55 ? 'rm-text-red' : 'rm-text-yellow'}`}>
+              {trackGripPct}%
+            </span>
+            <span className="rm-director-cell-sub">
+              {trackGripPct >= 85 ? 'Cengkeraman Optimal' : trackGripPct <= 55 ? 'Sangat Licin!' : 'Grip Moderat'}
+            </span>
+          </div>
+          <div className="rm-meter-track">
+            <div
+              className={`rm-meter-fill ${trackGripPct >= 80 ? 'rm-meter-fill--green' : trackGripPct <= 55 ? 'rm-meter-fill--red' : 'rm-meter-fill--yellow'}`}
+              style={{ width: `${trackGripPct}%` }}
+            />
+          </div>
+          <span className="rm-director-cell-sub">
+            Dipengaruhi air, serpihan &amp; rubbering-in
+          </span>
+        </div>
+
+        <div className="rm-director-cell">
+          <div className="rm-director-cell-label">
+            {sessionMode === 'test' ? 'FOKUS TELEMETRI UJI' : 'ANTUSIASME PENONTON LIVE'}
+          </div>
           <div className="rm-director-cell-val">
             <span className={`rm-director-excitement ${raceExcitement >= 80 ? 'rm-text-green' : raceExcitement <= 55 ? 'rm-text-red' : 'rm-text-yellow'}`}>
               {raceExcitement}%
             </span>
             <span className="rm-director-cell-sub">
-              {raceExcitement >= 80 ? 'Pertarungan Ketat' : raceExcitement <= 55 ? 'Menurun Akibat SC' : 'Kompetitif'}
+              {sessionMode === 'test'
+                ? 'Pengumpulan Data Setup'
+                : raceExcitement >= 80
+                ? 'Pertarungan Ketat'
+                : raceExcitement <= 55
+                ? 'Menurun Akibat SC'
+                : 'Kompetitif'}
             </span>
           </div>
+          <div className="rm-meter-track">
+            <div
+              className={`rm-meter-fill ${raceExcitement >= 80 ? 'rm-meter-fill--green' : raceExcitement <= 55 ? 'rm-meter-fill--red' : 'rm-meter-fill--yellow'}`}
+              style={{ width: `${raceExcitement}%` }}
+            />
+          </div>
+          <span className="rm-director-cell-sub">
+            {sessionMode === 'test'
+              ? 'Tidak memengaruhi reputasi atau kas liga'
+              : 'Menjaga rating siaran langsung'}
+          </span>
         </div>
       </div>
 

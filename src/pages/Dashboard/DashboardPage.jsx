@@ -19,8 +19,16 @@ export default function DashboardPage() {
     racesCompleted,
     circuits,
     selectedCircuitId,
+    selectCircuit,
     raceSetup,
     setRaceSetup,
+    setSessionMode,
+    applyCalendarPreset,
+    reorderCalendarRound,
+    setCalendarRoundCircuit,
+    addCalendarRound,
+    removeCalendarRound,
+    shuffleUpcomingCalendar,
     liveRace,
     assistantMode,
     autoPauseOnIncident,
@@ -52,8 +60,16 @@ export default function DashboardPage() {
       racesCompleted: state.racesCompleted,
       circuits: state.circuits,
       selectedCircuitId: state.selectedCircuitId,
+      selectCircuit: state.selectCircuit,
       raceSetup: state.raceSetup,
       setRaceSetup: state.setRaceSetup,
+      setSessionMode: state.setSessionMode,
+      applyCalendarPreset: state.applyCalendarPreset,
+      reorderCalendarRound: state.reorderCalendarRound,
+      setCalendarRoundCircuit: state.setCalendarRoundCircuit,
+      addCalendarRound: state.addCalendarRound,
+      removeCalendarRound: state.removeCalendarRound,
+      shuffleUpcomingCalendar: state.shuffleUpcomingCalendar,
       liveRace: state.liveRace,
       assistantMode: state.assistantMode,
       autoPauseOnIncident: state.autoPauseOnIncident,
@@ -114,10 +130,19 @@ export default function DashboardPage() {
       constructorStandings={constructorStandings}
       startNextSeason={startNextSeason}
       racesCompleted={racesCompleted}
+      circuits={circuits}
       selectedCircuit={selectedCircuit}
       circuitsCount={circuits.length}
+      selectCircuit={selectCircuit}
       raceSetup={raceSetup}
       setRaceSetup={setRaceSetup}
+      setSessionMode={setSessionMode}
+      applyCalendarPreset={applyCalendarPreset}
+      reorderCalendarRound={reorderCalendarRound}
+      setCalendarRoundCircuit={setCalendarRoundCircuit}
+      addCalendarRound={addCalendarRound}
+      removeCalendarRound={removeCalendarRound}
+      shuffleUpcomingCalendar={shuffleUpcomingCalendar}
       startGrandPrix={startGrandPrix}
       teams={teams}
       activeTeamsCount={activeTeamsCount}

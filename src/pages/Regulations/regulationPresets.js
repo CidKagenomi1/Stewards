@@ -25,7 +25,7 @@ export function formatEngineFormulaLabel(layout, aspiration, displacementL) {
 export const REGULATION_PRESETS = [
   {
     id: 'fia_modern',
-    label: '🛡️ FIA Modern Hybrid',
+    label: 'FIA Modern Hybrid',
     badge: 'Standar',
     isControversial: false,
     title: 'Standar FIA modern: Hybrid 1.6L Turbo, Hard Cost Cap, Ground Effect, dan pengawasan ketat',
@@ -64,7 +64,7 @@ export const REGULATION_PRESETS = [
   },
   {
     id: 'open_freedom',
-    label: '🚀 Open Formula Inovasi',
+    label: 'Open Formula Inovasi',
     badge: 'BoP',
     isControversial: false,
     title: 'Formula terbuka: Tim bebas membawa mesin apa saja dengan sistem Balance of Performance (BoP)',
@@ -102,10 +102,10 @@ export const REGULATION_PRESETS = [
   },
   {
     id: 'classic_v10',
-    label: '🔊 Era Klasik V10 Screamer',
+    label: 'Era Klasik V10 Screamer',
     badge: 'Klasik',
     isControversial: false,
-    title: 'Era keemasan: Suara V10 3.0L 18,000 RPM, pengisian bahan bakar bebas, tanpa hibrida',
+    title: 'Era keemasan: Suara V10 3.0L 18.000 RPM, pengisian bahan bakar bebas, tanpa hibrida',
     patch: {
       ...INITIAL_REGULATIONS,
       engineFormula: 'Naturally Aspirated V10 (3.0L)',
@@ -138,7 +138,7 @@ export const REGULATION_PRESETS = [
   },
   {
     id: 'v12_raw_cockpit',
-    label: '🔥 V12 Raw Cockpit',
+    label: 'V12 Raw Cockpit',
     badge: 'Kontroversial',
     isControversial: true,
     title: 'Mekanik liar: V12 3.5L 22.000 RPM Open Exhaust, Girboks Manual H-Pattern, Kokpit Penuh Pembalap & Radio Ban',
@@ -176,7 +176,7 @@ export const REGULATION_PRESETS = [
   },
   {
     id: 'speed_freak',
-    label: '🛸 Speed Freak 400+ km/h',
+    label: 'Speed Freak 400+ km/h',
     badge: 'Kontroversial',
     isControversial: true,
     title: 'Tanpa kompromi keselamatan: W16 5.5L Quad-Turbo, Fuel Unlimited, Fan Car Suction, 600 kg & Pit 100 km/h',
@@ -214,7 +214,7 @@ export const REGULATION_PRESETS = [
   },
   {
     id: 'sustainable',
-    label: '⚡ E-Fuel & Eco-Tech',
+    label: 'E-Fuel & Eco-Tech',
     badge: 'Eco',
     isControversial: false,
     title: 'Fokus bahan bakar sintetis ramah lingkungan E-Fuel, ATR Catch-Up, & energi hibrida tinggi',

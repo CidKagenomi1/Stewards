@@ -32,7 +32,7 @@ const AERO_CONCEPTS = [
   },
   {
     value: 'Fan Car / Active Suction Floor',
-    title: '🌀 Fan Car (Active Suction)',
+    title: 'Fan Car (Active Suction)',
     desc: 'Kipas hisap ala Brabham BT46B! Kecepatan tikungan ekstrem, tapi ban cepat hancur & rival protes.',
     controversial: true,
     badges: [
@@ -136,7 +136,7 @@ export default function AeroChassisTab({ regulations, updateRegulation, isAdvanc
                 className={isUltraLight ? 'rm-text-red' : 'rm-text-yellow'}
                 style={{ fontWeight: 800, fontFamily: 'var(--font-heading)', fontSize: '15px' }}
               >
-                {weightKg} kg {isUltraLight ? '— ⚠️ Ultra-Lightweight (Kontroversial)' : ''}
+                {weightKg} kg {isUltraLight ? '— Ultra-Lightweight (Kontroversial)' : ''}
               </span>
             </div>
             <input
@@ -149,10 +149,10 @@ export default function AeroChassisTab({ regulations, updateRegulation, isAdvanc
               className="rm-range"
             />
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: 'var(--clr-text-muted)' }}>
-              <span>580 kg (Sangat Ringan / Bahaya)</span>
+              <span>580 kg (Ultra-Ringan)</span>
               <span>690 kg (Era V10)</span>
               <span>798 kg (Standar Halo)</span>
-              <span>850 kg (Berat)</span>
+              <span>850 kg (Struktur Berat)</span>
             </div>
           </div>
         </div>

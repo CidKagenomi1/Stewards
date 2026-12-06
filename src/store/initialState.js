@@ -879,20 +879,24 @@ export const INITIAL_CHARACTERISTICS = {
 };
 
 export const INITIAL_RACE_SETUP = {
+  sessionMode: 'season', // 'season' | 'single' | 'test'
+  raceDistancePct: 100,
+  calendarPreset: 'classic_10',
   circuitId: 'monza',
   layoutName: 'Grand Prix Circuit (Full)',
   weather: 'Dry',
-  totalLaps: 15,
+  totalLaps: 53,
   sprintRace: false
 };
 
 export const INITIAL_LIVE_RACE = {
+  sessionMode: 'season',
   isRacing: false,
   isFinished: false,
   isPaused: false,
   simSpeed: 1,
   lap: 0,
-  totalLaps: 15,
+  totalLaps: 53,
   lapDuration: 74,
   roundNumber: 1,
   seasonNumber: 1,
@@ -901,6 +905,11 @@ export const INITIAL_LIVE_RACE = {
   weatherMode: 'Dry',
   trackCondition: 'Dry',
   weatherForecast: 'Cerah Stabil',
+  rainIntensityPct: 0,
+  trackWetnessPct: 0,
+  debrisPct: 0,
+  debrisSector: null,
+  trackGripPct: 86,
   trackHazardLevel: 0,
   unnecessaryNeutralizationLaps: 0,
   raceExcitement: 78,

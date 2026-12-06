@@ -9,8 +9,8 @@ const ENGINE_OPTIONS = [
     layout: 'Open',
     aspiration: 'Twin-Turbo',
     displacementL: 3.0,
-    title: '🚀 Open Formula (BoP)',
-    desc: 'Pabrikan bebas pilih arsitektur V6/V8/V10 dengan penyetaraan BoP.',
+    title: 'Open Formula (BoP)',
+    desc: 'Pabrikan bebas memilih arsitektur V6/V8/V10 dengan penyetaraan BoP.',
     badges: [
       { text: '+Fans', tone: 'pos' },
       { text: '+TV Bonus', tone: 'pos' },
@@ -21,7 +21,7 @@ const ENGINE_OPTIONS = [
     layout: 'V6',
     aspiration: 'Single Turbo',
     displacementL: 1.6,
-    title: '🔋 Hybrid-Turbo V6 1.6L',
+    title: 'Hybrid-Turbo V6 1.6L',
     desc: 'Standar efisiensi modern dengan sistem pemulihan energi MGU-K.',
     badges: [
       { text: 'Seimbang', tone: 'info' },
@@ -33,7 +33,7 @@ const ENGINE_OPTIONS = [
     layout: 'V10',
     aspiration: 'Naturally Aspirated',
     displacementL: 3.0,
-    title: '🔊 V10 Screamer 3.0L',
+    title: 'V10 Screamer 3.0L',
     desc: 'Raungan klasik high-rev tanpa turbo. Favorit penggemar sejati.',
     badges: [
       { text: '+Pace', tone: 'pos' },
@@ -45,7 +45,7 @@ const ENGINE_OPTIONS = [
     layout: 'V12',
     aspiration: 'Naturally Aspirated',
     displacementL: 3.5,
-    title: '🔥 V12 Screamer 3.5L',
+    title: 'V12 Screamer 3.5L',
     desc: '12 silinder paling buas & nyaring. Boros BBM & picu protes sponsor Eco.',
     controversial: true,
     badges: [
@@ -59,7 +59,7 @@ const ENGINE_OPTIONS = [
     layout: 'V8',
     aspiration: 'Twin-Turbo',
     displacementL: 4.0,
-    title: '⚡ Twin-Turbo V8 4.0L',
+    title: 'Twin-Turbo V8 4.0L',
     desc: 'Torsi brutal dan kecepatan puncak tertinggi di trek lurus panjang.',
     badges: [
       { text: '+Top Speed', tone: 'pos' },
@@ -71,7 +71,7 @@ const ENGINE_OPTIONS = [
     layout: 'Inline-4',
     aspiration: 'Single Turbo',
     displacementL: 2.0,
-    title: '🌱 Compact Turbo I4 2.0L',
+    title: 'Compact Turbo I4 2.0L',
     desc: 'Mesin ringkas dan murah, sangat ramah bagi tim independen kecil.',
     badges: [
       { text: '+Privateer', tone: 'pos' },
@@ -83,7 +83,7 @@ const ENGINE_OPTIONS = [
     layout: 'Electric',
     aspiration: 'Electric',
     displacementL: 0,
-    title: '⚡ All-Electric Dual-Motor',
+    title: 'All-Electric Dual-Motor',
     desc: 'Nol emisi & akselerasi instan, namun suara mesin nyaris senyap.',
     badges: [
       { text: '86 dB', tone: 'info' },
@@ -93,23 +93,23 @@ const ENGINE_OPTIONS = [
 ];
 
 const LAYOUT_OPTIONS = [
-  { value: 'Open', title: 'Open (Bebas)', desc: 'Pabrikan bebas pilih jumlah silinder.', badges: [{ text: 'BoP', tone: 'info' }] },
-  { value: 'Inline-4', title: 'Inline-4', desc: '4 silinder segaris, ringan & hemat.', badges: [{ text: '+Privateer', tone: 'pos' }] },
+  { value: 'Open', title: 'Open (Bebas)', desc: 'Pabrikan bebas memilih konfigurasi silinder.', badges: [{ text: 'BoP', tone: 'info' }] },
+  { value: 'Inline-4', title: 'Inline-4', desc: '4 silinder segaris, ringan & hemat biaya.', badges: [{ text: '+Privateer', tone: 'pos' }] },
   { value: 'V6', title: 'V6', desc: 'Arsitektur 6 silinder ringkas modern.', badges: [{ text: 'Efisien', tone: 'info' }] },
-  { value: 'V8', title: 'V8', desc: '8 silinder torsi tinggi & suara bertenaga.', badges: [{ text: '+Top Speed', tone: 'pos' }] },
+  { value: 'V8', title: 'V8', desc: '8 silinder torsi tinggi & bertenaga.', badges: [{ text: '+Top Speed', tone: 'pos' }] },
   { value: 'V10', title: 'V10', desc: '10 silinder klasik F1 era 2000-an.', badges: [{ text: '+Fans', tone: 'pos' }] },
-  { value: 'V12', title: '🔥 V12', desc: '12 silinder mekik nyaring & boros.', controversial: true, badges: [{ text: '+132 dB', tone: 'warn' }] },
-  { value: 'W16', title: '🛸 W16 Monster', desc: '16 silinder hiper-eksotis, torsi & panas ekstrem.', controversial: true, badges: [{ text: '++Speed', tone: 'pos' }, { text: '++DNF', tone: 'neg' }] },
-  { value: 'Rotary', title: '🌀 Rotary Wankel', desc: 'Tanpa piston, RPM liar & raungan unik.', controversial: true, badges: [{ text: '+20% Fans', tone: 'pos' }, { text: '+DNF', tone: 'neg' }] },
-  { value: 'Electric', title: '⚡ Electric EV', desc: 'Dual-motor listrik penuh, nol silinder.', badges: [{ text: '86 dB', tone: 'info' }] },
+  { value: 'V12', title: 'V12', desc: '12 silinder mekik nyaring & boros BBM.', controversial: true, badges: [{ text: '+132 dB', tone: 'warn' }] },
+  { value: 'W16', title: 'W16 Monster', desc: '16 silinder hiper-eksotis, torsi & panas ekstrem.', controversial: true, badges: [{ text: '++Speed', tone: 'pos' }, { text: '++DNF', tone: 'neg' }] },
+  { value: 'Rotary', title: 'Rotary Wankel', desc: 'Tanpa piston, RPM liar & raungan unik.', controversial: true, badges: [{ text: '+20% Fans', tone: 'pos' }, { text: '+DNF', tone: 'neg' }] },
+  { value: 'Electric', title: 'Electric EV', desc: 'Dual-motor listrik penuh, nol silinder.', badges: [{ text: '86 dB', tone: 'info' }] },
 ];
 
 const ASPIRATION_OPTIONS = [
   { value: 'Naturally Aspirated', title: 'Naturally Aspirated', desc: 'Tanpa turbo: respons spontan & raungan murni (+5 dB).', badges: [{ text: '+5 dB', tone: 'warn' }] },
   { value: 'Single Turbo', title: 'Single Turbo', desc: 'Satu turbocharger seimbang untuk efisiensi & torsi.', badges: [{ text: 'Seimbang', tone: 'info' }] },
   { value: 'Twin-Turbo', title: 'Twin-Turbo', desc: 'Dua turbo paralel untuk tenaga puncak & top speed tinggi.', badges: [{ text: '+Pace', tone: 'pos' }] },
-  { value: 'Supercharged', title: 'Supercharger', desc: 'Kompresor mekanik instan dengan lengkingan khas (+4 dB).', badges: [{ text: '+4 dB', tone: 'warn' }] },
-  { value: 'Quad-Turbo', title: '🔥 Quad-Turbo', desc: '4 turbocharger brutal! Kecepatan gila, rawan overheat.', controversial: true, badges: [{ text: '++Speed', tone: 'pos' }, { text: '++DNF', tone: 'neg' }] },
+  { value: 'Supercharged', title: 'Supercharged', desc: 'Kompresor mekanik instan dengan lengkingan khas (+4 dB).', badges: [{ text: '+4 dB', tone: 'warn' }] },
+  { value: 'Quad-Turbo', title: 'Quad-Turbo', desc: '4 turbocharger brutal! Kecepatan ekstrem, rawan overheat.', controversial: true, badges: [{ text: '++Speed', tone: 'pos' }, { text: '++DNF', tone: 'neg' }] },
 ];
 
 const QUICK_DISPLACEMENTS = [1.4, 1.6, 2.0, 2.4, 3.0, 3.5, 4.0, 5.0, 6.0];
@@ -117,19 +117,19 @@ const QUICK_DISPLACEMENTS = [1.4, 1.6, 2.0, 2.4, 3.0, 3.5, 4.0, 5.0, 6.0];
 const FUEL_OPTIONS = [
   {
     value: '100% Sustainable E-Fuel (Zero Net Fossil)',
-    title: '♻️ 100% Sustainable E-Fuel',
+    title: '100% Sustainable E-Fuel',
     desc: 'Nol emisi fosil, menarik sponsor korporat global (+12% TV Bonus).',
     badges: [{ text: '+12% TV Bonus', tone: 'pos' }],
   },
   {
     value: 'Standard Racing Fuel (102 RON)',
-    title: '⛽ Racing Fuel 102 RON',
+    title: 'Racing Fuel 102 RON',
     desc: 'Bensin balap murni performa tinggi tanpa tuntutan komposisi sintetis.',
     badges: [{ text: 'Netral', tone: 'info' }],
   },
   {
     value: 'Formula Bebas Tanpa Batas / Aditif Terbuka',
-    title: '🧪 Kimiawi Bebas / Aditif',
+    title: 'Kimiawi Bebas / Aditif',
     desc: 'Tim bebas meracik oktan dan aditif eksotis di laboratorium.',
     badges: [{ text: 'Inovasi Tinggi', tone: 'warn' }],
   },
@@ -138,26 +138,26 @@ const FUEL_OPTIONS = [
 const RPM_OPTIONS = [
   {
     value: '12,000 RPM (Ekonomis & Tahan Banting)',
-    title: '12,000 RPM (Endurance)',
-    desc: 'Irit BBM dan risiko mesin jebol sangat kecil.',
+    title: '12.000 RPM (Endurance)',
+    desc: 'Irit BBM dan risiko kerusakan mesin sangat kecil.',
     badges: [{ text: '--DNF', tone: 'pos' }, { text: '-Pace', tone: 'neg' }],
   },
   {
     value: '15,000 RPM (Standar Kompetisi)',
-    title: '15,000 RPM (Standar FIA)',
+    title: '15.000 RPM (Standar FIA)',
     desc: 'Keseimbangan performa dan daya tahan komponen.',
     badges: [{ text: 'Standar', tone: 'info' }],
   },
   {
     value: '18,000 RPM (Screaming High-Rev)',
-    title: '18,000 RPM (High-Rev)',
+    title: '18.000 RPM (High-Rev)',
     desc: 'Raungan agresif dan tenaga puncak tinggi.',
     badges: [{ text: '+Pace', tone: 'pos' }, { text: '+DNF', tone: 'neg' }],
   },
   {
     value: '22,000 RPM (Ultra-Screamer)',
-    title: '22,000 RPM (Ultra-Screamer)',
-    desc: 'Batas ekstrem metalurgi: suara memekakkan telinga & rawan meledak!',
+    title: '22.000 RPM (Ultra-Screamer)',
+    desc: 'Batas ekstrem metalurgi: suara memekakkan & rawan DNF mekanis.',
     controversial: true,
     badges: [{ text: '++Pace', tone: 'pos' }, { text: '++DNF', tone: 'neg' }],
   },
@@ -201,7 +201,7 @@ const EXHAUST_OPTIONS = [
   {
     value: 'Open Exhaust (No Muffler)',
     title: 'Open Exhaust (Tanpa Muffler)',
-    desc: 'Suara knalpot lepas penuh! Fans menggila (+15%), sponsor Eco protes (-5% TV).',
+    desc: 'Suara knalpot lepas penuh! Fans antusias (+15%), sponsor Eco protes (-5% TV).',
     controversial: true,
     badges: [
       { text: '+6 dB', tone: 'warn' },
@@ -248,6 +248,7 @@ export default function PowertrainTab({ regulations, updateRegulation, applyPatc
   const aspiration = regulations.engineAspiration || 'Twin-Turbo';
   const dispL = typeof regulations.engineDisplacementL === 'number' ? regulations.engineDisplacementL : 3.0;
   const isElectric = layout === 'Electric';
+  const isOpenLayout = layout === 'Open';
 
   const handleEnginePresetSelect = (formulaVal) => {
     const match = ENGINE_OPTIONS.find((o) => o.value === formulaVal);
@@ -265,7 +266,12 @@ export default function PowertrainTab({ regulations, updateRegulation, applyPatc
 
   const handleCustomEngineChange = (nextLayout, nextAspiration, nextDisp) => {
     const safeDisp = nextLayout === 'Electric' ? 0 : nextDisp > 0 ? nextDisp : 3.0;
-    const safeAsp = nextLayout === 'Electric' ? 'Electric' : nextAspiration === 'Electric' ? 'Naturally Aspirated' : nextAspiration;
+    const safeAsp =
+      nextLayout === 'Electric'
+        ? 'Electric'
+        : nextAspiration === 'Electric'
+        ? 'Naturally Aspirated'
+        : nextAspiration;
     const label = formatEngineFormulaLabel(nextLayout, safeAsp, safeDisp);
     if (applyPatch) {
       applyPatch({
@@ -327,9 +333,7 @@ export default function PowertrainTab({ regulations, updateRegulation, applyPatc
                 CUSTOM ENGINE ARCHITECT — RACIK MESIN SENDIRI
               </h2>
             </div>
-            <span className="rm-tag rm-tag-warning">
-              {regulations.engineFormula}
-            </span>
+            <span className="rm-tag rm-tag-warning">{regulations.engineFormula}</span>
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
@@ -341,18 +345,38 @@ export default function PowertrainTab({ regulations, updateRegulation, applyPatc
               columns={3}
             />
 
-            <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px', flexWrap: 'wrap', gap: '8px' }}>
+            {isOpenLayout && (
+              <div className="rm-alert-box">
+                <Icon name="sliders" size={14} />
+                <span>
+                  Mode Open Formula: pabrikan bebas menentukan volume silinder &amp; induksi sendiri di bawah pengawasan Balance of Performance (BoP).
+                </span>
+              </div>
+            )}
+
+            <div className={isElectric || isOpenLayout ? 'rm-section-disabled' : ''}>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  marginBottom: '6px',
+                  flexWrap: 'wrap',
+                  gap: '8px',
+                }}
+              >
                 <span style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', fontWeight: 700 }}>
                   2. Volume Mesin (Displacement):
                 </span>
                 <span
-                  className={!isElectric && dispL >= 4.5 ? 'rm-text-red' : 'rm-text-yellow'}
+                  className={!isElectric && !isOpenLayout && dispL >= 4.5 ? 'rm-text-red' : 'rm-text-yellow'}
                   style={{ fontWeight: 800, fontFamily: 'var(--font-heading)', fontSize: '16px' }}
                 >
                   {isElectric
-                    ? '0.0 L (Full Electric)'
-                    : `${dispL.toFixed(1)} Liter (${Math.round(dispL * 1000)} cc)${dispL >= 4.5 ? ' — ⚠️ Ekstrem' : ''}`}
+                    ? '0.0 L (All-Electric)'
+                    : isOpenLayout
+                    ? 'Bebas (Diatur BoP)'
+                    : `${dispL.toFixed(1)} Liter (${Math.round(dispL * 1000)} cc)${dispL >= 4.5 ? ' — Ekstrem' : ''}`}
                 </span>
               </div>
 
@@ -361,11 +385,9 @@ export default function PowertrainTab({ regulations, updateRegulation, applyPatc
                 min="1.0"
                 max="6.0"
                 step="0.1"
-                disabled={isElectric}
+                disabled={isElectric || isOpenLayout}
                 value={isElectric ? 1.0 : dispL}
-                onChange={(e) =>
-                  handleCustomEngineChange(layout, aspiration, Number(e.target.value))
-                }
+                onChange={(e) => handleCustomEngineChange(layout, aspiration, Number(e.target.value))}
                 className="rm-range"
               />
 
@@ -374,9 +396,11 @@ export default function PowertrainTab({ regulations, updateRegulation, applyPatc
                   <button
                     key={val}
                     type="button"
-                    disabled={isElectric}
+                    disabled={isElectric || isOpenLayout}
                     onClick={() => handleCustomEngineChange(layout, aspiration, val)}
-                    className={`rm-disp-chip ${!isElectric && Math.abs(dispL - val) < 0.05 ? 'active' : ''}`}
+                    className={`rm-disp-chip ${
+                      !isElectric && !isOpenLayout && Math.abs(dispL - val) < 0.05 ? 'active' : ''
+                    }`}
                   >
                     {val.toFixed(1)}L
                   </button>
@@ -385,13 +409,15 @@ export default function PowertrainTab({ regulations, updateRegulation, applyPatc
             </div>
 
             {!isElectric && (
-              <OptionCardGroup
-                label="3. Sistem Induksi & Aspirasi"
-                value={aspiration}
-                options={ASPIRATION_OPTIONS}
-                onChange={(val) => handleCustomEngineChange(layout, val, dispL)}
-                columns={3}
-              />
+              <div className={isOpenLayout ? 'rm-section-disabled' : ''}>
+                <OptionCardGroup
+                  label="3. Sistem Induksi & Aspirasi"
+                  value={aspiration}
+                  options={ASPIRATION_OPTIONS}
+                  onChange={(val) => handleCustomEngineChange(layout, val, dispL)}
+                  columns={3}
+                />
+              </div>
             )}
           </div>
         </div>
@@ -414,7 +440,14 @@ export default function PowertrainTab({ regulations, updateRegulation, applyPatc
           </h2>
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+        {isElectric && (
+          <div className="rm-alert-box" style={{ marginTop: 0, marginBottom: '12px' }}>
+            <Icon name="zap" size={14} />
+            <span>Tidak berlaku pada powertrain All-Electric (nol bahan bakar fosil/sintetis).</span>
+          </div>
+        )}
+
+        <div className={isElectric ? 'rm-section-disabled' : ''} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
           <OptionCardGroup
             label="Standar Bahan Bakar Kejuaraan"
             value={regulations.fuelType || '100% Sustainable E-Fuel (Zero Net Fossil)'}
@@ -434,6 +467,7 @@ export default function PowertrainTab({ regulations, updateRegulation, applyPatc
             </div>
             <input
               type="checkbox"
+              disabled={isElectric}
               checked={Boolean(regulations.refuelingPermitted)}
               onChange={(e) => updateRegulation('refuelingPermitted', e.target.checked)}
               className="rm-checkbox"
@@ -464,15 +498,17 @@ export default function PowertrainTab({ regulations, updateRegulation, applyPatc
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
-            <OptionCardGroup
-              label="Batas Putaran Mesin (RPM Limit)"
-              value={regulations.rpmLimit || '15,000 RPM (Standar Kompetisi)'}
-              options={RPM_OPTIONS}
-              onChange={(val) => updateRegulation('rpmLimit', val)}
-              columns={3}
-            />
+            <div className={isElectric ? 'rm-section-disabled' : ''}>
+              <OptionCardGroup
+                label="Batas Putaran Mesin (RPM Limit)"
+                value={regulations.rpmLimit || '15,000 RPM (Standar Kompetisi)'}
+                options={RPM_OPTIONS}
+                onChange={(val) => updateRegulation('rpmLimit', val)}
+                columns={3}
+              />
+            </div>
 
-            <div className="rm-grid-2">
+            <div className={`rm-grid-2 ${isElectric ? 'rm-section-disabled' : ''}`}>
               <div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
                   <span style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', fontWeight: 700 }}>
@@ -480,15 +516,16 @@ export default function PowertrainTab({ regulations, updateRegulation, applyPatc
                   </span>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                     <span className="rm-text-yellow" style={{ fontWeight: 800, fontFamily: 'var(--font-heading)' }}>
-                      {fuelFlow === 0 ? 'UNLIMITED (Kontroversial)' : `${fuelFlow} kg/jam`}
+                      {fuelFlow === 0 ? 'UNLIMITED (Kontroversial)' : `${fuelFlow} kg/h`}
                     </span>
                     <button
                       type="button"
+                      disabled={isElectric}
                       className={`rm-btn ${fuelFlow === 0 ? 'rm-btn-primary' : 'rm-btn-outline'}`}
                       style={{ fontSize: '11px', padding: '3px 8px' }}
                       onClick={() => updateRegulation('fuelFlowLimitKgH', fuelFlow === 0 ? 105 : 0)}
                     >
-                      {fuelFlow === 0 ? 'Buka Kunci ✓' : 'Set Unlimited'}
+                      {fuelFlow === 0 ? 'Buka Kunci' : 'Set Unlimited'}
                     </button>
                   </div>
                 </div>
@@ -497,7 +534,7 @@ export default function PowertrainTab({ regulations, updateRegulation, applyPatc
                   min="85"
                   max="160"
                   step="5"
-                  disabled={fuelFlow === 0}
+                  disabled={isElectric || fuelFlow === 0}
                   value={fuelFlow === 0 ? 160 : fuelFlow}
                   onChange={(e) => updateRegulation('fuelFlowLimitKgH', Number(e.target.value))}
                   className="rm-range"

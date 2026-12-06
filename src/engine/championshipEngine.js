@@ -1,5 +1,122 @@
 export const DEFAULT_SEASON_ROUNDS = 10;
 
+export const SEASON_CALENDAR_PRESETS = [
+  {
+    id: 'classic_10',
+    label: 'Musim Singkat Klasik (10 Seri)',
+    desc: '10 seri pembuka klasik mulai dari Monza.',
+    rounds: 10,
+  },
+  {
+    id: 'world_tour_16',
+    label: 'World Championship Tour (16 Seri)',
+    desc: '16 seri lintas benua dengan rotasi sirkuit global.',
+    rounds: 16,
+  },
+  {
+    id: 'full_f1_24',
+    label: 'Full Season Grand Prix (24 Seri)',
+    desc: 'Kalender maraton penuh 24 seri ala kejuaraan dunia modern.',
+    rounds: 24,
+  },
+  {
+    id: 'ultimate_28',
+    label: 'Ultimate World Tour (28 Seri — Semua Sirkuit)',
+    desc: 'Menggelar balapan di seluruh 28 sirkuit dunia yang tersedia.',
+    rounds: 28,
+  },
+  {
+    id: 'european_leg',
+    label: 'Tur Klasik Eropa (12 Seri)',
+    desc: '12 sirkuit bersejarah Eropa (Monza, Silverstone, Spa, Monaco, Le Mans, dll).',
+    circuitIds: [
+      'monza',
+      'silverstone',
+      'spa',
+      'monaco',
+      'imola',
+      'redbullring',
+      'zandvoort',
+      'catalunya',
+      'nurburgring',
+      'lemans',
+      'portimao',
+      'mugello',
+    ],
+  },
+  {
+    id: 'street_night',
+    label: 'Street & Night Series (8 Seri)',
+    desc: '8 sirkuit jalan raya & balap malam penuh tembok pembatas.',
+    circuitIds: [
+      'monaco',
+      'marinabay',
+      'jeddah',
+      'yasmarina',
+      'lusail',
+      'bahrain',
+      'albertpark',
+      'gilles_villeneuve',
+    ],
+  },
+];
+
+/**
+ * Compute realistic lap count for a circuit layout based on session mode and race distance %.
+ */
+export function getRealisticLapCount(
+  circuit,
+  layoutName,
+  { sessionMode = 'season', raceDistancePct = 100 } = {}
+) {
+  const layouts = Array.isArray(circuit?.layouts) ? circuit.layouts : [];
+  const matchedLayout =
+    layouts.find((l) => l.name === layoutName) || layouts[0] || null;
+  const fullLaps = matchedLayout?.laps || 53;
+
+  if (sessionMode === 'test') {
+    return 10;
+  }
+
+  const pct = Number(raceDistancePct) || 100;
+  return Math.max(15, Math.round(fullLaps * (pct / 100)));
+}
+
+/**
+ * Create a standardized calendar round entry for a given circuit and round number.
+ */
+export function createCalendarRoundEntry(circuit, roundNumber = 1) {
+  const defaultLayout = circuit?.layouts?.[0];
+  return {
+    round: roundNumber,
+    circuitId: circuit.id,
+    circuitName: circuit.name,
+    country: circuit.country,
+    location: circuit.location,
+    flag: circuit.flag,
+    lengthKm: circuit.lengthKm,
+    defaultLayoutName: defaultLayout?.name || 'Grand Prix Circuit',
+    defaultLaps: defaultLayout?.laps || 53,
+    status: 'upcoming',
+    winnerDriverId: null,
+    winnerName: null,
+    winnerTeam: null,
+    winnerTeamColor: null,
+    fastestLapDriverName: null,
+    completedInLaps: null,
+  };
+}
+
+/**
+ * Renumber calendar entries sequentially (1..N).
+ */
+export function renumberCalendar(calendar = []) {
+  return (calendar || []).map((entry, idx) => ({
+    ...entry,
+    round: idx + 1,
+  }));
+}
+
 const POINTS_TOP_10 = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
 const POINTS_CLASSIC_TOP_6 = [10, 6, 4, 3, 2, 1];
 const POINTS_ALL_GRID = [25, 20, 16, 13, 11, 9, 7, 5, 4, 3, 2, 1];
@@ -43,25 +160,7 @@ export function buildSeasonCalendar(circuits, season = 1, totalRounds = DEFAULT_
   const pushCircuit = (circuit) => {
     if (!circuit || usedIds.has(circuit.id)) return;
     usedIds.add(circuit.id);
-    const defaultLayout = circuit.layouts?.[0];
-    selected.push({
-      round: selected.length + 1,
-      circuitId: circuit.id,
-      circuitName: circuit.name,
-      country: circuit.country,
-      location: circuit.location,
-      flag: circuit.flag,
-      lengthKm: circuit.lengthKm,
-      defaultLayoutName: defaultLayout?.name || 'Grand Prix Circuit',
-      defaultLaps: Math.min(25, defaultLayout?.laps ? Math.round(defaultLayout.laps * 0.4) : 15),
-      status: 'upcoming',
-      winnerDriverId: null,
-      winnerName: null,
-      winnerTeam: null,
-      winnerTeamColor: null,
-      fastestLapDriverName: null,
-      completedInLaps: null,
-    });
+    selected.push(createCalendarRoundEntry(circuit, selected.length + 1));
   };
 
   if (season === 1) {
@@ -89,6 +188,37 @@ export function buildSeasonCalendar(circuits, season = 1, totalRounds = DEFAULT_
   }
 
   return selected;
+}
+
+/**
+ * Build a deduplicated, ordered season calendar from a named preset format.
+ */
+export function buildCalendarFromPreset(circuits, presetId = 'classic_10', season = 1) {
+  if (!Array.isArray(circuits) || circuits.length === 0) {
+    return [];
+  }
+
+  const preset =
+    SEASON_CALENDAR_PRESETS.find((p) => p.id === presetId) || SEASON_CALENDAR_PRESETS[0];
+
+  if (Array.isArray(preset.circuitIds) && preset.circuitIds.length > 0) {
+    const circuitMap = new Map(circuits.map((c) => [c.id, c]));
+    const selected = [];
+    const usedIds = new Set();
+
+    preset.circuitIds.forEach((cid) => {
+      const c = circuitMap.get(cid);
+      if (c && !usedIds.has(c.id)) {
+        usedIds.add(c.id);
+        selected.push(createCalendarRoundEntry(c, selected.length + 1));
+      }
+    });
+
+    return selected;
+  }
+
+  const rounds = Math.min(preset.rounds || DEFAULT_SEASON_ROUNDS, circuits.length);
+  return buildSeasonCalendar(circuits, season, rounds);
 }
 
 /**

@@ -58,6 +58,8 @@ const BOP_OPTIONS = [
 ];
 
 export default function FinanceBoPTab({ regulations, updateRegulation, isAdvanced }) {
+  const isOpenSpending = (regulations.costCapModel || '').includes('Open Spending');
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
       <div className="rm-card">
@@ -86,16 +88,18 @@ export default function FinanceBoPTab({ regulations, updateRegulation, isAdvance
             columns={3}
           />
 
-          <div>
+          <div className={isOpenSpending ? 'rm-section-disabled' : ''}>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
               <span style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', fontWeight: 700 }}>
-                Nominal Plafon Anggaran Operasional Tim:
+                Plafon Anggaran Operasional Tim:
               </span>
               <span
                 className="rm-text-yellow"
                 style={{ fontWeight: 800, fontFamily: 'var(--font-heading)', fontSize: '16px' }}
               >
-                ${regulations.budgetCapMillions} Juta / Musim
+                {isOpenSpending
+                  ? 'Tanpa Batas (Open Spending)'
+                  : `$${regulations.budgetCapMillions} Juta / Musim`}
               </span>
             </div>
             <input
@@ -103,6 +107,7 @@ export default function FinanceBoPTab({ regulations, updateRegulation, isAdvance
               min="80"
               max="280"
               step="5"
+              disabled={isOpenSpending}
               value={regulations.budgetCapMillions}
               onChange={(e) => updateRegulation('budgetCapMillions', Number(e.target.value))}
               className="rm-range"

@@ -1,10 +1,11 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import worldCircuitsData from '../data/worldCircuits.json';
-import { INITIAL_TEAMS, INITIAL_REGULATIONS, MAX_ACTIVE_GRID_TEAMS } from './initialState.js';
+import { INITIAL_TEAMS, INITIAL_REGULATIONS, INITIAL_RACE_SETUP, MAX_ACTIVE_GRID_TEAMS } from './initialState.js';
 import {
   DEFAULT_SEASON_ROUNDS,
   buildSeasonCalendar,
+  getRealisticLapCount,
   createInitialDriverStandings,
   createInitialConstructorStandings,
   sortDriverStandings,
@@ -21,7 +22,7 @@ export const useRaceManagerStore = create(
     }),
     {
       name: 'race_manager_save',
-      version: 8,
+      version: 9,
       partialize: (state) => {
         const { circuits: _circuits, ...rest } = state;
         return rest;
@@ -236,6 +237,63 @@ export const useRaceManagerStore = create(
             customRegulationPresets: Array.isArray(nextState.customRegulationPresets)
               ? nextState.customRegulationPresets
               : [],
+          };
+        }
+
+        if (version < 9) {
+          const prevSetup = nextState.raceSetup || INITIAL_RACE_SETUP;
+          const circuit =
+            worldCircuitsData.find((c) => c.id === (prevSetup.circuitId || nextState.selectedCircuitId)) ||
+            worldCircuitsData[0];
+          const sessionMode = prevSetup.sessionMode || 'season';
+          const raceDistancePct = prevSetup.raceDistancePct ?? 100;
+          const layoutName = prevSetup.layoutName || circuit?.layouts?.[0]?.name || 'Grand Prix Circuit';
+          const updatedTotalLaps =
+            (prevSetup.totalLaps ?? 15) <= 25 && sessionMode !== 'test'
+              ? getRealisticLapCount(circuit, layoutName, { sessionMode, raceDistancePct })
+              : prevSetup.totalLaps ?? 53;
+
+          const updatedCalendar = (nextState.calendar || []).map((entry) => {
+            if ((entry.defaultLaps ?? 15) <= 25) {
+              const calCircuit = worldCircuitsData.find((c) => c.id === entry.circuitId);
+              if (calCircuit?.layouts?.[0]?.laps) {
+                return { ...entry, defaultLaps: calCircuit.layouts[0].laps };
+              }
+            }
+            return entry;
+          });
+
+          const lr = nextState.liveRace;
+          const lrCond = lr?.trackCondition || (lr?.weather === 'Wet' ? 'Wet' : 'Dry');
+          const lrHazard = lr?.trackHazardLevel ?? 0;
+
+          nextState = {
+            ...nextState,
+            calendar: updatedCalendar,
+            raceSetup: {
+              ...INITIAL_RACE_SETUP,
+              ...prevSetup,
+              sessionMode,
+              raceDistancePct,
+              calendarPreset: prevSetup.calendarPreset || 'classic_10',
+              layoutName,
+              totalLaps: updatedTotalLaps,
+            },
+            liveRace: lr
+              ? {
+                  ...lr,
+                  sessionMode: lr.sessionMode || sessionMode,
+                  rainIntensityPct:
+                    lr.rainIntensityPct ?? (lrCond === 'Wet' ? 75 : lrCond === 'Damp' ? 30 : 0),
+                  trackWetnessPct:
+                    lr.trackWetnessPct ?? (lrCond === 'Wet' ? 80 : lrCond === 'Damp' ? 35 : 0),
+                  debrisPct:
+                    lr.debrisPct ?? (lrHazard >= 3 ? 80 : lrHazard === 2 ? 55 : lrHazard === 1 ? 28 : 0),
+                  debrisSector: lr.debrisSector ?? null,
+                  trackGripPct:
+                    lr.trackGripPct ?? (lrCond === 'Wet' ? 48 : lrCond === 'Damp' ? 70 : 88),
+                }
+              : lr,
           };
         }
 

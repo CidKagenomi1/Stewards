@@ -92,6 +92,9 @@ export function getSimulationModifiers(regulations = {}, characteristics = {}, w
   if (regulations.cockpitManualOverride) {
     pace -= 0.015;
   }
+  if (characteristics.safetyStandard === 'Classic Open Cockpit') {
+    pace -= 0.006;
+  }
 
   if (weather === 'Wet') pace += 0.12;
   else if (weather === 'Dynamic') pace += 0.05;
@@ -142,6 +145,11 @@ export function getSimulationModifiers(regulations = {}, characteristics = {}, w
   if (regulations.trackLimitsPolicy === 'Let Them Race (Bebas Duel)') {
     overtakeVariance += 1.5;
   }
+  if (characteristics.driverAggressionPenalty === 'Lenient (Hard Racing)') {
+    overtakeVariance += 1.0;
+  } else if (characteristics.driverAggressionPenalty === 'Strict (Zero-Contact)') {
+    overtakeVariance -= 0.8;
+  }
 
   // 6. Incident Trigger Probability
   let incidentChance = 0.32;
@@ -164,6 +172,14 @@ export function getSimulationModifiers(regulations = {}, characteristics = {}, w
   if (regulations.radioCoachingBan) incidentChance += 0.04;
   if (regulations.trackLimitsPolicy === 'Let Them Race (Bebas Duel)') incidentChance += 0.05;
   if (regulations.artificialRainEnabled) incidentChance += 0.04;
+  if (characteristics.safetyStandard === 'Classic Open Cockpit') incidentChance += 0.05;
+  if (characteristics.driverAggressionPenalty === 'Lenient (Hard Racing)') incidentChance += 0.04;
+  else if (characteristics.driverAggressionPenalty === 'Strict (Zero-Contact)') incidentChance -= 0.05;
+
+  if (typeof characteristics.driverSuperlicenseThreshold === 'number') {
+    if (characteristics.driverSuperlicenseThreshold <= 25) incidentChance += 0.03;
+    else if (characteristics.driverSuperlicenseThreshold >= 45) incidentChance -= 0.03;
+  }
 
   const pitLimit = regulations.pitLaneSpeedLimitKmh ?? 80;
   let pitStopTimeDeltaSec = 0;
@@ -260,6 +276,18 @@ export function getSimulationModifiers(regulations = {}, characteristics = {}, w
   }
   if ((regulations.fuelType || '').includes('Sustainable E-Fuel')) {
     tvBonusMultiplier += 0.12;
+  }
+  if (characteristics.safetyStandard === 'Classic Open Cockpit') {
+    fanGrowthMultiplier += 0.08;
+  }
+  if (characteristics.driverAggressionPenalty === 'Lenient (Hard Racing)') {
+    fanGrowthMultiplier += 0.06;
+  }
+  if (
+    typeof characteristics.driverSuperlicenseThreshold === 'number' &&
+    characteristics.driverSuperlicenseThreshold <= 25
+  ) {
+    fanGrowthMultiplier += 0.05;
   }
 
   return {
@@ -387,11 +415,11 @@ export function evaluateRegulationTelemetry(regulations = {}, characteristics = 
   }
   acousticDb = clamp(Math.round(acousticDb), 84, 146);
 
-  let acousticLabel = 'Modern Hybrid';
-  if (acousticDb <= 92) acousticLabel = 'Senyap (EV)';
-  else if (acousticDb >= 136) acousticLabel = 'Mekik V12 — Telinga Pecah!';
-  else if (acousticDb >= 126) acousticLabel = 'Raungan V10/V12';
-  else if (acousticDb >= 118) acousticLabel = 'Turbo Garang';
+  let acousticLabel = 'Teredam Modern';
+  if (acousticDb <= 92) acousticLabel = 'Senyap (Motor Listrik)';
+  else if (acousticDb >= 136) acousticLabel = 'Ekstrem — Memekakkan';
+  else if (acousticDb >= 126) acousticLabel = 'Raungan High-Rev';
+  else if (acousticDb >= 118) acousticLabel = 'Bertenaga & Agresif';
 
   // Risk & Excitement indices
   const dnfRiskPct = clamp(Math.round(mods.mechanicalDnfChance * 650), 2, 32);
@@ -439,7 +467,7 @@ export function evaluateRegulationTelemetry(regulations = {}, characteristics = 
   if (rpm.includes('22,000') || rpm.includes('Tanpa Batas')) {
     controversialFlags.push({
       id: 'extreme_rpm',
-      label: rpm.includes('22,000') ? '22,000 RPM Ekstrem' : 'Unlimited RPM',
+      label: rpm.includes('22,000') ? '22.000 RPM Ekstrem' : 'Unlimited RPM',
       detail: 'Risiko mesin jebol & suara memekakkan telinga melonjak tajam.',
     });
   }
@@ -520,34 +548,54 @@ export function evaluateRegulationTelemetry(regulations = {}, characteristics = 
       detail: 'Tanpa batas belanja — tim kecil terancam gulung tikar.',
     });
   }
+  if (characteristics.safetyStandard === 'Classic Open Cockpit') {
+    controversialFlags.push({
+      id: 'open_cockpit',
+      label: 'Kokpit Terbuka (Tanpa Halo)',
+      detail: 'Menghapus pelindung Halo titanium — penolakan keras GPDA & Safety Committee!',
+    });
+  }
 
   const controversyScore = clamp(controversialFlags.length * 16, 0, 100);
 
   let safetyAlert = null;
   if (
     weightKg < 660 ||
+    characteristics.safetyStandard === 'Classic Open Cockpit' ||
     (aero.includes('Fan Car') && fuelFlow === 0) ||
     (regulations.pitLaneSpeedLimitKmh ?? 80) >= 100 ||
     ((layout === 'W16' || (dispL !== null && dispL >= 5.0)) && (aspiration === 'Quad-Turbo' || fuelFlow === 0))
   ) {
     safetyAlert =
-      'GPDA & Safety Alert: Kombinasi kecepatan ekstrem / mesin monster / sasis ultra-ringan memicu keberatan keras asosiasi pembalap!';
+      'GPDA & Safety Alert: Kombinasi kecepatan ekstrem / kokpit terbuka / mesin monster / sasis ultra-ringan memicu keberatan keras asosiasi pembalap!';
   } else if (controversialFlags.length >= 4) {
     safetyAlert =
       'Peringatan Komite Teknis: Terlalu banyak direktif kontroversial sekaligus dapat memicu badai politik di paddock.';
   }
 
+  const isOpenFormula = layout === 'Open' || (!layout && formula.includes('Open'));
   const displacementLabel = isElectric
-    ? 'Dual-Motor EV'
-    : `${dispL !== null ? `${dispL.toFixed(1)}L ` : ''}${layout || 'Open'} ${aspiration || ''}`.trim();
+    ? 'All-Electric Dual-Motor'
+    : isOpenFormula
+    ? 'Open Formula (BoP Bebas)'
+    : `${dispL !== null && dispL > 0 ? `${dispL.toFixed(1)}L ` : ''}${layout || ''} ${aspiration || ''}`.trim() || formula;
+
+  const mins = Math.floor(estimatedMonzaLapSec / 60);
+  const secs = (estimatedMonzaLapSec - mins * 60).toFixed(1).padStart(4, '0');
+  const estimatedMonzaLapFormatted = `${mins}:${secs}`;
+  const driverWeightPct = Math.round(mods.driverWeight * 100);
+  const carWeightPct = Math.round(mods.carWeight * 100);
 
   return {
     topSpeedKmh,
     corneringG,
     estimatedMonzaLapSec,
+    estimatedMonzaLapFormatted,
     acousticDb,
     acousticLabel,
     displacementLabel,
+    driverWeightPct,
+    carWeightPct,
     dnfRiskPct,
     incidentRiskPct,
     overtakeIndex,

@@ -12,6 +12,10 @@ import {
 import {
   DEFAULT_SEASON_ROUNDS,
   buildSeasonCalendar,
+  buildCalendarFromPreset,
+  createCalendarRoundEntry,
+  renumberCalendar,
+  getRealisticLapCount,
   createInitialDriverStandings,
   createInitialConstructorStandings,
   sortConstructorStandings,
@@ -320,6 +324,266 @@ export const createLeagueSlice = (set, get) => ({
     return true;
   },
 
+  applyCalendarPreset: (presetId, { resetSeason = false } = {}) => {
+    const state = get();
+    const circuits = state.circuits?.length ? state.circuits : worldCircuitsData;
+    const presetCalendar = buildCalendarFromPreset(circuits, presetId, state.season || 1);
+    if (presetCalendar.length === 0) return false;
+
+    const completedRounds = resetSeason
+      ? []
+      : (state.calendar || []).filter((r) => r.status === 'completed');
+    const completedIds = new Set(completedRounds.map((r) => r.circuitId));
+
+    const upcomingRounds = resetSeason
+      ? presetCalendar
+      : presetCalendar.filter((r) => !completedIds.has(r.circuitId));
+
+    const nextCalendar = renumberCalendar([...completedRounds, ...upcomingRounds]);
+    if (nextCalendar.length === 0) return false;
+
+    const nextRoundIndex = resetSeason
+      ? 0
+      : Math.min(completedRounds.length, Math.max(0, nextCalendar.length - 1));
+    const isFinished = !resetSeason && completedRounds.length >= nextCalendar.length;
+    const activeEntry = nextCalendar[nextRoundIndex];
+    const activeCircuit =
+      circuits.find((c) => c.id === activeEntry?.circuitId) || circuits[0];
+
+    const sessionMode = state.raceSetup?.sessionMode || 'season';
+    const raceDistancePct = state.raceSetup?.raceDistancePct ?? 100;
+    const nextLayoutName = activeCircuit?.layouts?.[0]?.name || 'Grand Prix Circuit';
+
+    set({
+      calendar: nextCalendar,
+      currentRoundIndex: nextRoundIndex,
+      seasonFinished: isFinished,
+      ...(resetSeason
+        ? {
+            driverStandings: createInitialDriverStandings(state.teams),
+            constructorStandings: createInitialConstructorStandings(state.teams),
+          }
+        : {}),
+      selectedCircuitId:
+        sessionMode === 'season' && activeCircuit ? activeCircuit.id : state.selectedCircuitId,
+      raceSetup: {
+        ...state.raceSetup,
+        calendarPreset: presetId,
+        ...(sessionMode === 'season' && activeCircuit
+          ? {
+              circuitId: activeCircuit.id,
+              layoutName: nextLayoutName,
+              totalLaps: getRealisticLapCount(activeCircuit, nextLayoutName, {
+                sessionMode: 'season',
+                raceDistancePct,
+              }),
+            }
+          : {}),
+      },
+    });
+    return true;
+  },
+
+  reorderCalendarRound: (fromIndex, toIndex) => {
+    const state = get();
+    const cal = [...(state.calendar || [])];
+    if (
+      fromIndex < 0 ||
+      toIndex < 0 ||
+      fromIndex >= cal.length ||
+      toIndex >= cal.length ||
+      fromIndex === toIndex
+    ) {
+      return false;
+    }
+    if (cal[fromIndex]?.status === 'completed' || cal[toIndex]?.status === 'completed') {
+      return false;
+    }
+
+    const [moved] = cal.splice(fromIndex, 1);
+    cal.splice(toIndex, 0, moved);
+    const nextCalendar = renumberCalendar(cal);
+    const currentIdx = state.currentRoundIndex ?? 0;
+    const currentEntry = nextCalendar[currentIdx];
+    const circuits = state.circuits?.length ? state.circuits : worldCircuitsData;
+    const currentCircuit = circuits.find((c) => c.id === currentEntry?.circuitId);
+    const sessionMode = state.raceSetup?.sessionMode || 'season';
+    const raceDistancePct = state.raceSetup?.raceDistancePct ?? 100;
+    const nextLayoutName = currentCircuit?.layouts?.[0]?.name || 'Grand Prix Circuit';
+
+    set({
+      calendar: nextCalendar,
+      selectedCircuitId:
+        sessionMode === 'season' && currentCircuit ? currentCircuit.id : state.selectedCircuitId,
+      raceSetup:
+        sessionMode === 'season' && currentCircuit
+          ? {
+              ...state.raceSetup,
+              circuitId: currentCircuit.id,
+              layoutName: nextLayoutName,
+              totalLaps: getRealisticLapCount(currentCircuit, nextLayoutName, {
+                sessionMode: 'season',
+                raceDistancePct,
+              }),
+            }
+          : state.raceSetup,
+    });
+    return true;
+  },
+
+  setCalendarRoundCircuit: (roundIndex, circuitId) => {
+    const state = get();
+    const cal = state.calendar || [];
+    const target = cal[roundIndex];
+    if (!target || target.status === 'completed') return false;
+
+    const circuits = state.circuits?.length ? state.circuits : worldCircuitsData;
+    const circuit = circuits.find((c) => c.id === circuitId);
+    if (!circuit) return false;
+
+    const updated = cal.map((entry, idx) =>
+      idx === roundIndex ? createCalendarRoundEntry(circuit, idx + 1) : entry
+    );
+
+    const isCurrentRound = roundIndex === (state.currentRoundIndex ?? 0);
+    const sessionMode = state.raceSetup?.sessionMode || 'season';
+    const raceDistancePct = state.raceSetup?.raceDistancePct ?? 100;
+    const nextLayoutName = circuit.layouts?.[0]?.name || 'Grand Prix Circuit';
+
+    set({
+      calendar: updated,
+      selectedCircuitId:
+        isCurrentRound && sessionMode === 'season' ? circuit.id : state.selectedCircuitId,
+      raceSetup:
+        isCurrentRound && sessionMode === 'season'
+          ? {
+              ...state.raceSetup,
+              circuitId: circuit.id,
+              layoutName: nextLayoutName,
+              totalLaps: getRealisticLapCount(circuit, nextLayoutName, {
+                sessionMode: 'season',
+                raceDistancePct,
+              }),
+            }
+          : state.raceSetup,
+    });
+    return true;
+  },
+
+  addCalendarRound: (circuitId) => {
+    const state = get();
+    const cal = state.calendar || [];
+    const circuits = state.circuits?.length ? state.circuits : worldCircuitsData;
+    if (cal.length >= circuits.length) return false;
+
+    const usedIds = new Set(cal.map((r) => r.circuitId));
+    const chosen =
+      (circuitId && !usedIds.has(circuitId)
+        ? circuits.find((c) => c.id === circuitId)
+        : null) || circuits.find((c) => !usedIds.has(c.id));
+    if (!chosen) return false;
+
+    const nextCalendar = renumberCalendar([
+      ...cal,
+      createCalendarRoundEntry(chosen, cal.length + 1),
+    ]);
+    const nextRoundIndex = state.seasonFinished
+      ? cal.length
+      : state.currentRoundIndex ?? 0;
+
+    set({
+      calendar: nextCalendar,
+      currentRoundIndex: nextRoundIndex,
+      seasonFinished: false,
+    });
+    return true;
+  },
+
+  removeCalendarRound: (roundIndex) => {
+    const state = get();
+    const cal = state.calendar || [];
+    if (cal.length <= 1) return false;
+    const target = cal[roundIndex];
+    if (!target || target.status === 'completed') return false;
+
+    const nextCalendar = renumberCalendar(cal.filter((_, idx) => idx !== roundIndex));
+    const completedCount = nextCalendar.filter((r) => r.status === 'completed').length;
+    const nextRoundIndex = Math.min(
+      Math.max(completedCount, state.currentRoundIndex ?? 0),
+      Math.max(0, nextCalendar.length - 1)
+    );
+    const isFinished = completedCount >= nextCalendar.length;
+    const activeEntry = nextCalendar[nextRoundIndex];
+    const circuits = state.circuits?.length ? state.circuits : worldCircuitsData;
+    const activeCircuit = circuits.find((c) => c.id === activeEntry?.circuitId);
+    const sessionMode = state.raceSetup?.sessionMode || 'season';
+    const raceDistancePct = state.raceSetup?.raceDistancePct ?? 100;
+    const nextLayoutName = activeCircuit?.layouts?.[0]?.name || 'Grand Prix Circuit';
+
+    set({
+      calendar: nextCalendar,
+      currentRoundIndex: nextRoundIndex,
+      seasonFinished: isFinished,
+      selectedCircuitId:
+        sessionMode === 'season' && activeCircuit ? activeCircuit.id : state.selectedCircuitId,
+      raceSetup:
+        sessionMode === 'season' && activeCircuit
+          ? {
+              ...state.raceSetup,
+              circuitId: activeCircuit.id,
+              layoutName: nextLayoutName,
+              totalLaps: getRealisticLapCount(activeCircuit, nextLayoutName, {
+                sessionMode: 'season',
+                raceDistancePct,
+              }),
+            }
+          : state.raceSetup,
+    });
+    return true;
+  },
+
+  shuffleUpcomingCalendar: () => {
+    const state = get();
+    const cal = state.calendar || [];
+    const completed = cal.filter((r) => r.status === 'completed');
+    const upcoming = [...cal.filter((r) => r.status !== 'completed')];
+    if (upcoming.length <= 1) return false;
+
+    for (let i = upcoming.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [upcoming[i], upcoming[j]] = [upcoming[j], upcoming[i]];
+    }
+
+    const nextCalendar = renumberCalendar([...completed, ...upcoming]);
+    const currentIdx = Math.min(completed.length, Math.max(0, nextCalendar.length - 1));
+    const currentEntry = nextCalendar[currentIdx];
+    const circuits = state.circuits?.length ? state.circuits : worldCircuitsData;
+    const currentCircuit = circuits.find((c) => c.id === currentEntry?.circuitId);
+    const sessionMode = state.raceSetup?.sessionMode || 'season';
+    const raceDistancePct = state.raceSetup?.raceDistancePct ?? 100;
+    const nextLayoutName = currentCircuit?.layouts?.[0]?.name || 'Grand Prix Circuit';
+
+    set({
+      calendar: nextCalendar,
+      currentRoundIndex: currentIdx,
+      selectedCircuitId:
+        sessionMode === 'season' && currentCircuit ? currentCircuit.id : state.selectedCircuitId,
+      raceSetup:
+        sessionMode === 'season' && currentCircuit
+          ? {
+              ...state.raceSetup,
+              circuitId: currentCircuit.id,
+              layoutName: nextLayoutName,
+              totalLaps: getRealisticLapCount(currentCircuit, nextLayoutName, {
+                sessionMode: 'season',
+                raceDistancePct,
+              }),
+            }
+          : state.raceSetup,
+    });
+    return true;
+  },
+
   startNextSeason: () => {
     const state = get();
     if (!state.seasonFinished) return false;
@@ -352,9 +616,12 @@ export const createLeagueSlice = (set, get) => ({
 
     const nextSeason = state.season + 1;
     const circuits = state.circuits?.length ? state.circuits : worldCircuitsData;
-    const nextCalendar = buildSeasonCalendar(circuits, nextSeason, DEFAULT_SEASON_ROUNDS);
+    const presetId = state.raceSetup?.calendarPreset || 'classic_10';
+    const nextCalendar = buildCalendarFromPreset(circuits, presetId, nextSeason);
     const firstRound = nextCalendar[0];
     const firstCircuit = circuits.find((c) => c.id === firstRound?.circuitId) || circuits[0];
+    const firstLayoutName = firstCircuit?.layouts?.[0]?.name || 'Grand Prix Circuit';
+    const raceDistancePct = state.raceSetup?.raceDistancePct ?? 100;
 
     useRaceTimerStore.getState().resetLapElapsed();
 
@@ -370,11 +637,11 @@ export const createLeagueSlice = (set, get) => ({
       raceSetup: {
         ...state.raceSetup,
         circuitId: firstCircuit?.id || 'monza',
-        layoutName: firstCircuit?.layouts?.[0]?.name || 'Grand Prix Circuit',
-        totalLaps: Math.min(
-          25,
-          firstCircuit?.layouts?.[0]?.laps ? Math.round(firstCircuit.layouts[0].laps * 0.4) : 15
-        ),
+        layoutName: firstLayoutName,
+        totalLaps: getRealisticLapCount(firstCircuit, firstLayoutName, {
+          sessionMode: state.raceSetup?.sessionMode || 'season',
+          raceDistancePct,
+        }),
       },
       liveRace: {
         ...INITIAL_LIVE_RACE,
