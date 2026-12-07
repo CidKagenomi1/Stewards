@@ -98,9 +98,6 @@ function getDriverSynergy(driver, regulations) {
   ) {
     return { label: 'Cocok Raw Cockpit', tone: 'pos' };
   }
-  if (regulations.artificialRainEnabled && driver.wetSkill >= 88) {
-    return { label: 'Spesialis Sprinkler', tone: 'info' };
-  }
   if (
     regulations.trackLimitsPolicy === 'Let Them Race (Bebas Duel)' &&
     driver.aggression >= 88

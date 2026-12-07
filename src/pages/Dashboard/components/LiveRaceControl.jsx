@@ -496,15 +496,28 @@ export default function LiveRaceControl({
           <div className="rm-redflag-info">
             <span className="rm-live-dot" />
             <div>
-              <div className="rm-redflag-title">
-                BENDERA MERAH (RED FLAG) — {rfRule.label}
+              <div className="rm-redflag-title" style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <span>
+                  BENDERA MERAH (RED FLAG)
+                  {sessionMode === 'season' ? ` — ${rfRule.label}` : ''}
+                </span>
+                <span className="rm-tag rm-tag-warning">
+                  Durasi: {Math.floor(liveRace.redFlagElapsedSec || 0)}s
+                </span>
+                {(liveRace.redFlagElapsedSec || 0) >= 20 && (
+                  <span className="rm-tag rm-tag-danger">
+                    Antusiasme Menurun!
+                  </span>
+                )}
               </div>
               <div className="rm-redflag-sub">
                 Lap {liveRace.lap}/{liveRace.totalLaps}:{' '}
-                {rfRule.tier === 'aborted_under_25'
-                  ? 'Mengakhiri balapan di bawah 25% jarak berakibat 0 poin kejuaraan dan penalti refund tiket -$1.5M.'
+                {sessionMode !== 'season'
+                  ? `Mode ${sessionMode === 'test' ? 'Test Session' : 'Single Race'} — tidak memengaruhi poin kejuaraan maupun kas liga. Waktu penundaan terus berjalan.`
+                  : rfRule.tier === 'aborted_under_25'
+                  ? 'Mengakhiri balapan di bawah 25% jarak berakibat 0 poin kejuaraan dan penalti refund tiket -$1.5M. Waktu penundaan terus berjalan.'
                   : rfRule.tier === 'half_distance'
-                  ? 'Mengakhiri di 25%–49% jarak hanya memberikan setengah poin kejuaraan dan 50% pendapatan.'
+                  ? 'Mengakhiri di 25%–49% jarak hanya memberikan setengah poin kejuaraan dan 50% pendapatan. Waktu penundaan terus berjalan.'
                   : 'Jarak >=50% tercapai: poin penuh dan pendapatan resmi disahkan bila diakhiri sekarang.'}
               </div>
             </div>
@@ -535,10 +548,14 @@ export default function LiveRaceControl({
               type="button"
               className="rm-btn rm-btn-danger"
               onClick={() => setConfirmAction('red_flag_finish')}
-              title="Akhiri balapan permanen dan bagikan hadiah poin/keuangan"
+              title={
+                sessionMode === 'season'
+                  ? 'Akhiri balapan permanen dan bagikan hadiah poin/keuangan'
+                  : 'Akhiri sesi dan tampilkan hasil akhir'
+              }
             >
               <Icon name="trophy" size={14} />
-              <span>Sahkan Hasil &amp; Akhiri GP</span>
+              <span>{sessionMode === 'season' ? 'Sahkan Hasil & Akhiri GP' : 'Sahkan Hasil & Akhiri Sesi'}</span>
             </button>
           </div>
         </div>

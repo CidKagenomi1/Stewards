@@ -59,7 +59,6 @@ export const REGULATION_PRESETS = [
       mandatoryPitStops: 1,
       pitLaneSpeedLimitKmh: 80,
       trackLimitsPolicy: 'Standard Stewards',
-      artificialRainEnabled: false,
     },
   },
   {
@@ -97,7 +96,6 @@ export const REGULATION_PRESETS = [
       tireSupplierRule: 'Open Tire War (Multi-Brand Michelin vs Pirelli)',
       mandatoryPitStops: 1,
       pitLaneSpeedLimitKmh: 80,
-      artificialRainEnabled: false,
     },
   },
   {
@@ -133,7 +131,6 @@ export const REGULATION_PRESETS = [
       tireSupplierRule: 'Open Tire War (Multi-Brand Michelin vs Pirelli)',
       mandatoryPitStops: 1,
       pitLaneSpeedLimitKmh: 80,
-      artificialRainEnabled: false,
     },
   },
   {
@@ -171,7 +168,6 @@ export const REGULATION_PRESETS = [
       trackLimitsPolicy: 'Let Them Race (Bebas Duel)',
       mandatoryPitStops: 1,
       pitLaneSpeedLimitKmh: 80,
-      artificialRainEnabled: false,
     },
   },
   {
@@ -209,7 +205,6 @@ export const REGULATION_PRESETS = [
       trackLimitsPolicy: 'Let Them Race (Bebas Duel)',
       mandatoryPitStops: 2,
       pitLaneSpeedLimitKmh: 100,
-      artificialRainEnabled: true,
     },
   },
   {
@@ -240,7 +235,6 @@ export const REGULATION_PRESETS = [
       tireSupplierRule: 'Single Supplier Bebas Kompon',
       mandatoryPitStops: 1,
       pitLaneSpeedLimitKmh: 80,
-      artificialRainEnabled: false,
     },
   },
 ];
@@ -314,7 +308,6 @@ export function generateChaosRegulations() {
     mandatoryPitStops: pick([0, 1, 2]),
     pitLaneSpeedLimitKmh: pick([60, 80, 100]),
     trackLimitsPolicy: pick(['Let Them Race (Bebas Duel)', 'Standard Stewards']),
-    artificialRainEnabled: Math.random() > 0.45,
     reverseGridSprints: Math.random() > 0.45,
     polePositionBonusPoint: Math.random() > 0.5,
     doublePointsFinale: Math.random() > 0.5,

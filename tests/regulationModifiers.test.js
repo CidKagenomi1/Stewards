@@ -6,6 +6,7 @@ import {
   calculateGrandPrixFinancials,
   evaluateRegulationTelemetry,
   evaluatePaddockReaction,
+  buildTestSessionReport,
 } from '../src/engine/regulationModifiers.js';
 import { INITIAL_TEAMS } from '../src/store/initialState.js';
 
@@ -268,5 +269,50 @@ describe('calculateGrandPrixFinancials', () => {
     assert.equal(aborted.grossRevenue, 0);
     assert.equal(aborted.refundPenalty, 1_500_000);
     assert.ok(aborted.netProfit < 0);
+  });
+});
+
+describe('buildTestSessionReport', () => {
+  it('summarizes regulation impact and diagnoses gaps for the slowest 10 drivers', () => {
+    const activeTeams = INITIAL_TEAMS.filter((t) => t.licenseActive);
+    const allDrivers = activeTeams.flatMap((team) =>
+      team.drivers.map((d) => ({
+        ...d,
+        teamId: team.id,
+        teamName: team.name,
+        teamColor: team.color,
+      }))
+    );
+    const classification = allDrivers.map((d, idx) => ({
+      position: idx + 1,
+      driverId: d.id,
+      name: d.name,
+      teamId: d.teamId,
+      teamName: d.teamName,
+      teamColor: d.teamColor,
+      gapToLeader: idx * 1.8,
+      bestLapTimeSec: 80 + idx * 0.25,
+      pitStops: 1,
+      dnf: false,
+      dnfReason: '',
+    }));
+
+    const report = buildTestSessionReport({
+      drivers: allDrivers,
+      classification,
+      teams: activeTeams,
+      regulations: { engineFormula: 'V10 Scream (3.0L)' },
+      characteristics: { carDisparity: 'Medium' },
+      trackCondition: 'Dry',
+      totalLaps: 12,
+    });
+
+    assert.equal(report.slowestTen.length, 10);
+    assert.equal(report.slowestTen[0].position, 11);
+    assert.equal(report.slowestTen[9].position, 20);
+    assert.ok(report.slowestTen[9].weakestSpec.label.length > 0);
+    assert.ok(report.slowestTen[9].gapDiagnosis.length > 0);
+    assert.ok(report.regulationSummary.highlights.length >= 4);
+    assert.ok(report.topBottlenecks.length > 0);
   });
 });

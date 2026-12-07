@@ -893,7 +893,6 @@ export const INITIAL_REGULATIONS = {
   mandatoryPitStops: 1,
   pitLaneSpeedLimitKmh: 80,
   trackLimitsPolicy: 'Standard Stewards',
-  artificialRainEnabled: false,
   reverseGridSprints: false,
   pointsSystem: 'Top 10 (25-18-15-12-10-8-6-4-2-1)',
   customPointsTable: [25, 18, 15, 12, 10, 8, 6, 4, 2, 1],

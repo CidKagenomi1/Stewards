@@ -26,6 +26,7 @@ export default function PostRaceSummary({
     redFlagRule = null,
     reputationDelta = 3,
     dramaHighlights = [],
+    testReport = null,
   } = liveRace;
 
   const isLoss = financialReward < 0;
@@ -311,6 +312,86 @@ export default function PostRaceSummary({
                 <span className="rm-livery-bar" style={{ background: weekendRecap.sprintWinner.teamColor }} />
                 <strong>{weekendRecap.sprintWinner.name}</strong>
                 <span className="rm-text-muted">({weekendRecap.sprintWinner.teamName})</span>
+              </div>
+            )}
+          </div>
+        )}
+
+        {isTest && testReport && (
+          <div className="rm-outro-item" style={{ marginBottom: '18px', textAlign: 'left', '--outro-delay': '1760ms' }}>
+            <div className="rm-report-box" style={{ marginBottom: '12px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '10px' }}>
+                <div style={{ fontWeight: 800, fontSize: '13px', letterSpacing: '0.04em' }}>
+                  LAPORAN REGULASI TEST SESSION ({testReport.trackCondition.toUpperCase()} • {testReport.totalLaps} LAPS)
+                </div>
+                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                  <span className="rm-tag rm-tag-info">
+                    Top Speed {testReport.regulationSummary.topSpeedKmh} km/h
+                  </span>
+                  <span className="rm-tag rm-tag-purple">
+                    Konsensus Paddock {testReport.regulationSummary.overallConsensus}%
+                  </span>
+                  {testReport.regulationSummary.controversyCount > 0 && (
+                    <span className="rm-tag rm-tag-warning">
+                      {testReport.regulationSummary.controversyCount} Aturan Kontroversial
+                    </span>
+                  )}
+                </div>
+              </div>
+              <div style={{ display: 'grid', gap: '6px', fontSize: '12px' }}>
+                {testReport.regulationSummary.highlights.map((item, idx) => (
+                  <div key={idx}>• {item}</div>
+                ))}
+              </div>
+            </div>
+
+            {testReport.slowestTen?.length > 0 && (
+              <div className="rm-postrace-table-box">
+                <div className="rm-postrace-table-head" style={{ flexWrap: 'wrap', gap: '8px' }}>
+                  <span>DIAGNOSIS CELAH 10 PEMBALAP TERBELAKANG</span>
+                  <span className="rm-tag rm-tag-danger">
+                    {testReport.topBottlenecks?.[0]
+                      ? `Celah Utama: ${testReport.topBottlenecks[0].label} (${testReport.topBottlenecks[0].count} pembalap)`
+                      : 'Analisis Backmarker'}
+                  </span>
+                </div>
+                <div style={{ overflowX: 'auto' }}>
+                  <table className="rm-table">
+                    <thead>
+                      <tr>
+                        <th>POS</th>
+                        <th>PEMBALAP</th>
+                        <th>TIM</th>
+                        <th style={{ textAlign: 'right' }}>GAP</th>
+                        <th style={{ textAlign: 'right' }}>SPEC TERLEMAH</th>
+                        <th>DIAGNOSIS CELAH KEKURANGAN</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {testReport.slowestTen.map((row) => (
+                        <tr key={row.driverId}>
+                          <td className="rm-td-pos">P{row.position}</td>
+                          <td style={{ fontWeight: 700 }}>{row.driverName}</td>
+                          <td>
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                              <span className="rm-livery-bar" style={{ background: row.teamColor }} />
+                              <span>{row.teamName}</span>
+                            </span>
+                          </td>
+                          <td style={{ textAlign: 'right', fontFamily: 'var(--font-mono)' }}>
+                            {row.dnf ? 'DNF' : `+${Number(row.gapToLeader || 0).toFixed(2)}s`}
+                          </td>
+                          <td style={{ textAlign: 'right' }}>
+                            <span className={`rm-tag ${row.weakestSpec.score <= 80 ? 'rm-tag-danger' : 'rm-tag-warning'}`}>
+                              {row.weakestSpec.label} {row.weakestSpec.score}
+                            </span>
+                          </td>
+                          <td style={{ fontSize: '12px' }}>{row.gapDiagnosis}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             )}
           </div>

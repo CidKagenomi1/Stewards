@@ -171,7 +171,6 @@ export function getSimulationModifiers(regulations = {}, characteristics = {}, w
   if (regulations.cockpitManualOverride) incidentChance += 0.05;
   if (regulations.radioCoachingBan) incidentChance += 0.04;
   if (regulations.trackLimitsPolicy === 'Let Them Race (Bebas Duel)') incidentChance += 0.05;
-  if (regulations.artificialRainEnabled) incidentChance += 0.04;
   if (characteristics.safetyStandard === 'Classic Open Cockpit') incidentChance += 0.05;
   if (characteristics.driverAggressionPenalty === 'Lenient (Hard Racing)') incidentChance += 0.04;
   else if (characteristics.driverAggressionPenalty === 'Strict (Zero-Contact)') incidentChance -= 0.05;
@@ -270,9 +269,6 @@ export function getSimulationModifiers(regulations = {}, characteristics = {}, w
   }
   if (regulations.trackLimitsPolicy === 'Let Them Race (Bebas Duel)') {
     fanGrowthMultiplier += 0.08;
-  }
-  if (regulations.artificialRainEnabled) {
-    fanGrowthMultiplier += 0.12;
   }
   if ((regulations.fuelType || '').includes('Sustainable E-Fuel')) {
     tvBonusMultiplier += 0.12;
@@ -377,13 +373,18 @@ export function calculateGrandPrixFinancials({
 
   const strictness = regulations.scrutineeringStrictness || 'Strict';
   const strictnessDelta =
-    strictness.includes('Hyper') || strictness.includes('Extreme')
+    strictness.includes('Zero-Tolerance') ||
+    strictness.includes('Hyper') ||
+    strictness.includes('Extreme')
       ? 600_000
       : strictness.includes('Lenient') || strictness.includes('Relaxed')
       ? -400_000
       : 0;
+  const trackLimitPolicy = regulations.trackLimitsPolicy || '';
   const trackLimitDelta =
-    (regulations.trackLimitsPolicy || '').includes('Zero Tolerance') ? 250_000 : 0;
+    trackLimitPolicy.includes('Zero-Tolerance') || trackLimitPolicy.includes('Zero Tolerance')
+      ? 250_000
+      : 0;
   const stewardsCost = 2_200_000 + strictnessDelta + trackLimitDelta;
 
   const safetyDelta =
@@ -632,13 +633,6 @@ export function evaluateRegulationTelemetry(regulations = {}, characteristics = 
       detail: 'Pit stop super cepat tapi membahayakan mekanik di pit lane.',
     });
   }
-  if (regulations.artificialRainEnabled) {
-    controversialFlags.push({
-      id: 'sprinkler_rain',
-      label: 'Track Sprinklers (Hujan Buatan)',
-      detail: 'Penyiram trek diaktifkan di pertengahan lomba demi mengacaukan strategi!',
-    });
-  }
   if ((regulations.costCapModel || '').includes('Open Spending')) {
     controversialFlags.push({
       id: 'open_spending',
@@ -818,7 +812,8 @@ export function evaluatePaddockReaction(regulations = {}, teams = []) {
   const activeTeams = (teams || []).filter((t) => t.licenseActive);
   const scoredTeams = activeTeams.map((team) => {
     const perf = team.performance || {};
-    const topDriverSkill = Math.max(...(team.drivers || []).map((d) => d.skill || 80), 80);
+    const driverSkills = (team.drivers || []).map((d) => d.skill || 80);
+    const topDriverSkill = driverSkills.length > 0 ? Math.max(...driverSkills) : 80;
     const engineScore = perf.engine || 80;
     const aeroScore = perf.aero || 80;
     const relScore = perf.reliability || 80;
@@ -887,7 +882,11 @@ export function evaluatePaddockReaction(regulations = {}, teams = []) {
 
   const sorted = [...scoredTeams].sort((a, b) => b.score - a.score);
   const winners = sorted.slice(0, 2);
-  const losers = sorted.slice(-2).reverse();
+  const winnerIds = new Set(winners.map((w) => w.teamId));
+  const losers = sorted
+    .filter((t) => !winnerIds.has(t.teamId))
+    .slice(-2)
+    .reverse();
 
   return {
     factoryApproval,
@@ -898,5 +897,149 @@ export function evaluatePaddockReaction(regulations = {}, teams = []) {
     headlineSummary,
     winners,
     losers,
+  };
+}
+
+/**
+ * Builds a diagnostic Test Session report evaluating how the active regulations
+ * performed on track and pinpointing technical/driver gaps for the slowest 10 drivers.
+ */
+export function buildTestSessionReport({
+  drivers = [],
+  classification = [],
+  teams = [],
+  regulations = {},
+  characteristics = {},
+  trackCondition = 'Dry',
+  totalLaps = 12,
+} = {}) {
+  const mods = getSimulationModifiers(regulations, characteristics, trackCondition);
+  const telemetry = evaluateRegulationTelemetry(regulations, characteristics);
+  const paddock = evaluatePaddockReaction(regulations, teams);
+
+  const ordered =
+    classification.length > 0
+      ? classification
+      : drivers.map((d, idx) => ({
+          position: d.position || idx + 1,
+          driverId: d.id,
+          name: d.name,
+          teamId: d.teamId,
+          teamName: d.teamName,
+          teamColor: d.teamColor,
+          gapToLeader: d.gapToLeader ?? 0,
+          bestLapTimeSec: d.bestLapTimeSec ?? null,
+          pitStops: d.pitStops ?? 0,
+          dnf: Boolean(d.dnf),
+          dnfReason: d.dnfReason || '',
+        }));
+
+  const finishers = ordered.filter((c) => !c.dnf);
+  const lastFinisher = finishers[finishers.length - 1];
+  const fieldSpreadSec =
+    finishers.length > 1 ? Number((lastFinisher?.gapToLeader ?? 0).toFixed(2)) : 0;
+  const dnfCount = ordered.filter((c) => c.dnf).length;
+  const totalPits = ordered.reduce((sum, c) => sum + (c.pitStops || 0), 0);
+  const avgPitStops = ordered.length > 0 ? Number((totalPits / ordered.length).toFixed(1)) : 0;
+  const validLaps = ordered
+    .map((c) => c.bestLapTimeSec)
+    .filter((t) => typeof t === 'number' && Number.isFinite(t) && t > 0);
+  const fastestLapSec = validLaps.length > 0 ? Math.min(...validLaps) : null;
+
+  const highlights = [
+    `Formula ${regulations.engineFormula || 'Standard'} • Top Speed ${telemetry.topSpeedKmh} km/h • Akustik ${telemetry.acousticDb} dB`,
+    `Bobot Regulasi: ${Math.round((mods.carWeight ?? 0.5) * 100)}% Mobil vs ${Math.round((mods.driverWeight ?? 0.5) * 100)}% Pembalap (${regulations.balanceOfPerformance || 'BoP'})`,
+    `Sebaran Grid P1–P${finishers.length || ordered.length}: +${fieldSpreadSec.toFixed(1)}s • Varians Overtake ${Number(mods.overtakeVariance ?? 6.5).toFixed(1)}`,
+    `Reliabilitas Uji (${totalLaps} Laps): ${dnfCount} DNF • Rata-rata Pit Stop ${avgPitStops}x (Wajib: ${regulations.mandatoryPitStops ?? 1}x)`,
+  ];
+
+  const teamMap = new Map((teams || []).map((t) => [t.id, t]));
+  const driverMap = new Map((drivers || []).map((d) => [d.id, d]));
+
+  const slowestCount = Math.min(10, ordered.length);
+  const slowestSlice = ordered.slice(-slowestCount);
+  const bottleneckCounts = {
+    Engine: 0,
+    Aero: 0,
+    Chassis: 0,
+    Reliabilitas: 0,
+  };
+
+  const slowestTen = slowestSlice.map((entry) => {
+    const id = entry.driverId || entry.id;
+    const drv = driverMap.get(id);
+    const team = teamMap.get(entry.teamId);
+    const perf = team?.performance || {};
+    const specCandidates = [
+      { key: 'engine', label: 'Engine', score: perf.engine ?? 80 },
+      { key: 'aero', label: 'Aero', score: perf.aero ?? 80 },
+      { key: 'chassis', label: 'Chassis', score: perf.chassis ?? 80 },
+      { key: 'reliability', label: 'Reliabilitas', score: perf.reliability ?? 80 },
+    ].sort((a, b) => a.score - b.score);
+
+    const weakestSpec = specCandidates[0];
+    bottleneckCounts[weakestSpec.label] = (bottleneckCounts[weakestSpec.label] || 0) + 1;
+
+    const driverSkill = drv?.skill ?? 80;
+    const wetSkill = drv?.wetSkill ?? 80;
+    const carAvg = Math.round(
+      ((perf.engine ?? 80) + (perf.aero ?? 80) + (perf.chassis ?? 80) + (perf.reliability ?? 80)) / 4
+    );
+
+    let gapDiagnosis = '';
+    if (entry.dnf) {
+      gapDiagnosis = `DNF (${entry.dnfReason || 'Gagal Teknis'}) — Reliabilitas ${perf.reliability ?? 80}/100`;
+    } else if (trackCondition !== 'Dry' && wetSkill < 82) {
+      gapDiagnosis = `Kalah adaptasi trek ${trackCondition} (Wet Skill ${wetSkill}/100)`;
+    } else if (weakestSpec.score <= 80) {
+      gapDiagnosis = `Defisit ${weakestSpec.label} (${weakestSpec.score}/100) menghambat pace`;
+    } else if (driverSkill <= 82) {
+      gapDiagnosis = `Skill pembalap tertinggal (${driverSkill}/100) vs grid depan`;
+    } else {
+      gapDiagnosis = `Kalah efisiensi setup & ban (${entry.pitStops ?? 0}x pit, ${weakestSpec.label} ${weakestSpec.score})`;
+    }
+
+    return {
+      position: entry.position,
+      driverId: id,
+      driverName: entry.name,
+      teamId: entry.teamId,
+      teamName: entry.teamName,
+      teamColor: entry.teamColor,
+      gapToLeader: entry.gapToLeader ?? 0,
+      bestLapTimeSec: entry.bestLapTimeSec ?? null,
+      pitStops: entry.pitStops ?? 0,
+      dnf: Boolean(entry.dnf),
+      dnfReason: entry.dnfReason || '',
+      weakestSpec,
+      driverSkill,
+      carAvg,
+      gapDiagnosis,
+    };
+  });
+
+  const topBottlenecks = Object.entries(bottleneckCounts)
+    .filter(([, count]) => count > 0)
+    .sort((a, b) => b[1] - a[1])
+    .map(([label, count]) => ({ label, count }));
+
+  return {
+    trackCondition,
+    totalLaps,
+    regulationSummary: {
+      topSpeedKmh: telemetry.topSpeedKmh,
+      acousticDb: telemetry.acousticDb,
+      carWeightPct: Math.round((mods.carWeight ?? 0.5) * 100),
+      driverWeightPct: Math.round((mods.driverWeight ?? 0.5) * 100),
+      fieldSpreadSec,
+      dnfCount,
+      avgPitStops,
+      fastestLapSec,
+      overallConsensus: paddock.overallConsensus,
+      controversyCount: telemetry.controversialFlags.length,
+      highlights,
+    },
+    slowestTen,
+    topBottlenecks,
   };
 }

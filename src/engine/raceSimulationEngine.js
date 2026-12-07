@@ -158,11 +158,26 @@ export function advanceDynamicWeather(
 
   if (weatherMode === 'Dry') {
     const nextWetness = Math.max(0, Math.round(prevWetness - 12));
+    const nextCondition =
+      nextWetness >= 55 ? 'Wet' : nextWetness >= 18 ? 'Damp' : 'Dry';
+    const changed = nextCondition !== currentCondition;
+    let transitionLog = null;
+    if (changed) {
+      transitionLog =
+        nextCondition === 'Damp'
+          ? 'Genangan air mulai surut! Lintasan berangsur mengering menuju kondisi Damp.'
+          : 'Racing line sudah kering sempurna! Kondisi lintasan kembali ke Dry.';
+    }
     return {
-      trackCondition: 'Dry',
-      forecast: 'Cerah Stabil',
-      changed: false,
-      transitionLog: null,
+      trackCondition: nextCondition,
+      forecast:
+        nextCondition === 'Wet'
+          ? 'Lintasan Masih Basah — Mulai Mengering'
+          : nextCondition === 'Damp'
+          ? 'Lintasan Lembab — Berangsur Kering'
+          : 'Cerah Stabil',
+      changed,
+      transitionLog,
       rainIntensityPct: 0,
       trackWetnessPct: nextWetness,
     };

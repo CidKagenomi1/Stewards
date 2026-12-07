@@ -315,23 +315,6 @@ export default function SportingTab({ regulations, updateRegulation, isAdvanced 
                   className="rm-checkbox"
                 />
               </label>
-
-              <label className="rm-toggle-row">
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: '13px', color: '#fcd34d' }}>
-                    Track Sprinklers (Hujan Buatan)
-                  </div>
-                  <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)' }}>
-                    Kontroversial: penyiram air menyala di pertengahan lomba kering!
-                  </div>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={Boolean(regulations.artificialRainEnabled)}
-                  onChange={(e) => updateRegulation('artificialRainEnabled', e.target.checked)}
-                  className="rm-checkbox"
-                />
-              </label>
             </div>
           </div>
         </div>

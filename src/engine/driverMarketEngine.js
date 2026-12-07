@@ -232,15 +232,18 @@ export function runOffSeasonDriverMarket({
     for (let s = 0; s < seatsOpen; s += 1) {
       if (marketPool.length === 0) break;
 
-      // Prefer a driver who didn't just leave this same team via Civil War
-      let pickIdx = marketPool.findIndex(
-        (d) => !(d.releasedByTeamId === team.id && d.releaseReason === 'Perang Saudara (Civil War)')
-      );
+      // Prefer a driver who wasn't just released by this same team (Civil War or performance sack)
+      const isForbiddenRehire = (d) =>
+        d.releasedByTeamId === team.id &&
+        (d.releaseReason === 'Perang Saudara (Civil War)' ||
+          d.releaseReason === 'Diputus Kontrak (Performa)');
+      let pickIdx = marketPool.findIndex((d) => !isForbiddenRehire(d));
       if (pickIdx === -1) pickIdx = 0;
 
       const [picked] = marketPool.splice(pickIdx, 1);
       const fromTeamName = picked.formerTeamName || 'Bursa Free Agent';
-      const isSameTeamRenewal = picked.releasedByTeamId === team.id;
+      const isSameTeamRenewal =
+        picked.releasedByTeamId === team.id && !isForbiddenRehire(picked);
       const contractSeasons = 1 + Math.floor(rng() * 3);
 
       const cleanDriver = {

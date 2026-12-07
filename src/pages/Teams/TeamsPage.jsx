@@ -79,6 +79,12 @@ export default function TeamsPage() {
     }
   };
 
+  const handleTierFilterChange = (nextFilter) => {
+    setTierFilter(nextFilter);
+    setIsEditingName(false);
+    setDraftName('');
+  };
+
   const startEditingName = () => {
     if (!activeTeam) return;
     setDraftName(activeTeam.name);
@@ -285,7 +291,7 @@ export default function TeamsPage() {
                 type="button"
                 role="tab"
                 aria-selected={tierFilter === tab.id}
-                onClick={() => setTierFilter(tab.id)}
+                onClick={() => handleTierFilterChange(tab.id)}
                 className={`rm-team-filter-btn ${tierFilter === tab.id ? 'active' : ''}`}
               >
                 {tab.label}

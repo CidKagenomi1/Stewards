@@ -400,23 +400,13 @@ export function fastForwardRaceToFinish({
       }
     );
 
-    if (
-      regulations?.artificialRainEnabled &&
-      weatherStep.trackCondition === 'Dry' &&
-      lap === Math.floor(end * 0.5)
-    ) {
-      trackCondition = 'Wet';
-      rainIntensityPct = 78;
-      trackWetnessPct = 76;
-    } else {
-      trackCondition = weatherStep.trackCondition;
-      rainIntensityPct =
-        weatherStep.rainIntensityPct ??
-        (trackCondition === 'Wet' ? 75 : trackCondition === 'Damp' ? 30 : 0);
-      trackWetnessPct =
-        weatherStep.trackWetnessPct ??
-        (trackCondition === 'Wet' ? 78 : trackCondition === 'Damp' ? 35 : 0);
-    }
+    trackCondition = weatherStep.trackCondition;
+    rainIntensityPct =
+      weatherStep.rainIntensityPct ??
+      (trackCondition === 'Wet' ? 75 : trackCondition === 'Damp' ? 30 : 0);
+    trackWetnessPct =
+      weatherStep.trackWetnessPct ??
+      (trackCondition === 'Wet' ? 78 : trackCondition === 'Damp' ? 35 : 0);
 
     const mods = getSimulationModifiers(regulations, characteristics, trackCondition);
     const heatMods = {

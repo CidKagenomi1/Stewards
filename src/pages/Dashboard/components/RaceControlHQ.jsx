@@ -565,10 +565,33 @@ export default function RaceControlHQ({
             </div>
 
             <div>
-              <label htmlFor="hq-laps-range" className="rm-field-label">
-                {isTestMode ? 'Sesi Uji Coba (Pendek): ' : 'Jarak Balapan: '}
-                <span className="rm-field-label-accent">
-                  {raceSetup.totalLaps} Laps ({totalRaceKm} km)
+              <label htmlFor="hq-laps-range" className="rm-field-label" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <span>
+                  {isTestMode ? 'Sesi Uji Coba (Pendek): ' : 'Jarak Balapan: '}
+                  <span className="rm-field-label-accent">
+                    {raceSetup.totalLaps} Laps ({totalRaceKm} km)
+                  </span>
+                </span>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '11px' }}>
+                  <span>Custom Lap:</span>
+                  <input
+                    type="number"
+                    aria-label="Jumlah lap kustom"
+                    min={isTestMode ? 3 : 5}
+                    max={isTestMode ? 50 : 120}
+                    value={raceSetup.totalLaps}
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
+                      if (Number.isFinite(val)) {
+                        setRaceSetup({
+                          totalLaps: val,
+                          raceDistancePct: Math.round((val / Math.max(1, fullLayoutLaps)) * 100),
+                        });
+                      }
+                    }}
+                    className="rm-select"
+                    style={{ width: '72px', padding: '4px 8px', textAlign: 'center' }}
+                  />
                 </span>
               </label>
 
@@ -580,7 +603,7 @@ export default function RaceControlHQ({
                     min="5"
                     max="25"
                     step="1"
-                    value={raceSetup.totalLaps}
+                    value={Math.min(25, Math.max(5, Number(raceSetup.totalLaps) || 10))}
                     onChange={(e) => setRaceSetup({ totalLaps: Number(e.target.value) })}
                     className="rm-range-input"
                   />
@@ -607,15 +630,21 @@ export default function RaceControlHQ({
                   <input
                     id="hq-laps-range"
                     type="range"
-                    min="15"
+                    min="5"
                     max={Math.max(25, fullLayoutLaps)}
                     step="1"
-                    value={raceSetup.totalLaps}
-                    onChange={(e) => setRaceSetup({ totalLaps: Number(e.target.value) })}
+                    value={Math.min(Math.max(25, fullLayoutLaps), Math.max(5, Number(raceSetup.totalLaps) || 15))}
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
+                      setRaceSetup({
+                        totalLaps: val,
+                        raceDistancePct: Math.round((val / Math.max(1, fullLayoutLaps)) * 100),
+                      });
+                    }}
                     className="rm-range-input"
                   />
                   <div className="rm-range-ticks">
-                    <span>15 Laps (Min)</span>
+                    <span>5 Laps (Min)</span>
                     <span>{Math.round(fullLayoutLaps * 0.5)} Laps (50%)</span>
                     <span>{fullLayoutLaps} Laps (100% Asli)</span>
                   </div>
