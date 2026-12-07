@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatCurrency, formatCompactCurrency, formatLapTime } from '../src/utils/formatters.js';
+import { formatCurrency, formatCompactCurrency, formatLapTime, formatTimeGap } from '../src/utils/formatters.js';
 
 describe('formatCurrency', () => {
   it('formats USD integers cleanly without decimals', () => {
@@ -30,5 +30,17 @@ describe('formatLapTime', () => {
     assert.equal(formatLapTime(74), '01:14');
     assert.equal(formatLapTime(135.8), '02:15');
     assert.equal(formatLapTime(-5), '00:00');
+  });
+});
+
+describe('formatTimeGap', () => {
+  it('formats gaps under 60 seconds in seconds and >= 60 seconds in minutes', () => {
+    assert.equal(formatTimeGap(0), '+0.0s');
+    assert.equal(formatTimeGap(12.34), '+12.3s');
+    assert.equal(formatTimeGap(59.94), '+59.9s');
+    assert.equal(formatTimeGap(60), '+1.0 menit');
+    assert.equal(formatTimeGap(90), '+1.5 menit');
+    assert.equal(formatTimeGap(132), '+2.2 menit');
+    assert.equal(formatTimeGap(null), '+0.0s');
   });
 });

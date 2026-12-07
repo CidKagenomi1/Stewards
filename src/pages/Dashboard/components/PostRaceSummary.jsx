@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import Icon from '../../../components/common/Icon.jsx';
+import TeamLogo from '../../../components/common/TeamLogo.jsx';
 import { formatCurrency, formatPreciseLapTime } from '../../../utils/formatters.js';
 
 export default function PostRaceSummary({
@@ -117,6 +118,9 @@ export default function PostRaceSummary({
           >
             <span className="rm-tag rm-tag-info">POSISI 2</span>
             <div className="rm-podium-livery-line" style={{ background: podium[1]?.teamColor }} />
+            <div style={{ margin: '6px 0 2px', display: 'flex', justifyContent: 'center' }}>
+              <TeamLogo teamId={podium[1]?.teamId} teamName={podium[1]?.teamName} color={podium[1]?.teamColor} size={32} />
+            </div>
             <div className="rm-podium-driver">{podium[1]?.name}</div>
             <div className="rm-podium-team">{podium[1]?.teamName}</div>
           </div>
@@ -128,6 +132,9 @@ export default function PostRaceSummary({
           >
             <span className="rm-tag rm-tag-warning">JUARA GRAND PRIX</span>
             <div className="rm-podium-livery-line" style={{ background: podium[0]?.teamColor }} />
+            <div style={{ margin: '6px 0 2px', display: 'flex', justifyContent: 'center' }}>
+              <TeamLogo teamId={podium[0]?.teamId} teamName={podium[0]?.teamName} color={podium[0]?.teamColor} size={38} />
+            </div>
             <div className="rm-podium-driver">{podium[0]?.name}</div>
             <div className="rm-podium-team">{podium[0]?.teamName}</div>
           </div>
@@ -139,6 +146,9 @@ export default function PostRaceSummary({
           >
             <span className="rm-tag rm-tag-danger">POSISI 3</span>
             <div className="rm-podium-livery-line" style={{ background: podium[2]?.teamColor }} />
+            <div style={{ margin: '6px 0 2px', display: 'flex', justifyContent: 'center' }}>
+              <TeamLogo teamId={podium[2]?.teamId} teamName={podium[2]?.teamName} color={podium[2]?.teamColor} size={32} />
+            </div>
             <div className="rm-podium-driver">{podium[2]?.name}</div>
             <div className="rm-podium-team">{podium[2]?.teamName}</div>
           </div>
@@ -259,7 +269,7 @@ export default function PostRaceSummary({
                       </td>
                       <td>
                         <div className="rm-standings-name-cell">
-                          <div className="rm-livery-bar" style={{ background: entry.teamColor }} />
+                          <TeamLogo teamId={entry.teamId} teamName={entry.teamName} color={entry.teamColor} size={22} />
                           <span className="rm-standings-primary">{entry.name}</span>
                           {entry.isFastestLap && (
                             <span className="rm-fl-pill">FL{entry.fastestLapBonus > 0 ? ' +1' : ''}</span>

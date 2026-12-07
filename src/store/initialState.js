@@ -1,4 +1,4 @@
-export const MIN_ACTIVE_GRID_TEAMS = 10;
+export const MIN_ACTIVE_GRID_TEAMS = 1;
 export const MAX_ACTIVE_GRID_TEAMS = 12;
 
 export const INITIAL_TEAMS = [

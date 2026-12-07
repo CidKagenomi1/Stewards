@@ -1,5 +1,6 @@
 import React from 'react';
 import Icon from '../../../components/common/Icon.jsx';
+import TeamLogo from '../../../components/common/TeamLogo.jsx';
 import { formatPreciseLapTime } from '../../../utils/formatters.js';
 
 export default function QualifyingPanel({
@@ -209,7 +210,7 @@ export default function QualifyingPanel({
                     </td>
                     <td>
                       <div className="rm-standings-name-cell">
-                        <div className="rm-livery-bar" style={{ background: row.teamColor }} />
+                        <TeamLogo teamId={row.teamId} teamName={row.teamName} color={row.teamColor} size={22} />
                         <div>
                           <div className="rm-standings-primary">{row.name}</div>
                           <div className="rm-driver-mobile-team">{row.teamName}</div>

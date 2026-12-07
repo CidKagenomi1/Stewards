@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useShallow } from 'zustand/react/shallow';
 import { useRaceManagerStore } from '../../store/useRaceManagerStore.js';
 import Icon from '../../components/common/Icon.jsx';
+import TeamLogo from '../../components/common/TeamLogo.jsx';
 import OptionCardGroup from '../Regulations/components/OptionCardGroup.jsx';
 import { evaluateRegulationTelemetry } from '../../engine/regulationModifiers.js';
 import '../../styles/regulations.css';
@@ -134,6 +135,7 @@ export default function CarDriverSpecsPage() {
       teams.flatMap((t) =>
         (t.drivers || []).map((d) => ({
           ...d,
+          teamId: t.id,
           teamName: t.name,
           teamColor: t.color,
           teamTier: t.tier,
@@ -496,8 +498,8 @@ export default function CarDriverSpecsPage() {
                     <div style={{ fontWeight: 700, fontSize: '14px', color: 'var(--clr-heading)', fontFamily: 'var(--font-heading)' }}>
                       {driver.name}
                     </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: 'var(--clr-text-secondary)' }}>
-                      <span style={{ width: '4px', height: '13px', borderRadius: '1px', background: driver.teamColor, flexShrink: 0 }} />
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: 'var(--clr-text-secondary)', marginTop: '2px' }}>
+                      <TeamLogo teamId={driver.teamId} teamName={driver.teamName} color={driver.teamColor} size={18} />
                       <span>{driver.teamName}</span>
                       <span>• {driver.nationality}</span>
                     </div>

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import Icon from '../../../components/common/Icon.jsx';
+import TeamLogo from '../../../components/common/TeamLogo.jsx';
 import TrackTelemetryGraphic from '../../../components/common/TrackTelemetryGraphic.jsx';
 import { MIN_ACTIVE_GRID_TEAMS, MAX_ACTIVE_GRID_TEAMS } from '../../../store/initialState.js';
 import { getGridHeatModifier } from '../../../engine/raceSimulationEngine.js';
@@ -265,7 +266,7 @@ export default function RaceControlHQ({
               <div className="rm-coronation-champ-box">
                 <span className="rm-tag rm-tag-warning">JUARA DUNIA PEMBALAP</span>
                 <div className="rm-coronation-champ-row">
-                  <div className="rm-livery-bar" style={{ background: driverChamp.teamColor }} />
+                  <TeamLogo teamId={driverChamp.teamId} teamName={driverChamp.teamName} color={driverChamp.teamColor} size={36} />
                   <div>
                     <div className="rm-coronation-champ-name">{driverChamp.name}</div>
                     <div className="rm-coronation-champ-meta">
@@ -279,7 +280,7 @@ export default function RaceControlHQ({
               <div className="rm-coronation-champ-box">
                 <span className="rm-tag rm-tag-info">JUARA DUNIA KONSTRUKTOR</span>
                 <div className="rm-coronation-champ-row">
-                  <div className="rm-livery-bar" style={{ background: constructorChamp.color }} />
+                  <TeamLogo teamId={constructorChamp.teamId} teamName={constructorChamp.teamName} color={constructorChamp.color} size={36} />
                   <div>
                     <div className="rm-coronation-champ-name">{constructorChamp.teamName}</div>
                     <div className="rm-coronation-champ-meta">
@@ -806,7 +807,7 @@ export default function RaceControlHQ({
                 <div key={d.driverId} className="rm-snap-row">
                   <div className="rm-snap-left">
                     <span className={`rm-standings-pos rm-standings-pos--p${idx + 1}`}>{idx + 1}</span>
-                    <div className="rm-livery-bar" style={{ background: d.teamColor }} />
+                    <TeamLogo teamId={d.teamId} teamName={d.teamName} color={d.teamColor} size={24} />
                     <div style={{ minWidth: 0 }}>
                       <div className="rm-snap-name">{d.name}</div>
                       <div className="rm-snap-sub">{d.teamName}</div>
@@ -825,7 +826,7 @@ export default function RaceControlHQ({
                 <div key={c.teamId} className="rm-snap-row">
                   <div className="rm-snap-left">
                     <span className={`rm-standings-pos rm-standings-pos--p${idx + 1}`}>{idx + 1}</span>
-                    <div className="rm-livery-bar" style={{ background: c.color }} />
+                    <TeamLogo teamId={c.teamId} teamName={c.teamName} color={c.color} size={24} />
                     <div style={{ minWidth: 0 }}>
                       <div className="rm-snap-name">{c.teamName}</div>
                       <div className="rm-snap-sub">{c.wins} Menang • {c.podiums} Podium</div>
@@ -860,7 +861,7 @@ export default function RaceControlHQ({
               return (
                 <div key={team.id} className="rm-team-roster-row">
                   <div className="rm-team-roster-left">
-                    <div className="rm-livery-bar" style={{ background: team.color }} />
+                    <TeamLogo teamId={team.id} teamName={team.name} color={team.color} size={30} />
                     <div>
                       <div className="rm-team-roster-name">{team.name}</div>
                       <div className="rm-team-roster-drivers">

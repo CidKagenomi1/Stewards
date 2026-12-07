@@ -3,6 +3,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useRaceManagerStore } from '../../store/useRaceManagerStore.js';
 import { MIN_ACTIVE_GRID_TEAMS, MAX_ACTIVE_GRID_TEAMS } from '../../store/initialState.js';
 import Icon from '../../components/common/Icon.jsx';
+import TeamLogo from '../../components/common/TeamLogo.jsx';
 import { getTeamResaleInfo, getGridHeatModifier } from '../../engine/raceSimulationEngine.js';
 
 export default function TeamsPage() {
@@ -17,6 +18,8 @@ export default function TeamsPage() {
     buyTeam,
     sellTeam,
     toggleTeamLicense,
+    banTeam,
+    unbanTeam,
     renameTeam,
   } = useRaceManagerStore(
     useShallow((state) => ({
@@ -30,6 +33,8 @@ export default function TeamsPage() {
       buyTeam: state.buyTeam,
       sellTeam: state.sellTeam,
       toggleTeamLicense: state.toggleTeamLicense,
+      banTeam: state.banTeam,
+      unbanTeam: state.unbanTeam,
       renameTeam: state.renameTeam,
     }))
   );
@@ -102,7 +107,7 @@ export default function TeamsPage() {
         </div>
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
           <span className={`rm-tag ${isGridValid ? 'rm-tag-success' : 'rm-tag-danger'}`}>
-            Grid Aktif: {activeCount}/{MAX_ACTIVE_GRID_TEAMS} (Min {MIN_ACTIVE_GRID_TEAMS})
+            Grid Aktif: {activeCount}/{MAX_ACTIVE_GRID_TEAMS}
           </span>
           <span className="rm-tag rm-tag-purple" title="Semakin sedikit tim di grid, semakin panas & penuh drama balapannya">
             {gridHeat.label}
@@ -308,7 +313,7 @@ export default function TeamsPage() {
                   className={`rm-card rm-team-market-card ${isSelected ? 'rm-selected-card' : ''}`}
                 >
                   <div className="rm-team-market-left">
-                    <div style={{ width: '4px', height: '38px', background: team.color, borderRadius: '1px', flexShrink: 0 }} />
+                    <TeamLogo teamId={team.id} teamName={team.name} color={team.color} size={38} />
                     <div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                         <span style={{ fontWeight: 700, fontSize: '15px', color: 'var(--clr-heading)' }}>{team.name}</span>
@@ -318,7 +323,10 @@ export default function TeamsPage() {
                         {team.isOwnedByPlayer && (
                           <span className="rm-tag rm-tag-warning" style={{ fontSize: '9px' }}>MILIK ASOSIASI</span>
                         )}
-                        {!team.licenseActive && (
+                        {team.bannedFromGrid && (
+                          <span className="rm-tag rm-tag-danger" style={{ fontSize: '9px' }}>DI-BAN</span>
+                        )}
+                        {!team.licenseActive && !team.bannedFromGrid && (
                           <span className="rm-tag rm-tag-warning" style={{ fontSize: '9px' }}>DI BURSA / CADANGAN</span>
                         )}
                       </div>
@@ -402,7 +410,7 @@ export default function TeamsPage() {
                     Kepemilikan: <strong style={{ color: 'var(--clr-text-primary)' }}>{activeTeam.owner}</strong>
                   </div>
                 </div>
-                <div style={{ width: '16px', height: '6px', borderRadius: '1px', background: activeTeam.color, marginTop: '6px' }} />
+                <TeamLogo teamId={activeTeam.id} teamName={activeTeam.name} color={activeTeam.color} size={46} />
               </div>
             </div>
 
@@ -527,33 +535,65 @@ export default function TeamsPage() {
                 </div>
               )}
 
-              {!activeTeam.licenseActive && activeCount >= MAX_ACTIVE_GRID_TEAMS && (
+              {activeTeam.bannedFromGrid && (
+                <div style={{ fontSize: '11px', color: 'var(--clr-status-red)', background: 'var(--clr-bg-elevated)', padding: '8px 10px', borderRadius: 'var(--rm-radius-sharp)', border: '1px solid var(--clr-status-red)' }}>
+                  Tim ini sedang dalam status <strong>BAN KOMISIONER</strong>. Cabut status ban terlebih dahulu sebelum mengaktifkan kembali ke grid balap.
+                </div>
+              )}
+
+              {!activeTeam.licenseActive && !activeTeam.bannedFromGrid && activeCount >= MAX_ACTIVE_GRID_TEAMS && (
                 <div style={{ fontSize: '11px', color: 'var(--clr-status-yellow)', background: 'var(--clr-bg-elevated)', padding: '8px 10px', borderRadius: 'var(--rm-radius-sharp)', border: '1px solid var(--clr-border-subtle)' }}>
                   Slot grid penuh ({activeCount}/{MAX_ACTIVE_GRID_TEAMS}). Pindahkan 1 tim aktif ke bursa terlebih dahulu untuk memasukkan tim ini ke grid.
                 </div>
               )}
 
-              <button
-                className={`rm-btn ${activeTeam.licenseActive ? 'rm-btn-outline' : 'rm-btn-primary'}`}
-                onClick={() => toggleTeamLicense(activeTeam.id)}
-                disabled={!activeTeam.licenseActive && activeCount >= MAX_ACTIVE_GRID_TEAMS}
-                style={{
-                  width: '100%',
-                  opacity: !activeTeam.licenseActive && activeCount >= MAX_ACTIVE_GRID_TEAMS ? 0.55 : 1,
-                }}
-              >
-                {activeTeam.licenseActive ? (
-                  <>
-                    <Icon name="x" size={14} />
-                    <span>Pindahkan ke Bursa / Cadangan</span>
-                  </>
-                ) : (
-                  <>
-                    <Icon name="check" size={14} />
-                    <span>Aktifkan ke Grid Balap ({activeCount}/{MAX_ACTIVE_GRID_TEAMS})</span>
-                  </>
-                )}
-              </button>
+              {activeTeam.bannedFromGrid ? (
+                <button
+                  className="rm-btn rm-btn-primary"
+                  onClick={() => unbanTeam(activeTeam.id)}
+                  style={{ width: '100%' }}
+                >
+                  <Icon name="check" size={14} />
+                  <span>Cabut Status Ban Tim</span>
+                </button>
+              ) : (
+                <>
+                  <button
+                    className={`rm-btn ${activeTeam.licenseActive ? 'rm-btn-outline' : 'rm-btn-primary'}`}
+                    onClick={() => toggleTeamLicense(activeTeam.id)}
+                    disabled={!activeTeam.licenseActive && activeCount >= MAX_ACTIVE_GRID_TEAMS}
+                    style={{
+                      width: '100%',
+                      opacity: !activeTeam.licenseActive && activeCount >= MAX_ACTIVE_GRID_TEAMS ? 0.55 : 1,
+                    }}
+                  >
+                    {activeTeam.licenseActive ? (
+                      <>
+                        <Icon name="x" size={14} />
+                        <span>Pindahkan ke Bursa / Cadangan</span>
+                      </>
+                    ) : (
+                      <>
+                        <Icon name="check" size={14} />
+                        <span>Aktifkan ke Grid Balap ({activeCount}/{MAX_ACTIVE_GRID_TEAMS})</span>
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    className="rm-btn rm-btn-danger"
+                    onClick={() => banTeam(activeTeam.id)}
+                    disabled={activeTeam.licenseActive && activeCount <= 1}
+                    style={{
+                      width: '100%',
+                      opacity: activeTeam.licenseActive && activeCount <= 1 ? 0.55 : 1,
+                    }}
+                  >
+                    <Icon name="alert-triangle" size={14} />
+                    <span>Ban / Skors Tim dari Grid</span>
+                  </button>
+                </>
+              )}
             </div>
           </div>
         )}

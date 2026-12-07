@@ -59,12 +59,11 @@ export default function Navbar() {
     <>
       <header className="rm-header-topbar">
         <div className="rm-topbar-inner">
-          {/* Logo & Brand (FIA-Inspired Crest) */}
-          <NavLink to="/" className="rm-topbar-brand">
-            <RMLogo size={42} />
+          {/* Logo & Brand (STEWARD Race Manager) */}
+          <NavLink to="/" className="rm-topbar-brand" aria-label="STEWARD Race Manager — Beranda">
+            <RMLogo size={42} variant="emblem" tone="racing" />
             <div className="rm-brand-text-block">
-              <span className="rm-brand-title">RACE MANAGER</span>
-              <span className="rm-brand-sub">World Motorsport Commission</span>
+              <RMLogo size={30} variant="wordmark" tone="chrome" />
             </div>
           </NavLink>
 

@@ -200,6 +200,9 @@ export const createLeagueSlice = (set, get) => ({
     let fineRevenue = 0;
     let repChange = 0;
     let newsHeadline = '';
+    let updatedTeams = state.teams;
+    let nextFreeAgents = state.freeAgents || [];
+    let updatedConstructorStandings = state.constructorStandings;
 
     if (decisionType === 'close_loophole') {
       note = 'Penyelenggara menerbitkan Technical Directive darurat: Celah ditutup tanpa denda.';
@@ -210,20 +213,35 @@ export const createLeagueSlice = (set, get) => ({
       fineRevenue = issue.fineAmount;
       repChange = +7;
       newsHeadline = `SANKSI KERAS: ${issue.teamName} Didenda $${(issue.fineAmount / 1_000_000).toFixed(1)}M & -10 Poin!`;
+      updatedConstructorStandings = sortConstructorStandings(
+        state.constructorStandings.map((c) =>
+          c.teamId === issue.teamId ? { ...c, points: Math.max(0, c.points - 10) } : c
+        )
+      );
+    } else if (decisionType === 'ban_team') {
+      note = 'SANKSI MAKSIMAL: Tim di-ban dari grid balap, lisensi dibekukan, dan seluruh poin konstruktor didiskualifikasi (0 poin).';
+      repChange = +10;
+      newsHeadline = `BAN KOMISIONER: ${issue.teamName} Dicoret dari Grid & Poin Konstruktor Dihapus!`;
+      const targetTeam = state.teams.find((t) => t.id === issue.teamId);
+      if (targetTeam) {
+        const rel = releaseTeamDriversToMarket(targetTeam, nextFreeAgents);
+        nextFreeAgents = rel.freeAgents;
+        updatedTeams = state.teams.map((t) =>
+          t.id === issue.teamId
+            ? { ...rel.updatedTeam, licenseActive: false, bannedFromGrid: true, forSale: false }
+            : t
+        );
+      }
+      updatedConstructorStandings = sortConstructorStandings(
+        state.constructorStandings.map((c) =>
+          c.teamId === issue.teamId ? { ...c, points: 0 } : c
+        )
+      );
     } else {
       note = 'Penyelenggara membiarkan isu bergulir demi sensasi media.';
       repChange = -5;
       newsHeadline = `KONTROVERSI: Penyelenggara Tolak Menghukum ${issue.teamName}!`;
     }
-
-    const updatedConstructorStandings =
-      decisionType === 'fine_and_penalty'
-        ? sortConstructorStandings(
-            state.constructorStandings.map((c) =>
-              c.teamId === issue.teamId ? { ...c, points: Math.max(0, c.points - 10) } : c
-            )
-          )
-        : state.constructorStandings;
 
     const newFunds = state.funds + fineRevenue;
     const fineTx =
@@ -243,6 +261,8 @@ export const createLeagueSlice = (set, get) => ({
     set({
       funds: newFunds,
       reputation: Math.max(10, Math.min(100, state.reputation + repChange)),
+      teams: updatedTeams,
+      freeAgents: nextFreeAgents,
       constructorStandings: updatedConstructorStandings,
       finances: {
         ...state.finances,
@@ -342,7 +362,7 @@ export const createLeagueSlice = (set, get) => ({
     if (!target) return false;
 
     const activeCount = state.teams.filter((t) => t.licenseActive).length;
-    if (!target.licenseActive && activeCount >= MAX_ACTIVE_GRID_TEAMS) {
+    if (!target.licenseActive && (target.bannedFromGrid || activeCount >= MAX_ACTIVE_GRID_TEAMS)) {
       return false;
     }
 
@@ -390,6 +410,66 @@ export const createLeagueSlice = (set, get) => ({
       teams: updatedTeams,
       freeAgents: nextFreeAgents,
       newsFeed: newsAddition ? [newsAddition, ...state.newsFeed] : state.newsFeed,
+    });
+    return true;
+  },
+
+  banTeam: (teamId) => {
+    const state = get();
+    const target = state.teams.find((t) => t.id === teamId);
+    if (!target || target.bannedFromGrid) return false;
+
+    const rel = releaseTeamDriversToMarket(target, state.freeAgents || []);
+    const updatedTeams = state.teams.map((t) =>
+      t.id === teamId
+        ? { ...rel.updatedTeam, licenseActive: false, bannedFromGrid: true, forSale: false }
+        : t
+    );
+    const updatedConstructorStandings = sortConstructorStandings(
+      state.constructorStandings.map((c) =>
+        c.teamId === teamId ? { ...c, points: 0 } : c
+      )
+    );
+
+    set({
+      teams: updatedTeams,
+      freeAgents: rel.freeAgents,
+      constructorStandings: updatedConstructorStandings,
+      newsFeed: [
+        {
+          id: 'news_ban_' + Date.now(),
+          week: state.racesCompleted + 1,
+          headline: `BAN KOMISIONER: ${target.name} Diskors dari Grid Balap!`,
+          category: 'Scrutineering',
+          content: `Lisensi balap ${target.name} dibekukan, kedua pembalapnya dilepas ke Bursa Free Agent, dan poin konstruktornya dihapus.`,
+        },
+        ...state.newsFeed,
+      ],
+    });
+    return true;
+  },
+
+  unbanTeam: (teamId) => {
+    const state = get();
+    const target = state.teams.find((t) => t.id === teamId);
+    if (!target || !target.bannedFromGrid) return false;
+
+    set({
+      teams: state.teams.map((t) =>
+        t.id === teamId
+          ? { ...t, bannedFromGrid: false, forSale: t.isOwnedByPlayer ? false : true }
+          : t
+      ),
+      newsFeed: [
+        {
+          id: 'news_unban_' + Date.now(),
+          week: state.racesCompleted + 1,
+          headline: `PEMULIHAN LISENSI: Ban ${target.name} Resmi Dicabut`,
+          category: 'Scrutineering',
+          content: `${target.name} kini diperbolehkan mendaftar kembali ke grid balap atau bursa franchise.`,
+        },
+        ...state.newsFeed,
+      ],
     });
     return true;
   },

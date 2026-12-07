@@ -55,3 +55,15 @@ export function formatPreciseLapTime(seconds) {
   const rem = (seconds % 60).toFixed(2).padStart(5, '0');
   return `${mins}:${rem}`;
 }
+
+/**
+ * Formats a race time gap in seconds (e.g. +12.4s, or +1.0 menit once >= 60s).
+ */
+export function formatTimeGap(seconds) {
+  const numeric = Number(seconds);
+  const safe = Number.isFinite(numeric) ? Math.max(0, numeric) : 0;
+  if (safe >= 60) {
+    return `+${(safe / 60).toFixed(1)} menit`;
+  }
+  return `+${safe.toFixed(1)}s`;
+}

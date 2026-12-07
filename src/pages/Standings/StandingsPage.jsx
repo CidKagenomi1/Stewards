@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useShallow } from 'zustand/react/shallow';
 import { useRaceManagerStore } from '../../store/useRaceManagerStore.js';
 import Icon from '../../components/common/Icon.jsx';
+import TeamLogo from '../../components/common/TeamLogo.jsx';
 
 const TABS = [
   { id: 'drivers', label: 'Klasemen Pembalap', icon: 'trophy' },
@@ -116,7 +117,7 @@ export default function StandingsPage() {
               <div className="rm-coronation-champ-box">
                 <span className="rm-tag rm-tag-warning">JUARA DUNIA PEMBALAP</span>
                 <div className="rm-coronation-champ-row">
-                  <div className="rm-livery-bar" style={{ background: topDriver.teamColor }} />
+                  <TeamLogo teamId={topDriver.teamId} teamName={topDriver.teamName} color={topDriver.teamColor} size={36} />
                   <div>
                     <div className="rm-coronation-champ-name">{topDriver.name}</div>
                     <div className="rm-coronation-champ-meta">
@@ -131,7 +132,7 @@ export default function StandingsPage() {
               <div className="rm-coronation-champ-box">
                 <span className="rm-tag rm-tag-info">JUARA DUNIA KONSTRUKTOR</span>
                 <div className="rm-coronation-champ-row">
-                  <div className="rm-livery-bar" style={{ background: topConstructor.color }} />
+                  <TeamLogo teamId={topConstructor.teamId} teamName={topConstructor.teamName} color={topConstructor.color} size={36} />
                   <div>
                     <div className="rm-coronation-champ-name">{topConstructor.teamName}</div>
                     <div className="rm-coronation-champ-meta">
@@ -251,7 +252,7 @@ export default function StandingsPage() {
                       </td>
                       <td>
                         <div className="rm-standings-name-cell">
-                          <div className="rm-livery-bar" style={{ background: driver.teamColor }} />
+                          <TeamLogo teamId={driver.teamId} teamName={driver.teamName} color={driver.teamColor} size={24} />
                           <div>
                             <div className="rm-standings-primary">{driver.name}</div>
                             <div className="rm-standings-secondary">
@@ -323,7 +324,7 @@ export default function StandingsPage() {
                       </td>
                       <td>
                         <div className="rm-standings-name-cell">
-                          <div className="rm-livery-bar" style={{ background: team.color }} />
+                          <TeamLogo teamId={team.teamId} teamName={team.teamName} color={team.color} size={26} />
                           <div className="rm-standings-primary">{team.teamName}</div>
                         </div>
                       </td>

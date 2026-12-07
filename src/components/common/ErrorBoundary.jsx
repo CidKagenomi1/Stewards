@@ -11,7 +11,7 @@ export default class ErrorBoundary extends React.Component {
   }
 
   componentDidCatch(error, errorInfo) {
-    console.error('Race Manager ErrorBoundary:', error, errorInfo);
+    console.error('Steward Race Manager ErrorBoundary:', error, errorInfo);
   }
 
   handleReload = () => {
@@ -67,7 +67,7 @@ export default class ErrorBoundary extends React.Component {
                 marginBottom: '20px',
               }}
             >
-              Race Manager mengalami gangguan tak terduga saat merender antarmuka. Anda dapat memuat ulang halaman atau mereset data tersimpan jika penyimpanan lokal korup.
+              Steward Race Manager mengalami gangguan tak terduga saat merender antarmuka. Anda dapat memuat ulang halaman atau mereset data tersimpan jika penyimpanan lokal korup.
             </p>
             {this.state.error?.message && (
               <div

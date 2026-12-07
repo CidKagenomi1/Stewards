@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { useRaceTimerStore } from '../../../store/useRaceTimerStore.js';
 import Icon from '../../../components/common/Icon.jsx';
+import TeamLogo from '../../../components/common/TeamLogo.jsx';
 import ConfirmModal from '../../../components/common/ConfirmModal.jsx';
-import { formatLapTime, formatPreciseLapTime } from '../../../utils/formatters.js';
+import { formatLapTime, formatPreciseLapTime, formatTimeGap } from '../../../utils/formatters.js';
 import { getRedFlagFinishRule } from '../../../engine/raceSimulationEngine.js';
 import { buildIncidentBriefing } from '../../../engine/raceAssistantEngine.js';
 
@@ -312,7 +313,7 @@ export default function LiveRaceControl({
             const sectorNum = trackPct < 33.34 ? 1 : trackPct < 66.67 ? 2 : 3;
             const isTop3 = d.position <= 3;
             const gapLabel =
-              d.position === 1 ? 'LEADER' : `+${Number(d.gapToLeader || 0).toFixed(1)}s`;
+              d.position === 1 ? 'LEADER' : formatTimeGap(d.gapToLeader);
             const tooltip = `P${d.position} ${d.name} (${d.teamName}) • ${gapLabel} • Sektor ${sectorNum}`;
 
             return (
@@ -748,7 +749,7 @@ export default function LiveRaceControl({
                       </td>
                       <td>
                         <div className="rm-driver-cell">
-                          <span className="rm-driver-livery" style={{ background: d.teamColor }} />
+                          <TeamLogo teamId={d.teamId} teamName={d.teamName} color={d.teamColor} size={22} />
                           <div style={{ minWidth: 0 }}>
                             <div className="rm-driver-name">{d.name}</div>
                             <div className="rm-driver-mobile-team">{d.teamName}</div>
@@ -805,7 +806,7 @@ export default function LiveRaceControl({
                         ) : d.position === 1 ? (
                           <span className="rm-gap-leader">LEADER</span>
                         ) : (
-                          <span>+{Number(d.gapToLeader || 0).toFixed(1)}s</span>
+                          <span>{formatTimeGap(d.gapToLeader)}</span>
                         )}
                       </td>
                       <td className="rm-col-hide-xs">

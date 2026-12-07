@@ -212,6 +212,21 @@ export default function InvestigationsPage() {
                   </button>
 
                   <button
+                    className="rm-btn rm-btn-danger"
+                    onClick={() => resolveIssue(selectedIssue.id, 'ban_team')}
+                    style={{ textAlign: 'left', padding: '10px 12px', justifyContent: 'flex-start', borderColor: '#ef4444' }}
+                  >
+                    <div>
+                      <div style={{ fontWeight: 700, fontSize: '13px' }}>
+                        4. Ban Tim dari Grid (Bekukan Lisensi &amp; Diskualifikasi Poin)
+                      </div>
+                      <div style={{ fontSize: '11px', color: 'var(--clr-text-secondary)', marginTop: '2px', whiteSpace: 'normal' }}>
+                        Coret tim dari grid aktif, lepas pembalap ke Free Agent, dan hapus seluruh poin konstruktor. Integritas liga naik (+10).
+                      </div>
+                    </div>
+                  </button>
+
+                  <button
                     className="rm-btn rm-btn-ghost"
                     onClick={() => resolveIssue(selectedIssue.id, 'ignore_drama')}
                     style={{ textAlign: 'left', padding: '8px 12px', justifyContent: 'flex-start' }}

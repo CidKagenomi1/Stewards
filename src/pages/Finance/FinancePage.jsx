@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useShallow } from 'zustand/react/shallow';
 import { useRaceManagerStore } from '../../store/useRaceManagerStore.js';
 import Icon from '../../components/common/Icon.jsx';
+import TeamLogo from '../../components/common/TeamLogo.jsx';
 import { formatCurrency, formatCompactCurrency } from '../../utils/formatters.js';
 import { calculateGrandPrixFinancials } from '../../engine/regulationModifiers.js';
 import { getTeamResaleInfo } from '../../engine/raceSimulationEngine.js';
@@ -351,14 +352,17 @@ export default function FinancePage() {
                       borderLeft: `3px solid ${team.color}`,
                     }}
                   >
-                    <div>
-                      <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--clr-heading)' }}>
-                        {team.name}
-                      </div>
-                      <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)' }}>
-                        {resale.canSell
-                          ? `Siap Divestasi${resale.standingBonusPct > 0 ? ` (+${resale.standingBonusPct}% Bonus Klasemen)` : ''}`
-                          : `Masa Tahan Anti-Flip: ${resale.cooldownRemaining} seri lagi`}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                      <TeamLogo teamId={team.id} teamName={team.name} color={team.color} size={30} />
+                      <div>
+                        <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--clr-heading)' }}>
+                          {team.name}
+                        </div>
+                        <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)' }}>
+                          {resale.canSell
+                            ? `Siap Divestasi${resale.standingBonusPct > 0 ? ` (+${resale.standingBonusPct}% Bonus Klasemen)` : ''}`
+                            : `Masa Tahan Anti-Flip: ${resale.cooldownRemaining} seri lagi`}
+                        </div>
                       </div>
                     </div>
                     <div className="rm-text-yellow" style={{ fontWeight: 700, fontFamily: 'var(--font-heading)', fontSize: '13px', fontFeatureSettings: "'tnum' 1" }}>
