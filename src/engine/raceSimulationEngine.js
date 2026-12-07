@@ -805,3 +805,53 @@ export function simulateRaceLap({
 function lapsRemainingCheck(lap, totalLaps) {
   return Math.max(0, totalLaps - lap) >= 1;
 }
+
+/**
+ * Line up all running cars in tight Standing (0.35s) or Rolling SC (0.45s) formation
+ * for a Red Flag restart, applying FIA free tyre changes while preserving effective order.
+ */
+export function formatRedFlagRestartGrid(
+  drivers = [],
+  { restartFlag = 'Green Flag', trackCondition = 'Dry', lapsRemaining = 10 } = {}
+) {
+  const running = drivers
+    .filter((d) => !d.dnf)
+    .sort((a, b) => {
+      const effA = (a.totalRaceTimeSec || 0) + (a.penaltySeconds || 0);
+      const effB = (b.totalRaceTimeSec || 0) + (b.penaltySeconds || 0);
+      if (effA !== effB) return effA - effB;
+      return (a.position ?? 999) - (b.position ?? 999);
+    });
+
+  const dnfs = drivers.filter((d) => d.dnf);
+  if (running.length === 0) return [...dnfs];
+
+  const spacing = restartFlag === 'Safety Car' ? 0.45 : 0.35;
+  const leaderEff = (running[0].totalRaceTimeSec || 0) + (running[0].penaltySeconds || 0);
+  const restartCompound =
+    trackCondition === 'Wet'
+      ? 'Wet'
+      : lapsRemaining <= 8
+      ? 'Soft'
+      : lapsRemaining <= 18
+      ? 'Medium'
+      : 'Hard';
+
+  const linedUpRunning = running.map((d, idx) => {
+    const targetEff = Number((leaderEff + idx * spacing).toFixed(2));
+    const adjustedRaceTime = Number((targetEff - (d.penaltySeconds || 0)).toFixed(2));
+    return {
+      ...d,
+      position: idx + 1,
+      positionDelta: 0,
+      totalRaceTimeSec: adjustedRaceTime,
+      gapToLeader: Number((idx * spacing).toFixed(2)),
+      intervalSeconds: idx === 0 ? 0 : spacing,
+      justPitted: false,
+      tyre: restartCompound,
+      tyreWear: 100,
+    };
+  });
+
+  return [...linedUpRunning, ...dnfs];
+}

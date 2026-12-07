@@ -23,6 +23,7 @@ import {
   getGridHeatModifier,
   debrisPctToHazardLevel,
   getTrackGripPct,
+  formatRedFlagRestartGrid,
 } from '../../engine/raceSimulationEngine.js';
 import {
   buildIncidentBriefing,
@@ -1478,14 +1479,38 @@ export const createRaceSlice = (set, get) => ({
   resumeFromRedFlag: (restartFlag = 'Green Flag') => {
     const state = get();
     const { liveRace } = state;
-    const mods = getSimulationModifiers(state.regulations, state.characteristics, liveRace.weather);
+    const activeCondition =
+      liveRace.trackCondition || (liveRace.weather === 'Wet' ? 'Wet' : 'Dry');
+    const mods = getSimulationModifiers(state.regulations, state.characteristics, activeCondition);
     const newDuration = calcLapDuration(restartFlag, mods.lapPaceMultiplier);
+    const lapsRemaining = Math.max(1, (liveRace.totalLaps || 15) - (liveRace.lap || 1));
+
+    const restartedDrivers = formatRedFlagRestartGrid(liveRace.drivers, {
+      restartFlag,
+      trackCondition: activeCondition,
+      lapsRemaining,
+    });
+
+    const activeWetness =
+      liveRace.trackWetnessPct ??
+      (activeCondition === 'Wet' ? 80 : activeCondition === 'Damp' ? 38 : 0);
+    const nextTrackGripPct = getTrackGripPct({
+      lap: liveRace.lap || 1,
+      totalLaps: liveRace.totalLaps || 15,
+      trackWetnessPct: activeWetness,
+      debrisPct: 0,
+    });
+
+    const isStanding = restartFlag === 'Green Flag';
     const restartNotice = {
       id: 'restart_' + Date.now(),
       lap: liveRace.lap,
-      title: `🟢 RESTART SESI: ${restartFlag}`,
-      decisionLog: `RACE DIRECTOR: Sesi balapan dilanjutkan kembali dengan status ${restartFlag}!`,
+      title: `🟢 RESTART SESI: ${isStanding ? 'Standing Restart (Green Flag)' : 'Rolling Restart (Behind SC)'}`,
+      decisionLog: `RACE DIRECTOR: Seluruh ${restartedDrivers.filter((d) => !d.dnf).length} mobil aktif berbaris rapat di grid dengan ban segar untuk ${isStanding ? 'Standing Restart (Green Flag)' : 'Rolling Restart di belakang Safety Car'}!`,
     };
+    const restartRadioText = isStanding
+      ? 'Deputy Elena: Lampu pit mati! Seluruh mobil sudah berbaris rapat di starting grid dengan ban baru — Standing Restart dimulai!'
+      : 'Deputy Elena: Seluruh mobil keluar pit lane berbaris rapat di belakang Safety Car untuk Rolling Restart.';
 
     useRaceTimerStore.getState().resetLapElapsed();
     set({
@@ -1494,7 +1519,17 @@ export const createRaceSlice = (set, get) => ({
         safetyCar: restartFlag,
         isPaused: false,
         lapDuration: newDuration,
+        debrisPct: 0,
+        debrisSector: null,
+        trackHazardLevel: 0,
+        trackGripPct: nextTrackGripPct,
+        lapsUnderCaution: isStanding ? 0 : liveRace.lapsUnderCaution ?? 0,
+        raceExcitement: Math.min(100, (liveRace.raceExcitement ?? 78) + 5),
+        drivers: restartedDrivers,
         incidentHistory: [restartNotice, ...liveRace.incidentHistory],
+        radioFeed: appendRadioEntries(liveRace.radioFeed, [
+          { lap: liveRace.lap, category: 'SAFETY', text: restartRadioText },
+        ]),
       },
     });
   },

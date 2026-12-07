@@ -14,6 +14,7 @@ import {
   getGridHeatModifier,
   debrisPctToHazardLevel,
   getTrackGripPct,
+  formatRedFlagRestartGrid,
 } from '../src/engine/raceSimulationEngine.js';
 
 function createTestGrid() {
@@ -298,5 +299,42 @@ describe('raceSimulationEngine (G2 & G3)', () => {
     assert.equal(scClearStep.nextDebrisSector, null);
     assert.equal(scClearStep.nextHazardLevel, 0);
     assert.ok(scClearStep.nextTrackGripPct < 60);
+  });
+
+  it('lines up running cars tightly on fresh tyres for Red Flag Standing & Rolling restarts while preserving penalties and DNFs', () => {
+    const sample = [
+      { id: 'd1', name: 'A', position: 1, totalRaceTimeSec: 1200, penaltySeconds: 0, tyre: 'Hard', tyreWear: 35, dnf: false },
+      { id: 'd2', name: 'B', position: 2, totalRaceTimeSec: 1218, penaltySeconds: 0, tyre: 'Hard', tyreWear: 40, dnf: false },
+      { id: 'd3', name: 'C', position: 3, totalRaceTimeSec: 1222, penaltySeconds: 5, tyre: 'Soft', tyreWear: 22, dnf: false },
+      { id: 'd4', name: 'D', position: 4, totalRaceTimeSec: 1230, penaltySeconds: 0, tyre: 'Medium', tyreWear: 55, dnf: true, dnfReason: 'Heavy Crash' },
+    ];
+
+    const standing = formatRedFlagRestartGrid(sample, {
+      restartFlag: 'Green Flag',
+      trackCondition: 'Dry',
+      lapsRemaining: 6,
+    });
+    assert.equal(standing[0].position, 1);
+    assert.equal(standing[0].gapToLeader, 0);
+    assert.equal(standing[1].position, 2);
+    assert.equal(standing[1].gapToLeader, 0.35);
+    assert.equal(standing[1].intervalSeconds, 0.35);
+    assert.equal(standing[2].position, 3);
+    assert.equal(standing[2].gapToLeader, 0.7);
+    // Effective time (totalRaceTimeSec + penaltySeconds) must preserve P3's 0.7s gap behind leader
+    assert.equal(Number((standing[2].totalRaceTimeSec + standing[2].penaltySeconds).toFixed(2)), 1200.7);
+    assert.equal(standing[0].tyre, 'Soft');
+    assert.equal(standing[0].tyreWear, 100);
+    assert.equal(standing[3].dnf, true);
+
+    const rollingWet = formatRedFlagRestartGrid(sample, {
+      restartFlag: 'Safety Car',
+      trackCondition: 'Wet',
+      lapsRemaining: 20,
+    });
+    assert.equal(rollingWet[1].gapToLeader, 0.45);
+    assert.equal(rollingWet[2].gapToLeader, 0.9);
+    assert.equal(rollingWet[0].tyre, 'Wet');
+    assert.equal(rollingWet[0].tyreWear, 100);
   });
 });
