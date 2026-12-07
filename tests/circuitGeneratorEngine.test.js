@@ -8,10 +8,14 @@ import {
 } from '../src/engine/circuitGeneratorEngine.js';
 
 describe('circuitGeneratorEngine', () => {
-  it('provides 36 unique real-life expansion circuits with zero ID overlap against worldCircuits', () => {
-    assert.equal(circuitExpansionPool.length, 36);
+  it('provides 51 unique real-life expansion circuits (including Grade 2 & planned venues) with zero ID overlap against worldCircuits', () => {
+    assert.equal(circuitExpansionPool.length, 51);
     const poolIds = new Set(circuitExpansionPool.map((c) => c.id));
-    assert.equal(poolIds.size, 36);
+    assert.equal(poolIds.size, 51);
+
+    worldCircuitsData.forEach((c) => {
+      assert.equal(c.grade, 'FIA Grade 1', `Expected base circuit ${c.id} to be FIA Grade 1`);
+    });
 
     const baseIds = new Set(worldCircuitsData.map((c) => c.id));
     circuitExpansionPool.forEach((c) => {
@@ -24,13 +28,25 @@ describe('circuitGeneratorEngine', () => {
     assert.ok(poolIds.has('mandalika'));
     assert.ok(poolIds.has('hockenheim'));
     assert.ok(poolIds.has('istanbulpark'));
+    assert.ok(poolIds.has('lemans'));
+    assert.ok(poolIds.has('bathurst'));
+    assert.ok(poolIds.has('kyalami'));
+    assert.ok(poolIds.has('qiddiya'));
+    assert.ok(poolIds.has('madring'));
+    assert.ok(poolIds.has('bintan_green'));
+    assert.ok(poolIds.has('kigali_bugesera'));
   });
 
   it('filters out owned circuits and supports category/region filtering', () => {
     const owned = [...worldCircuitsData, { id: 'mandalika' }];
     const available = getAvailableExpansionCircuits(circuitExpansionPool, owned);
-    assert.equal(available.length, 35);
+    assert.equal(available.length, 50);
     assert.equal(available.some((c) => c.id === 'mandalika'), false);
+
+    const plannedProjects = getAvailableExpansionCircuits(circuitExpansionPool, worldCircuitsData, {
+      category: 'Proyek & Rencana Baru',
+    });
+    assert.equal(plannedProjects.length, 12);
 
     const asiaClassic = getAvailableExpansionCircuits(circuitExpansionPool, worldCircuitsData, {
       category: 'Eks-F1 Klasik',

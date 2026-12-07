@@ -14,6 +14,7 @@ import {
   createInitialConstructorStandings,
   calculateRaceClassificationPoints,
   applyRaceResultToStandings,
+  getTeamRecentRaceHistory,
 } from '../src/engine/championshipEngine.js';
 
 function makeMockDrivers() {
@@ -266,11 +267,99 @@ describe('championshipEngine', () => {
     assert.equal(full24[0].defaultLaps, 53);
 
     const euro = buildCalendarFromPreset(worldCircuitsData, 'european_leg', 1);
-    assert.equal(euro.length, 12);
+    assert.equal(euro.length, 11);
     const renumbered = renumberCalendar([...euro].reverse());
     assert.deepEqual(
       renumbered.map((r) => r.round),
-      [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+      [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
     );
+  });
+
+  it('includes gridPosition, gapToLeader, pitStops, and penaltySeconds in race classification archive', () => {
+    const drivers = makeMockDrivers();
+    drivers[0].gridPosition = 4;
+    drivers[0].gapToLeader = 0;
+    drivers[0].pitStops = 2;
+    drivers[0].penaltySeconds = 0;
+
+    drivers[1].gridPosition = 1;
+    drivers[1].gapToLeader = 8.45;
+    drivers[1].pitStops = 1;
+    drivers[1].penaltySeconds = 5;
+
+    drivers[2].dnf = true;
+    drivers[2].gridPosition = 2;
+    drivers[2].gapToLeader = 12.1;
+
+    const res = calculateRaceClassificationPoints(drivers, {
+      pointsSystem: 'Top 10 (25-18-15-12-10-8-6-4-2-1)',
+    });
+
+    assert.equal(res.classification[0].gridPosition, 4);
+    assert.equal(res.classification[0].gapToLeader, 0);
+    assert.equal(res.classification[0].pitStops, 2);
+    assert.equal(res.classification[0].penaltySeconds, 0);
+
+    assert.equal(res.classification[1].gridPosition, 1);
+    assert.equal(res.classification[1].gapToLeader, 8.45);
+    assert.equal(res.classification[1].pitStops, 1);
+    assert.equal(res.classification[1].penaltySeconds, 5);
+
+    const dnfRow = res.classification.find((r) => r.driverId === drivers[2].id);
+    assert.equal(dnfRow.gridPosition, 2);
+    assert.equal(dnfRow.gapToLeader, null);
+  });
+
+  it('collects team recent race history newest-first across current and archived seasons and skips legacy rounds', () => {
+    const makeRound = (round, circuitId, circuitName, hasSummary = true) => ({
+      round,
+      circuitId,
+      circuitName,
+      flag: '🏁',
+      status: 'completed',
+      raceSummary: hasSummary
+        ? {
+            trackCondition: 'Dry',
+            classification: [
+              { driverId: 'd1', name: 'Lucas Vance', teamId: 'team_apex', position: round, gridPosition: 5, dnf: false },
+              { driverId: 'd2', name: 'Nico Lindqvist', teamId: 'team_apex', position: round + 2, gridPosition: 6, dnf: false },
+              { driverId: 'd3', name: 'Matteo Rossi', teamId: 'team_scuderia', position: 1, gridPosition: 1, dnf: false },
+            ],
+          }
+        : null,
+    });
+
+    const currentCalendar = [
+      makeRound(1, 'monza', 'Monza', true),
+      makeRound(2, 'spa', 'Spa-Francorchamps', false), // legacy without raceSummary
+      makeRound(3, 'silverstone', 'Silverstone', true),
+      { round: 4, circuitId: 'monaco', circuitName: 'Monaco', flag: '🇲🇨', status: 'upcoming', raceSummary: null },
+    ];
+
+    const championshipHistory = [
+      {
+        season: 1,
+        calendar: [
+          makeRound(1, 'bahrain', 'Bahrain', true),
+          makeRound(2, 'jeddah', 'Jeddah', true),
+        ],
+      },
+    ];
+
+    const apexHistory = getTeamRecentRaceHistory('team_apex', {
+      season: 2,
+      calendar: currentCalendar,
+      championshipHistory,
+      limit: 3,
+    });
+
+    assert.equal(apexHistory.length, 3);
+    assert.deepEqual(
+      apexHistory.map((h) => `${h.seasonNumber}-R${h.round}`),
+      ['2-R3', '2-R1', '1-R2']
+    );
+    assert.equal(apexHistory[0].driverResults.length, 2);
+    assert.equal(apexHistory[0].circuitName, 'Silverstone');
+    assert.deepEqual(getTeamRecentRaceHistory(null, { calendar: currentCalendar }), []);
   });
 });

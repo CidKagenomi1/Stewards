@@ -428,11 +428,32 @@ export const useRaceManagerStore = create(
             dedupedUnlocked.push(c);
           }
         });
+        const mergedCircuits = [...worldCircuitsData, ...dedupedUnlocked];
+        const validCircuitIds = new Set(mergedCircuits.map((c) => c.id));
+        const fallbackCircuit =
+          mergedCircuits.find((c) => c.id === 'monza') || mergedCircuits[0];
+        const fallbackId = fallbackCircuit?.id || 'monza';
+
+        const mergedSelectedId = validCircuitIds.has(persistedState?.selectedCircuitId)
+          ? persistedState.selectedCircuitId
+          : validCircuitIds.has(currentState.selectedCircuitId)
+          ? currentState.selectedCircuitId
+          : fallbackId;
+
+        const baseRaceSetup = persistedState?.raceSetup || currentState.raceSetup;
+        const mergedSetupCircuitId = validCircuitIds.has(baseRaceSetup?.circuitId)
+          ? baseRaceSetup.circuitId
+          : fallbackId;
+
         return {
           ...currentState,
           ...(persistedState || {}),
+          selectedCircuitId: mergedSelectedId,
+          raceSetup: baseRaceSetup
+            ? { ...baseRaceSetup, circuitId: mergedSetupCircuitId }
+            : baseRaceSetup,
           unlockedCircuits: dedupedUnlocked,
-          circuits: [...worldCircuitsData, ...dedupedUnlocked],
+          circuits: mergedCircuits,
         };
       },
     }

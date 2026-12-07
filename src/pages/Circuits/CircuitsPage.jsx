@@ -12,12 +12,13 @@ import { formatCurrency } from '../../utils/formatters.js';
 
 const CATEGORIES = [
   { id: 'ALL', label: 'Semua Kategori' },
+  { id: 'Proyek & Rencana Baru', label: 'Proyek & Rencana Baru (Qiddiya, Madring, Bintan, dll.)' },
   { id: 'Non-F1 Modern', label: 'Non-F1 Modern (Mandalika, Assen, dll.)' },
   { id: 'Eks-F1 Klasik', label: 'Eks-F1 Klasik (Hockenheim, Istanbul, dll.)' },
   { id: 'Sirkuit Heritage', label: 'Sirkuit Heritage' },
 ];
 
-const REGIONS = ['ALL', 'Asia-Pacific', 'Europe', 'Americas', 'Middle East'];
+const REGIONS = ['ALL', 'Asia-Pacific', 'Europe', 'Americas', 'Middle East', 'Africa'];
 
 export default function CircuitsPage() {
   const navigate = useNavigate();
@@ -61,7 +62,11 @@ export default function CircuitsPage() {
       c.country.toLowerCase().includes(searchQuery.toLowerCase()) ||
       c.location.toLowerCase().includes(searchQuery.toLowerCase());
 
-    const matchesGrade = gradeFilter === 'ALL' || c.grade.includes(gradeFilter);
+    const matchesGrade =
+      gradeFilter === 'ALL' ||
+      (gradeFilter === 'GENERATED'
+        ? Boolean(c.isGenerated)
+        : c.grade.includes(gradeFilter));
 
     return matchesSearch && matchesGrade;
   });
@@ -194,7 +199,7 @@ export default function CircuitsPage() {
                 CIRCUIT GENERATOR &amp; EKSPANSI REAL-LIFE
               </h2>
               <div style={{ fontSize: '12px', color: 'var(--clr-text-secondary)' }}>
-                Acak sirkuit nyata di luar kalender utama (termasuk Mandalika, Sentul, dan trek eks-F1 legendaris). Setiap sirkuit membawa tagihan proyek Revitalisasi, Ekspansi, atau Rekonstruksi.
+                Acak sirkuit nyata di luar kalender utama (termasuk proyek baru seperti Qiddiya, Madring, Bintan, hingga trek eks-F1 legendaris). Setiap sirkuit membawa tagihan proyek Revitalisasi, Ekspansi, atau Rekonstruksi.
               </div>
             </div>
             <div style={{ textAlign: 'right' }}>
@@ -478,11 +483,11 @@ export default function CircuitsPage() {
             FIA Grade 1
           </button>
           <button
-            className={`rm-btn ${gradeFilter === 'Grade 2' ? 'rm-btn-primary' : 'rm-btn-outline'}`}
-            onClick={() => setGradeFilter('Grade 2')}
+            className={`rm-btn ${gradeFilter === 'GENERATED' ? 'rm-btn-primary' : 'rm-btn-outline'}`}
+            onClick={() => setGradeFilter('GENERATED')}
             style={{ flex: '1 1 auto', padding: '7px 14px', fontSize: '13px' }}
           >
-            FIA Grade 2
+            Ekspansi Baru
           </button>
         </div>
       </div>

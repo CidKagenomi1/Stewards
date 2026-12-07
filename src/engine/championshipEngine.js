@@ -21,14 +21,14 @@ export const SEASON_CALENDAR_PRESETS = [
   },
   {
     id: 'ultimate_28',
-    label: 'Ultimate World Tour (28 Seri — Semua Sirkuit)',
-    desc: 'Menggelar balapan di seluruh 28 sirkuit dunia yang tersedia.',
-    rounds: 28,
+    label: 'Ultimate World Tour (Semua Sirkuit Aktif)',
+    desc: 'Menggelar balapan di seluruh sirkuit FIA Grade 1 aktif (termasuk hasil ekspansi generator).',
+    rounds: 99,
   },
   {
     id: 'european_leg',
-    label: 'Tur Klasik Eropa (12 Seri)',
-    desc: '12 sirkuit bersejarah Eropa (Monza, Silverstone, Spa, Monaco, Le Mans, dll).',
+    label: 'Tur Klasik Eropa (11 Seri)',
+    desc: '11 sirkuit bersejarah Eropa (Monza, Silverstone, Spa, Monaco, Imola, dll).',
     circuitIds: [
       'monza',
       'silverstone',
@@ -39,7 +39,6 @@ export const SEASON_CALENDAR_PRESETS = [
       'zandvoort',
       'catalunya',
       'nurburgring',
-      'lemans',
       'portimao',
       'mugello',
     ],
@@ -115,6 +114,7 @@ export function createCalendarRoundEntry(circuit, roundNumber = 1) {
     winnerTeamColor: null,
     fastestLapDriverName: null,
     completedInLaps: null,
+    raceSummary: null,
   };
 }
 
@@ -401,6 +401,10 @@ export function calculateRaceClassificationPoints(
       totalPoints,
       isFastestLap,
       bestLapTimeSec: d.bestLapTimeSec ?? null,
+      gridPosition: d.gridPosition ?? null,
+      gapToLeader: d.dnf ? null : (typeof d.gapToLeader === 'number' ? d.gapToLeader : null),
+      pitStops: d.pitStops ?? 0,
+      penaltySeconds: d.penaltySeconds ?? 0,
     };
   });
 
@@ -612,4 +616,52 @@ export function applySprintResultToStandings(
     driverStandings: sortDriverStandings(Array.from(driverMap.values())),
     constructorStandings: sortConstructorStandings(Array.from(constructorMap.values())),
   };
+}
+
+/**
+ * Collect recent completed race results for a specific team across the current season
+ * and past archived seasons (newest first), used for scrutineering performance context.
+ */
+export function getTeamRecentRaceHistory(
+  teamId,
+  { season = 1, calendar = [], championshipHistory = [], limit = 6 } = {}
+) {
+  if (!teamId || limit <= 0) return [];
+
+  const results = [];
+  const pushFromCalendar = (cal, seasonNumber) => {
+    if (!Array.isArray(cal) || cal.length === 0) return;
+    for (let i = cal.length - 1; i >= 0; i -= 1) {
+      if (results.length >= limit) break;
+      const roundEntry = cal[i];
+      if (!roundEntry || roundEntry.status !== 'completed') continue;
+      const classification = roundEntry.raceSummary?.classification;
+      if (!Array.isArray(classification) || classification.length === 0) continue;
+
+      const driverResults = classification.filter((row) => row.teamId === teamId);
+      if (driverResults.length === 0) continue;
+
+      results.push({
+        seasonNumber: roundEntry.raceSummary?.season ?? seasonNumber,
+        round: roundEntry.round,
+        circuitName: roundEntry.circuitName,
+        flag: roundEntry.flag,
+        trackCondition: roundEntry.raceSummary?.trackCondition || 'Dry',
+        roundEntry,
+        driverResults,
+      });
+    }
+  };
+
+  pushFromCalendar(calendar, season);
+
+  if (results.length < limit && Array.isArray(championshipHistory)) {
+    for (const archivedSeason of championshipHistory) {
+      if (results.length >= limit) break;
+      if (!archivedSeason) continue;
+      pushFromCalendar(archivedSeason.calendar, archivedSeason.season);
+    }
+  }
+
+  return results;
 }

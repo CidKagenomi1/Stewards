@@ -4,6 +4,8 @@ import { useShallow } from 'zustand/react/shallow';
 import { useRaceManagerStore } from '../../store/useRaceManagerStore.js';
 import Icon from '../../components/common/Icon.jsx';
 import TeamLogo from '../../components/common/TeamLogo.jsx';
+import RaceResultModal from '../../components/common/RaceResultModal.jsx';
+import SeasonArchiveModal from '../../components/common/SeasonArchiveModal.jsx';
 
 const TABS = [
   { id: 'drivers', label: 'Klasemen Pembalap', icon: 'trophy' },
@@ -39,6 +41,8 @@ export default function StandingsPage() {
   );
 
   const [activeTab, setActiveTab] = useState('drivers');
+  const [selectedRoundModal, setSelectedRoundModal] = useState(null);
+  const [selectedSeasonArchive, setSelectedSeasonArchive] = useState(null);
 
   const completedRounds = calendar.filter((r) => r.status === 'completed').length;
   const totalRounds = calendar.length || 10;
@@ -369,7 +373,35 @@ export default function StandingsPage() {
                 return (
                   <div
                     key={`${roundEntry.round}-${roundEntry.circuitId}`}
-                    className={`rm-calendar-card ${isCurrent ? 'rm-selected-card' : ''} ${isCompleted ? 'rm-calendar-card--done' : ''}`}
+                    role={isCompleted ? 'button' : undefined}
+                    tabIndex={isCompleted ? 0 : undefined}
+                    onClick={
+                      isCompleted
+                        ? () =>
+                            setSelectedRoundModal({
+                              roundEntry,
+                              seasonNumber: season,
+                              fromSeasonArchive: false,
+                            })
+                        : undefined
+                    }
+                    onKeyDown={
+                      isCompleted
+                        ? (e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              setSelectedRoundModal({
+                                roundEntry,
+                                seasonNumber: season,
+                                fromSeasonArchive: false,
+                              });
+                            }
+                          }
+                        : undefined
+                    }
+                    className={`rm-calendar-card ${isCurrent ? 'rm-selected-card' : ''} ${
+                      isCompleted ? 'rm-calendar-card--done rm-calendar-card--clickable' : ''
+                    }`}
                   >
                     <div className="rm-calendar-card-head">
                       <span className="rm-calendar-round">SERI {roundEntry.round}</span>
@@ -393,21 +425,27 @@ export default function StandingsPage() {
                     </div>
 
                     {isCompleted ? (
-                      <div className="rm-calendar-result-box">
-                        <div className="rm-calendar-winner-line">
-                          <span
-                            className="rm-calendar-team-dot"
-                            style={{ background: roundEntry.winnerTeamColor || 'var(--rm-red)' }}
-                          />
-                          <strong>P1: {roundEntry.winnerName}</strong>
-                          <span>({roundEntry.winnerTeam})</span>
-                        </div>
-                        {roundEntry.fastestLapDriverName && (
-                          <div className="rm-calendar-fl-line">
-                            Fastest Lap: <span className="rm-text-purple">{roundEntry.fastestLapDriverName}</span>
+                      <>
+                        <div className="rm-calendar-result-box">
+                          <div className="rm-calendar-winner-line">
+                            <span
+                              className="rm-calendar-team-dot"
+                              style={{ background: roundEntry.winnerTeamColor || 'var(--rm-red)' }}
+                            />
+                            <strong>P1: {roundEntry.winnerName}</strong>
+                            <span>({roundEntry.winnerTeam})</span>
                           </div>
-                        )}
-                      </div>
+                          {roundEntry.fastestLapDriverName && (
+                            <div className="rm-calendar-fl-line">
+                              Fastest Lap: <span className="rm-text-purple">{roundEntry.fastestLapDriverName}</span>
+                            </div>
+                          )}
+                        </div>
+                        <div className="rm-card-action-foot">
+                          <span>Lihat Hasil Balapan</span>
+                          <Icon name="arrow-right" size={12} />
+                        </div>
+                      </>
                     ) : (
                       <div className="rm-calendar-upcoming-foot">
                         <span>{isCurrent ? 'Siap digelar dari Race Control HQ' : 'Menunggu seri sebelumnya'}</span>
@@ -438,7 +476,19 @@ export default function StandingsPage() {
             ) : (
               <div className="rm-history-grid">
                 {championshipHistory.map((item) => (
-                  <div key={item.season} className="rm-history-card">
+                  <div
+                    key={item.season}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => setSelectedSeasonArchive(item)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setSelectedSeasonArchive(item);
+                      }
+                    }}
+                    className="rm-history-card rm-history-card--clickable"
+                  >
                     <div className="rm-history-season-head">
                       <span className="rm-tag rm-tag-warning">MUSIM {item.season}</span>
                       <span className="rm-news-week">{item.totalRounds} Seri</span>
@@ -459,6 +509,10 @@ export default function StandingsPage() {
                         </div>
                       )}
                     </div>
+                    <div className="rm-card-action-foot">
+                      <span>Buka Arsip Musim</span>
+                      <Icon name="arrow-right" size={12} />
+                    </div>
                   </div>
                 ))}
               </div>
@@ -466,6 +520,41 @@ export default function StandingsPage() {
           </div>
         </div>
       )}
+
+      <SeasonArchiveModal
+        isOpen={Boolean(selectedSeasonArchive) && !selectedRoundModal?.fromSeasonArchive}
+        seasonEntry={selectedSeasonArchive}
+        onClose={() => setSelectedSeasonArchive(null)}
+        onSelectRound={(roundEntry) =>
+          setSelectedRoundModal({
+            roundEntry,
+            seasonNumber: selectedSeasonArchive?.season,
+            fromSeasonArchive: true,
+          })
+        }
+      />
+
+      <RaceResultModal
+        isOpen={Boolean(selectedRoundModal)}
+        roundEntry={selectedRoundModal?.roundEntry || null}
+        seasonNumber={selectedRoundModal?.seasonNumber}
+        onBack={
+          selectedRoundModal?.fromSeasonArchive
+            ? () => setSelectedRoundModal(null)
+            : null
+        }
+        backLabel={
+          selectedRoundModal?.fromSeasonArchive
+            ? `Arsip Musim ${selectedRoundModal.seasonNumber}`
+            : null
+        }
+        onClose={() => {
+          setSelectedRoundModal(null);
+          if (selectedRoundModal?.fromSeasonArchive) {
+            setSelectedSeasonArchive(null);
+          }
+        }}
+      />
     </div>
   );
 }

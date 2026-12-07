@@ -352,39 +352,6 @@
     "lapRecord": "1:28.139 (Max Verstappen, 2020)"
   },
   {
-    "id": "lemans",
-    "name": "Circuit de la Sarthe (Le Mans)",
-    "country": "France",
-    "location": "Le Mans, Pays de la Loire",
-    "flag": "🇫🇷",
-    "lengthKm": 13.626,
-    "turns": 38,
-    "grade": "FIA Grade 1 / Grade 2",
-    "type": "Legendary 24h Endurance Circuit",
-    "characteristics": "Mulsanne Straight, Porsche Curves, Mixture of Public Roads and Permanent Track",
-    "layouts": [
-      { "name": "24 Heures Circuit (Full)", "lengthKm": 13.626, "laps": 25 },
-      { "name": "Bugatti Permanent Circuit (Short)", "lengthKm": 4.185, "laps": 65 }
-    ],
-    "lapRecord": "3:17.297 (Mike Conway, Toyota TS050, 2019)"
-  },
-  {
-    "id": "bathurst",
-    "name": "Mount Panorama Circuit (Bathurst)",
-    "country": "Australia",
-    "location": "Bathurst, New South Wales",
-    "flag": "🇦🇺",
-    "lengthKm": 6.213,
-    "turns": 23,
-    "grade": "FIA Grade 2",
-    "type": "Mountain Public Road Course",
-    "characteristics": "174m Vertical Climb, Cutting, Skyline & The Dipper, Zero Runoff",
-    "layouts": [
-      { "name": "Full Mountain Course", "lengthKm": 6.213, "laps": 45 }
-    ],
-    "lapRecord": "1:56.605 (Christopher Mies, Audi R8 GT3, 2018)"
-  },
-  {
     "id": "fuji",
     "name": "Fuji Speedway",
     "country": "Japan",
@@ -435,22 +402,6 @@
       { "name": "South Circuit", "lengthKm": 2.609, "laps": 75 }
     ],
     "lapRecord": "1:34.080 (Sebastian Vettel, 2017)"
-  },
-  {
-    "id": "kyalami",
-    "name": "Kyalami Grand Prix Circuit",
-    "country": "South Africa",
-    "location": "Midrand, Gauteng",
-    "flag": "🇿🇦",
-    "lengthKm": 4.529,
-    "turns": 16,
-    "grade": "FIA Grade 2",
-    "type": "Highveld African Classic",
-    "characteristics": "1,500m Altitude, Undulating Sunset Corner, Historic Heritage of African Racing",
-    "layouts": [
-      { "name": "Grand Prix Circuit (Full)", "lengthKm": 4.529, "laps": 65 }
-    ],
-    "lapRecord": "1:38.021 (Nick Catsburg, BMW M6 GT3, 2020)"
   },
   {
     "id": "mugello",

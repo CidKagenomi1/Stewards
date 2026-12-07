@@ -2,25 +2,43 @@ import React, { useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useRaceManagerStore } from '../../store/useRaceManagerStore.js';
 import Icon from '../../components/common/Icon.jsx';
+import RaceResultModal from '../../components/common/RaceResultModal.jsx';
 import { getActiveScrutineeringTemplates } from '../../engine/scrutineeringEngine.js';
+import { getTeamRecentRaceHistory } from '../../engine/championshipEngine.js';
 
 export default function InvestigationsPage() {
-  const { issues, resolveIssue, regulations } = useRaceManagerStore(
-    useShallow((state) => ({
-      issues: state.issues,
-      resolveIssue: state.resolveIssue,
-      regulations: state.regulations,
-    }))
-  );
+  const { issues, resolveIssue, regulations, season, calendar, championshipHistory } =
+    useRaceManagerStore(
+      useShallow((state) => ({
+        issues: state.issues,
+        resolveIssue: state.resolveIssue,
+        regulations: state.regulations,
+        season: state.season,
+        calendar: state.calendar,
+        championshipHistory: state.championshipHistory,
+      }))
+    );
   const { eligibleTemplates, legalizedRules } = useMemo(
     () => getActiveScrutineeringTemplates(regulations),
     [regulations]
   );
   const [selectedIssueId, setSelectedIssueId] = useState(issues[0]?.id);
+  const [inspectRoundModal, setInspectRoundModal] = useState(null);
   const listTopRef = useRef(null);
   const detailPanelRef = useRef(null);
 
   const selectedIssue = issues.find(i => i.id === selectedIssueId) || issues[0];
+
+  const teamRecentRaces = useMemo(
+    () =>
+      getTeamRecentRaceHistory(selectedIssue?.teamId, {
+        season,
+        calendar,
+        championshipHistory,
+        limit: 5,
+      }),
+    [selectedIssue?.teamId, season, calendar, championshipHistory]
+  );
 
   const handleSelectIssue = (id) => {
     setSelectedIssueId(id);
@@ -168,6 +186,93 @@ export default function InvestigationsPage() {
               </div>
             </div>
 
+            {/* Jejak Performa Posisi Tim di Balapan Terakhir */}
+            <div className="rm-scrut-history-box">
+              <div className="rm-scrut-history-head">
+                <span>Jejak Posisi Tim di Balapan Terakhir</span>
+                <span className="rm-tag rm-tag-info">
+                  {teamRecentRaces.length > 0
+                    ? `${teamRecentRaces.length} Seri Terekam`
+                    : 'Belum Ada Data'}
+                </span>
+              </div>
+              {teamRecentRaces.length === 0 ? (
+                <div className="rm-scrut-history-empty">
+                  Belum ada riwayat hasil balapan terekam untuk {selectedIssue.teamName}. Setelah
+                  Grand Prix musim selesai, jejak posisi start dan finis tim akan tampil di sini.
+                </div>
+              ) : (
+                <div className="rm-scrut-history-list">
+                  {teamRecentRaces.map((race) => (
+                    <button
+                      key={`${race.seasonNumber}-${race.round}-${race.roundEntry.circuitId}`}
+                      type="button"
+                      className="rm-scrut-history-item"
+                      onClick={() =>
+                        setInspectRoundModal({
+                          roundEntry: race.roundEntry,
+                          seasonNumber: race.seasonNumber,
+                        })
+                      }
+                    >
+                      <div className="rm-scrut-history-top">
+                        <span className="rm-scrut-history-circuit">
+                          <strong>
+                            M{race.seasonNumber} Seri {race.round}
+                          </strong>{' '}
+                          • {race.flag} {race.circuitName}
+                        </span>
+                        <span className="rm-scrut-history-open">
+                          <span>Lihat Grid</span>
+                          <Icon name="arrow-right" size={12} />
+                        </span>
+                      </div>
+                      <div className="rm-scrut-history-drivers">
+                        {race.driverResults.map((drv) => {
+                          const delta =
+                            !drv.dnf && drv.gridPosition != null && drv.position != null
+                              ? drv.gridPosition - drv.position
+                              : null;
+                          return (
+                            <span key={drv.driverId} className="rm-scrut-driver-chip">
+                              <span className="rm-scrut-driver-name">{drv.name}:</span>
+                              {drv.dnf ? (
+                                <span className="rm-text-red" style={{ fontWeight: 700 }}>
+                                  {drv.gridPosition != null ? `Grid P${drv.gridPosition} → ` : ''}
+                                  DNF
+                                </span>
+                              ) : (
+                                <>
+                                  <strong>
+                                    {drv.gridPosition != null
+                                      ? `Grid P${drv.gridPosition} → P${drv.position}`
+                                      : `P${drv.position}`}
+                                  </strong>
+                                  {delta !== null && (
+                                    <span
+                                      className={`rm-grid-delta ${
+                                        delta > 0
+                                          ? 'rm-grid-delta--up'
+                                          : delta < 0
+                                          ? 'rm-grid-delta--down'
+                                          : 'rm-grid-delta--flat'
+                                      }`}
+                                    >
+                                      {delta > 0 ? `+${delta}` : delta < 0 ? `${delta}` : '='}
+                                    </span>
+                                  )}
+                                </>
+                              )}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
             {/* Putusan */}
             {selectedIssue.status !== 'investigating' ? (
               <div className="rm-resolved-box">
@@ -246,6 +351,14 @@ export default function InvestigationsPage() {
           </div>
         )}
       </div>
+
+      <RaceResultModal
+        isOpen={Boolean(inspectRoundModal)}
+        roundEntry={inspectRoundModal?.roundEntry || null}
+        seasonNumber={inspectRoundModal?.seasonNumber}
+        highlightTeamId={selectedIssue?.teamId || null}
+        onClose={() => setInspectRoundModal(null)}
+      />
     </div>
   );
 }

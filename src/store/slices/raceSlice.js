@@ -453,6 +453,17 @@ function buildRaceFinishUpdate(state, updatedDrivers, { isRedFlag = false, wkOve
   const currentRoundObj = state.calendar?.[currentIdx];
   const winnerEntry = podium[0] || raceResult.classification.find((c) => !c.dnf);
 
+  const postRaceIssues =
+    rfRule?.tier === 'aborted_under_25'
+      ? []
+      : generatePostRaceScrutineeringIssues({
+          regulations: state.regulations,
+          teams: state.teams,
+          existingIssues: state.issues,
+          circuitName: liveRace.circuit?.name || 'Grand Prix',
+          week: (state.racesCompleted ?? 0) + 1,
+        });
+
   const updatedCalendar = (state.calendar || []).map((entry, idx) =>
     idx === currentIdx
       ? {
@@ -469,6 +480,38 @@ function buildRaceFinishUpdate(state, updatedDrivers, { isRedFlag = false, wkOve
           fastestLapDriverName:
             pointsMultiplier > 0 ? raceResult.fastestLap?.driverName || null : null,
           completedInLaps: isRedFlag ? liveRace.lap : liveRace.totalLaps,
+          raceSummary: {
+            season: state.season,
+            round: currentRoundObj?.round || currentIdx + 1,
+            circuitId: entry.circuitId,
+            circuitName: liveRace.circuit?.name || entry.circuitName,
+            trackCondition: activeCondition,
+            weatherMode: liveRace.weatherMode || liveRace.weather || 'Dry',
+            totalLaps: liveRace.totalLaps,
+            completedInLaps: isRedFlag ? liveRace.lap : liveRace.totalLaps,
+            raceExcitement,
+            redFlagRule: rfRule
+              ? {
+                  tier: rfRule.tier,
+                  label: rfRule.label,
+                  pointsMultiplier: rfRule.pointsMultiplier,
+                }
+              : null,
+            fastestLap: pointsMultiplier > 0 ? raceResult.fastestLap : null,
+            weekendRecap,
+            sprintClassification:
+              (wkOverride || state.weekendState)?.sprintResult?.classification || null,
+            classification: raceResult.classification,
+            dramaHighlights: (liveRace.dramaHighlights || []).slice(0, 5),
+            scrutineeringFindings: postRaceIssues.map((i) => ({
+              id: i.id,
+              teamId: i.teamId,
+              teamName: i.teamName,
+              title: i.title,
+              category: i.category,
+              severity: i.severity,
+            })),
+          },
         }
       : entry
   );
@@ -532,17 +575,6 @@ function buildRaceFinishUpdate(state, updatedDrivers, { isRedFlag = false, wkOve
         raceNews,
       ]
     : [raceNews];
-
-  const postRaceIssues =
-    rfRule?.tier === 'aborted_under_25'
-      ? []
-      : generatePostRaceScrutineeringIssues({
-          regulations: state.regulations,
-          teams: state.teams,
-          existingIssues: state.issues,
-          circuitName: liveRace.circuit?.name || 'Grand Prix',
-          week: (state.racesCompleted ?? 0) + 1,
-        });
 
   const scrutineeringNews =
     postRaceIssues.length > 0

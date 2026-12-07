@@ -812,6 +812,9 @@ export const createLeagueSlice = (set, get) => ({
             wins: topConstructor.wins,
           }
         : null,
+      calendar: (state.calendar || []).map((r) => ({ ...r })),
+      driverStandings: (state.driverStandings || []).map((d) => ({ ...d })),
+      constructorStandings: (state.constructorStandings || []).map((c) => ({ ...c })),
     };
 
     const nextSeason = state.season + 1;
