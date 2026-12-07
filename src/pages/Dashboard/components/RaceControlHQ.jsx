@@ -565,33 +565,10 @@ export default function RaceControlHQ({
             </div>
 
             <div>
-              <label htmlFor="hq-laps-range" className="rm-field-label" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                <span>
-                  {isTestMode ? 'Sesi Uji Coba (Pendek): ' : 'Jarak Balapan: '}
-                  <span className="rm-field-label-accent">
-                    {raceSetup.totalLaps} Laps ({totalRaceKm} km)
-                  </span>
-                </span>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '11px' }}>
-                  <span>Custom Lap:</span>
-                  <input
-                    type="number"
-                    aria-label="Jumlah lap kustom"
-                    min={isTestMode ? 3 : 5}
-                    max={isTestMode ? 50 : 120}
-                    value={raceSetup.totalLaps}
-                    onChange={(e) => {
-                      const val = Number(e.target.value);
-                      if (Number.isFinite(val)) {
-                        setRaceSetup({
-                          totalLaps: val,
-                          raceDistancePct: Math.round((val / Math.max(1, fullLayoutLaps)) * 100),
-                        });
-                      }
-                    }}
-                    className="rm-select"
-                    style={{ width: '72px', padding: '4px 8px', textAlign: 'center' }}
-                  />
+              <label htmlFor="hq-laps-range" className="rm-field-label">
+                {isTestMode ? 'Sesi Uji Coba (Pendek): ' : 'Jarak Balapan: '}
+                <span className="rm-field-label-accent">
+                  {raceSetup.totalLaps} Laps ({totalRaceKm} km)
                 </span>
               </label>
 
