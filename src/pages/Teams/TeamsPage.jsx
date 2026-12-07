@@ -8,6 +8,9 @@ import { getTeamResaleInfo, getGridHeatModifier } from '../../engine/raceSimulat
 export default function TeamsPage() {
   const {
     teams,
+    freeAgents,
+    transferHistory,
+    seasonCivilWars,
     funds,
     racesCompleted,
     constructorStandings,
@@ -18,6 +21,9 @@ export default function TeamsPage() {
   } = useRaceManagerStore(
     useShallow((state) => ({
       teams: state.teams,
+      freeAgents: state.freeAgents || [],
+      transferHistory: state.transferHistory || [],
+      seasonCivilWars: state.seasonCivilWars || {},
       funds: state.funds,
       racesCompleted: state.racesCompleted,
       constructorStandings: state.constructorStandings,
@@ -27,6 +33,7 @@ export default function TeamsPage() {
       renameTeam: state.renameTeam,
     }))
   );
+  const [pageView, setPageView] = useState('teams'); // 'teams' | 'freeAgents' | 'transfers'
   const [selectedTeamId, setSelectedTeamId] = useState(null);
   const [tierFilter, setTierFilter] = useState('all'); // 'all' | 'active' | 'reserve' | 'forSale'
   const [isEditingName, setIsEditingName] = useState(false);
@@ -48,9 +55,10 @@ export default function TeamsPage() {
   });
 
   const activeTeam = filteredTeams.find((t) => t.id === selectedTeamId) || filteredTeams[0] || teams[0];
-  const driverNameById = new Map(
-    teams.flatMap((t) => (t.drivers || []).map((d) => [d.id, d.name]))
-  );
+  const driverNameById = new Map([
+    ...teams.flatMap((t) => (t.drivers || []).map((d) => [d.id, d.name])),
+    ...freeAgents.map((d) => [d.id, d.name]),
+  ]);
   const resaleInfo = activeTeam
     ? getTeamResaleInfo(activeTeam, racesCompleted, constructorStandings)
     : null;
@@ -100,9 +108,163 @@ export default function TeamsPage() {
             {gridHeat.label}
           </span>
           <span className="rm-tag rm-tag-warning">Bursa &amp; Cadangan: {reserveCount}</span>
+          <span className="rm-tag rm-tag-info">Free Agents: {freeAgents.length}</span>
         </div>
       </div>
 
+      {/* Top-Level Page View Tabs */}
+      <div className="rm-tabs-bar" role="tablist" aria-label="Tampilan halaman tim dan bursa pembalap" style={{ marginBottom: '16px' }}>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={pageView === 'teams'}
+          onClick={() => setPageView('teams')}
+          className={`rm-tab-btn ${pageView === 'teams' ? 'active' : ''}`}
+        >
+          <Icon name="teams" size={15} />
+          <span>Grid &amp; Bursa Tim ({teams.length})</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={pageView === 'freeAgents'}
+          onClick={() => setPageView('freeAgents')}
+          className={`rm-tab-btn ${pageView === 'freeAgents' ? 'active' : ''}`}
+        >
+          <Icon name="user" size={15} />
+          <span>Bursa Pembalap / Free Agents ({freeAgents.length})</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={pageView === 'transfers'}
+          onClick={() => setPageView('transfers')}
+          className={`rm-tab-btn ${pageView === 'transfers' ? 'active' : ''}`}
+        >
+          <Icon name="zap" size={15} />
+          <span>Silly Season &amp; Transfer ({transferHistory.length})</span>
+        </button>
+      </div>
+
+      {pageView === 'freeAgents' && (
+        <div className="rm-card">
+          <div className="rm-section-head">
+            <h2 className="rm-section-title">BURSA PEMBALAP BEBAS KONTRAK (FREE AGENTS)</h2>
+            <span className="rm-tag rm-tag-info">{freeAgents.length} Pembalap Siap Direkrut</span>
+          </div>
+          <p className="rm-page-desc" style={{ marginBottom: '14px' }}>
+            Para pembalap di bawah ini tidak terikat kontrak dan otomatis dibidik tim saat pergantian musim (<em>Silly Season</em>) atau saat tim baru dari bursa diaktifkan ke grid.
+          </p>
+          {freeAgents.length === 0 ? (
+            <div className="rm-track-clear-sub">Seluruh pembalap saat ini telah terikat kontrak dengan tim aktif.</div>
+          ) : (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '10px' }}>
+              {[...freeAgents]
+                .sort((a, b) => (b.skill || 75) - (a.skill || 75))
+                .map((drv) => (
+                  <div
+                    key={drv.id}
+                    style={{
+                      background: 'var(--clr-bg-elevated)',
+                      border: '1px solid var(--clr-border-subtle)',
+                      borderRadius: 'var(--rm-radius-sharp)',
+                      padding: '12px 14px',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: '10px',
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontSize: '14px', fontWeight: 700, color: 'var(--clr-heading)' }}>
+                        {drv.name} ({drv.nationality})
+                      </div>
+                      <div style={{ fontSize: '11px', color: 'var(--clr-text-secondary)', marginTop: '3px' }}>
+                        Karakter: <strong>{drv.trait || 'Calm'}</strong> • Agresi: {drv.aggression ?? 78} • Wet: {drv.wetSkill ?? 80}
+                      </div>
+                      <div style={{ fontSize: '10px', color: 'var(--clr-text-muted)', marginTop: '2px' }}>
+                        {drv.formerTeamName ? `Eks Tim: ${drv.formerTeamName}` : 'Lulusan & Pembalap Independen'}
+                        {drv.rivalId && driverNameById.get(drv.rivalId) ? ` • Rival: ${driverNameById.get(drv.rivalId)}` : ''}
+                      </div>
+                    </div>
+                    <div style={{ textAlign: 'right' }}>
+                      <div style={{ fontSize: '10px', color: 'var(--clr-text-muted)', textTransform: 'uppercase' }}>Rating</div>
+                      <div className="rm-text-yellow" style={{ fontSize: '18px', fontWeight: 800, fontFamily: 'var(--font-heading)' }}>
+                        {drv.skill}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {pageView === 'transfers' && (
+        <div className="rm-card">
+          <div className="rm-section-head">
+            <h2 className="rm-section-title">RIWAYAT SILLY SEASON &amp; TRANSFER PEMBALAP</h2>
+            <span className="rm-tag rm-tag-purple">{transferHistory.length} Pergerakan Kontrak</span>
+          </div>
+          <p className="rm-page-desc" style={{ marginBottom: '14px' }}>
+            Setiap akhir musim, kontrak pembalap berjalan otomatis — tim yang mengalami <strong>Perang Saudara</strong>, kontrak habis, atau performa buruk akan memicu perombakan kursi secara mandiri.
+          </p>
+          {transferHistory.length === 0 ? (
+            <div className="rm-track-clear-sub">
+              Belum ada transfer antar musim tercatat. Selesaikan 1 musim kejuaraan (atau tukar tim bursa ke grid) untuk menyaksikan drama Silly Season!
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              {transferHistory.map((tr) => (
+                <div
+                  key={tr.id}
+                  style={{
+                    background: 'var(--clr-bg-elevated)',
+                    border: '1px solid var(--clr-border-subtle)',
+                    borderLeft: `3px solid ${tr.toTeamColor || 'var(--rm-red)'}`,
+                    borderRadius: 'var(--rm-radius-sharp)',
+                    padding: '10px 14px',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: '12px',
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                      <span className="rm-tag rm-tag-info">Musim {tr.season}</span>
+                      <span
+                        className={`rm-tag ${
+                          tr.reason?.includes('Perang Saudara')
+                            ? 'rm-tag-danger'
+                            : tr.reason === 'Perpanjangan Kontrak'
+                            ? 'rm-tag-success'
+                            : 'rm-tag-purple'
+                        }`}
+                      >
+                        {tr.reason}
+                      </span>
+                      <strong style={{ fontSize: '13px', color: 'var(--clr-heading)' }}>{tr.driverName}</strong>
+                      <span style={{ fontSize: '12px', color: 'var(--clr-text-secondary)' }}>
+                        ({tr.fromTeamName} → <strong>{tr.toTeamName}</strong>)
+                      </span>
+                    </div>
+                    <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)', marginTop: '4px' }}>
+                      {tr.headline}
+                    </div>
+                  </div>
+                  <div className="rm-text-yellow" style={{ fontSize: '12px', fontWeight: 700 }}>
+                    Rating {tr.driverSkill} • {tr.contractSeasons} Musim
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {pageView === 'teams' && (
       <div className="rm-grid-split-teams">
         {/* Kolom Kiri: Daftar Tim */}
         <div ref={listTopRef} className="rm-detail-scroll-target">
@@ -277,35 +439,48 @@ export default function TeamsPage() {
 
             {/* Pembalap */}
             <div style={{ marginBottom: '16px' }}>
-              <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)', textTransform: 'uppercase', marginBottom: '6px', fontWeight: 700 }}>
-                Susunan Pembalap
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)', textTransform: 'uppercase', fontWeight: 700 }}>
+                  Susunan Pembalap ({activeTeam.drivers.length}/2)
+                </div>
+                {(seasonCivilWars[activeTeam.id] || 0) > 0 && (
+                  <span className="rm-tag rm-tag-danger" style={{ fontSize: '9px' }}>
+                    ⚠️ Konflik Internal ({seasonCivilWars[activeTeam.id]}x)
+                  </span>
+                )}
               </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                {activeTeam.drivers.map((d, idx) => (
-                  <div key={d.id} style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    gap: '8px',
-                    background: 'var(--clr-bg-elevated)',
-                    padding: '8px 10px',
-                    borderRadius: 'var(--rm-radius-sharp)'
-                  }}>
-                    <div>
-                      <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--clr-heading)' }}>
-                        #{idx + 1} {d.name} ({d.nationality})
+              {activeTeam.drivers.length === 0 ? (
+                <div style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', background: 'var(--clr-bg-elevated)', padding: '10px 12px', borderRadius: 'var(--rm-radius-sharp)', border: '1px dashed var(--clr-border-subtle)' }}>
+                  Slot 2 kursi kosong di bursa cadangan — otomatis merekrut 2 pembalap terbaik dari Bursa Free Agent saat tim ini diaktifkan ke grid balap.
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                  {activeTeam.drivers.map((d, idx) => (
+                    <div key={d.id} style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: '8px',
+                      background: 'var(--clr-bg-elevated)',
+                      padding: '8px 10px',
+                      borderRadius: 'var(--rm-radius-sharp)'
+                    }}>
+                      <div>
+                        <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--clr-heading)' }}>
+                          #{idx + 1} {d.name} ({d.nationality})
+                        </div>
+                        <div style={{ fontSize: '10px', color: 'var(--clr-text-secondary)', marginTop: '2px' }}>
+                          Karakter: <strong>{d.trait || 'Calm'}</strong> • Agresi: {d.aggression ?? 78} • Kontrak: <strong>{d.contractSeasonsLeft ?? 1} Musim</strong>
+                          {d.rivalId && driverNameById.get(d.rivalId) ? ` • Rival: ${driverNameById.get(d.rivalId)}` : ''}
+                        </div>
                       </div>
-                      <div style={{ fontSize: '10px', color: 'var(--clr-text-secondary)', marginTop: '2px' }}>
-                        Karakter: <strong>{d.trait || 'Calm'}</strong> • Agresi: {d.aggression ?? 78}
-                        {d.rivalId && driverNameById.get(d.rivalId) ? ` • Rival: ${driverNameById.get(d.rivalId)}` : ''}
-                      </div>
+                      <span className="rm-text-yellow" style={{ fontSize: '12px', fontWeight: 700, fontFeatureSettings: "'tnum' 1" }}>
+                        Rating: {d.skill}
+                      </span>
                     </div>
-                    <span className="rm-text-yellow" style={{ fontSize: '12px', fontWeight: 700, fontFeatureSettings: "'tnum' 1" }}>
-                      Rating: {d.skill}
-                    </span>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Tombol Aksi */}
@@ -389,6 +564,7 @@ export default function TeamsPage() {
           </div>
         )}
       </div>
+      )}
     </div>
   );
 }

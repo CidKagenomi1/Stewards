@@ -762,6 +762,7 @@ export const createRaceSlice = (set, get) => ({
     let nextRadioFeed = [...(liveRace.radioFeed || [])];
     let nextRivalries = { ...(liveRace.rivalries || {}) };
     let nextDramaHighlights = [...(liveRace.dramaHighlights || [])];
+    let nextSeasonCivilWars = { ...(state.seasonCivilWars || {}) };
     let nextRaceExcitement = simStep.nextRaceExcitement;
     let fineIncome = 0;
     let newTx = state.finances.recentTransactions;
@@ -1124,6 +1125,7 @@ export const createRaceSlice = (set, get) => ({
             teamName: tm1.teamName,
             suggestedSC: hasDebris ? 'Virtual Safety Car' : 'Green Flag',
           };
+          nextSeasonCivilWars[tm1.teamId] = (nextSeasonCivilWars[tm1.teamId] || 0) + 1;
           nextDramaHighlights = [
             {
               id: nextUid('dr'),
@@ -1331,6 +1333,7 @@ export const createRaceSlice = (set, get) => ({
       ...state,
       funds: state.funds + fineIncome,
       reputation: updatedReputation,
+      seasonCivilWars: nextSeasonCivilWars,
       finances: {
         ...state.finances,
         recentTransactions: newTx,
@@ -1376,6 +1379,7 @@ export const createRaceSlice = (set, get) => ({
     set({
       funds: intermediateState.funds,
       reputation: updatedReputation,
+      seasonCivilWars: nextSeasonCivilWars,
       finances: intermediateState.finances,
       liveRace: {
         ...intermediateState.liveRace,

@@ -32,10 +32,12 @@ function getLiveSectorState(sectorNum, flagStatus) {
   return { cls: 'green', label: 'CLEAR' };
 }
 
-function getDriverTrackPct(progressPct, gapToLeader, lapDuration) {
+function getDriverTrackPosition(lap, progressPct, gapToLeader, lapDuration) {
   const safeDur = Math.max(20, lapDuration || 72);
-  const raw = progressPct - ((gapToLeader || 0) / safeDur) * 100;
-  return ((raw % 100) + 100) % 100;
+  const continuousLap = (lap - 1) + progressPct / 100 - (gapToLeader || 0) / safeDur;
+  const lapBucket = Math.floor(continuousLap);
+  const trackPct = Math.min(100, Math.max(0, (continuousLap - lapBucket) * 100));
+  return { trackPct, lapBucket };
 }
 
 function getDriverShortCode(name) {
@@ -166,6 +168,7 @@ export default function LiveRaceControl({
 
           <div className="rm-lap-progress-track">
             <div
+              key={`prog-${liveRace.lap}`}
               className={`rm-lap-progress-fill rm-lap-progress-fill--${flagProgressVariant}`}
               style={{ width: `${progressPct}%` }}
             />
@@ -258,6 +261,7 @@ export default function LiveRaceControl({
             );
           })}
           <div
+            key={`lead-${liveRace.lap}`}
             className="rm-sector-lead-marker"
             style={{ left: `calc(${progressPct}% - 1px)` }}
             title={`Lead telemetry position: ${Math.round(progressPct)}%`}
@@ -272,7 +276,8 @@ export default function LiveRaceControl({
           <span className="rm-sector-lane-divider" style={{ left: '66.6667%' }} />
 
           {[...runningDrivers].reverse().map((d) => {
-            const trackPct = getDriverTrackPct(
+            const { trackPct, lapBucket } = getDriverTrackPosition(
+              liveRace.lap,
               progressPct,
               d.gapToLeader,
               liveRace.lapDuration
@@ -285,7 +290,7 @@ export default function LiveRaceControl({
 
             return (
               <div
-                key={d.id}
+                key={`${d.id}-${lapBucket}`}
                 className={`rm-track-driver-marker ${
                   isTop3 ? 'rm-track-driver-marker--top' : 'rm-track-driver-marker--dot'
                 } ${d.justPitted ? 'is-pit' : ''}`}

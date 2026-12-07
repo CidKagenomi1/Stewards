@@ -22,7 +22,8 @@ export const INITIAL_TEAMS = [
         consistency: 91,
         wetSkill: 90,
         trait: 'Aggressive',
-        rivalId: 'd3'
+        rivalId: 'd3',
+        contractSeasonsLeft: 2
       },
       {
         id: 'd2',
@@ -34,7 +35,8 @@ export const INITIAL_TEAMS = [
         consistency: 87,
         wetSkill: 84,
         trait: 'Calm',
-        rivalId: 'd1'
+        rivalId: 'd1',
+        contractSeasonsLeft: 1
       }
     ],
     complianceRating: 88,
@@ -65,7 +67,8 @@ export const INITIAL_TEAMS = [
         consistency: 90,
         wetSkill: 88,
         trait: 'Hothead',
-        rivalId: 'd1'
+        rivalId: 'd1',
+        contractSeasonsLeft: 3
       },
       {
         id: 'd4',
@@ -77,7 +80,8 @@ export const INITIAL_TEAMS = [
         consistency: 89,
         wetSkill: 85,
         trait: 'Tyre Whisperer',
-        rivalId: 'd6'
+        rivalId: 'd6',
+        contractSeasonsLeft: 1
       }
     ],
     complianceRating: 82,
@@ -108,7 +112,8 @@ export const INITIAL_TEAMS = [
         consistency: 94,
         wetSkill: 92,
         trait: 'Veteran',
-        rivalId: 'd15'
+        rivalId: 'd15',
+        contractSeasonsLeft: 1
       },
       {
         id: 'd6',
@@ -120,7 +125,8 @@ export const INITIAL_TEAMS = [
         consistency: 86,
         wetSkill: 89,
         trait: 'Qualifier',
-        rivalId: 'd4'
+        rivalId: 'd4',
+        contractSeasonsLeft: 2
       }
     ],
     complianceRating: 94,
@@ -151,7 +157,8 @@ export const INITIAL_TEAMS = [
         consistency: 90,
         wetSkill: 93,
         trait: 'Rain Master',
-        rivalId: 'd13'
+        rivalId: 'd13',
+        contractSeasonsLeft: 2
       },
       {
         id: 'd8',
@@ -163,7 +170,8 @@ export const INITIAL_TEAMS = [
         consistency: 81,
         wetSkill: 85,
         trait: 'Calm',
-        rivalId: 'd17'
+        rivalId: 'd17',
+        contractSeasonsLeft: 1
       }
     ],
     complianceRating: 98,
@@ -194,7 +202,8 @@ export const INITIAL_TEAMS = [
         consistency: 75,
         wetSkill: 74,
         trait: 'Hothead',
-        rivalId: 'd11'
+        rivalId: 'd11',
+        contractSeasonsLeft: 1
       },
       {
         id: 'd10',
@@ -206,7 +215,8 @@ export const INITIAL_TEAMS = [
         consistency: 77,
         wetSkill: 81,
         trait: 'Aggressive',
-        rivalId: 'd14'
+        rivalId: 'd14',
+        contractSeasonsLeft: 2
       }
     ],
     complianceRating: 90,
@@ -237,7 +247,8 @@ export const INITIAL_TEAMS = [
         consistency: 79,
         wetSkill: 80,
         trait: 'Qualifier',
-        rivalId: 'd9'
+        rivalId: 'd9',
+        contractSeasonsLeft: 2
       },
       {
         id: 'd12',
@@ -249,7 +260,8 @@ export const INITIAL_TEAMS = [
         consistency: 78,
         wetSkill: 76,
         trait: 'Rookie',
-        rivalId: 'd19'
+        rivalId: 'd19',
+        contractSeasonsLeft: 1
       }
     ],
     complianceRating: 96,
@@ -280,7 +292,8 @@ export const INITIAL_TEAMS = [
         consistency: 90,
         wetSkill: 89,
         trait: 'Tyre Whisperer',
-        rivalId: 'd7'
+        rivalId: 'd7',
+        contractSeasonsLeft: 2
       },
       {
         id: 'd14',
@@ -292,7 +305,8 @@ export const INITIAL_TEAMS = [
         consistency: 78,
         wetSkill: 84,
         trait: 'Hothead',
-        rivalId: 'd10'
+        rivalId: 'd10',
+        contractSeasonsLeft: 1
       }
     ],
     complianceRating: 91,
@@ -323,7 +337,8 @@ export const INITIAL_TEAMS = [
         consistency: 89,
         wetSkill: 91,
         trait: 'Aggressive',
-        rivalId: 'd5'
+        rivalId: 'd5',
+        contractSeasonsLeft: 3
       },
       {
         id: 'd16',
@@ -335,7 +350,8 @@ export const INITIAL_TEAMS = [
         consistency: 84,
         wetSkill: 88,
         trait: 'Rain Master',
-        rivalId: 'd15'
+        rivalId: 'd15',
+        contractSeasonsLeft: 1
       }
     ],
     complianceRating: 85,
@@ -366,7 +382,8 @@ export const INITIAL_TEAMS = [
         consistency: 88,
         wetSkill: 82,
         trait: 'Calm',
-        rivalId: 'd8'
+        rivalId: 'd8',
+        contractSeasonsLeft: 2
       },
       {
         id: 'd18',
@@ -378,7 +395,8 @@ export const INITIAL_TEAMS = [
         consistency: 80,
         wetSkill: 86,
         trait: 'Rain Master',
-        rivalId: 'd20'
+        rivalId: 'd20',
+        contractSeasonsLeft: 1
       }
     ],
     complianceRating: 95,
@@ -409,7 +427,8 @@ export const INITIAL_TEAMS = [
         consistency: 83,
         wetSkill: 81,
         trait: 'Qualifier',
-        rivalId: 'd12'
+        rivalId: 'd12',
+        contractSeasonsLeft: 2
       },
       {
         id: 'd20',
@@ -421,7 +440,8 @@ export const INITIAL_TEAMS = [
         consistency: 84,
         wetSkill: 83,
         trait: 'Tyre Whisperer',
-        rivalId: 'd18'
+        rivalId: 'd18',
+        contractSeasonsLeft: 1
       }
     ],
     complianceRating: 93,
@@ -441,20 +461,7 @@ export const INITIAL_TEAMS = [
     valuation: 78_000_000,
     budget: 54_000_000,
     performance: { engine: 79, aero: 78, reliability: 81, chassis: 79 },
-    drivers: [
-      {
-        id: 'd21',
-        name: 'Arya Pratama',
-        nationality: 'ID',
-        skill: 82,
-        salary: 3_500_000,
-        aggression: 84,
-        consistency: 82,
-        wetSkill: 94,
-        trait: 'Rain Master',
-        rivalId: 'd28'
-      }
-    ],
+    drivers: [],
     complianceRating: 94,
     activeLoopholes: [],
     owner: 'Nusantara Motorsport Syndicate',
@@ -472,20 +479,7 @@ export const INITIAL_TEAMS = [
     valuation: 72_000_000,
     budget: 50_000_000,
     performance: { engine: 80, aero: 76, reliability: 74, chassis: 78 },
-    drivers: [
-      {
-        id: 'd22',
-        name: 'Gabriel Costa',
-        nationality: 'BR',
-        skill: 81,
-        salary: 3_200_000,
-        aggression: 95,
-        consistency: 71,
-        wetSkill: 86,
-        trait: 'Hothead',
-        rivalId: 'd30'
-      }
-    ],
+    drivers: [],
     complianceRating: 87,
     activeLoopholes: [],
     owner: 'Rio Racing Ventures',
@@ -503,20 +497,7 @@ export const INITIAL_TEAMS = [
     valuation: 82_000_000,
     budget: 58_000_000,
     performance: { engine: 78, aero: 80, reliability: 87, chassis: 79 },
-    drivers: [
-      {
-        id: 'd23',
-        name: 'Noah Tremblay',
-        nationality: 'CA',
-        skill: 79,
-        salary: 3_100_000,
-        aggression: 65,
-        consistency: 89,
-        wetSkill: 84,
-        trait: 'Calm',
-        rivalId: 'd25'
-      }
-    ],
+    drivers: [],
     complianceRating: 97,
     activeLoopholes: [],
     owner: 'Montreal Track Partners',
@@ -534,20 +515,7 @@ export const INITIAL_TEAMS = [
     valuation: 88_000_000,
     budget: 68_000_000,
     performance: { engine: 82, aero: 77, reliability: 76, chassis: 78 },
-    drivers: [
-      {
-        id: 'd24',
-        name: 'Tariq Al-Mansoor',
-        nationality: 'AE',
-        skill: 80,
-        salary: 4_000_000,
-        aggression: 89,
-        consistency: 76,
-        wetSkill: 68,
-        trait: 'Aggressive',
-        rivalId: 'd26'
-      }
-    ],
+    drivers: [],
     complianceRating: 89,
     activeLoopholes: [],
     owner: 'Oasis Sovereign Racing',
@@ -565,20 +533,7 @@ export const INITIAL_TEAMS = [
     valuation: 74_000_000,
     budget: 52_000_000,
     performance: { engine: 77, aero: 78, reliability: 83, chassis: 77 },
-    drivers: [
-      {
-        id: 'd25',
-        name: 'Diego Alvarez',
-        nationality: 'MX',
-        skill: 79,
-        salary: 2_900_000,
-        aggression: 73,
-        consistency: 85,
-        wetSkill: 78,
-        trait: 'Tyre Whisperer',
-        rivalId: 'd23'
-      }
-    ],
+    drivers: [],
     complianceRating: 92,
     activeLoopholes: [],
     owner: 'Grupo Veloz Mexico',
@@ -596,20 +551,7 @@ export const INITIAL_TEAMS = [
     valuation: 68_000_000,
     budget: 48_000_000,
     performance: { engine: 76, aero: 77, reliability: 78, chassis: 76 },
-    drivers: [
-      {
-        id: 'd26',
-        name: 'Javier Navarro',
-        nationality: 'ES',
-        skill: 78,
-        salary: 2_700_000,
-        aggression: 88,
-        consistency: 74,
-        wetSkill: 79,
-        trait: 'Aggressive',
-        rivalId: 'd24'
-      }
-    ],
+    drivers: [],
     complianceRating: 91,
     activeLoopholes: [],
     owner: 'Madrid Competition SL',
@@ -627,20 +569,7 @@ export const INITIAL_TEAMS = [
     valuation: 60_000_000,
     budget: 44_000_000,
     performance: { engine: 75, aero: 76, reliability: 80, chassis: 75 },
-    drivers: [
-      {
-        id: 'd27',
-        name: 'Antoine Moreau',
-        nationality: 'FR',
-        skill: 76,
-        salary: 2_200_000,
-        aggression: 82,
-        consistency: 70,
-        wetSkill: 77,
-        trait: 'Rookie',
-        rivalId: 'd29'
-      }
-    ],
+    drivers: [],
     complianceRating: 95,
     activeLoopholes: [],
     owner: 'Lyon Privateer Club',
@@ -658,20 +587,7 @@ export const INITIAL_TEAMS = [
     valuation: 84_000_000,
     budget: 60_000_000,
     performance: { engine: 81, aero: 79, reliability: 84, chassis: 80 },
-    drivers: [
-      {
-        id: 'd28',
-        name: 'Min-Jun Park',
-        nationality: 'KR',
-        skill: 81,
-        salary: 3_600_000,
-        aggression: 79,
-        consistency: 83,
-        wetSkill: 82,
-        trait: 'Qualifier',
-        rivalId: 'd21'
-      }
-    ],
+    drivers: [],
     complianceRating: 96,
     activeLoopholes: [],
     owner: 'Han River Mobility',
@@ -689,20 +605,7 @@ export const INITIAL_TEAMS = [
     valuation: 52_000_000,
     budget: 40_000_000,
     performance: { engine: 74, aero: 74, reliability: 73, chassis: 75 },
-    drivers: [
-      {
-        id: 'd29',
-        name: "Connor O'Brien",
-        nationality: 'IE',
-        skill: 76,
-        salary: 2_000_000,
-        aggression: 96,
-        consistency: 68,
-        wetSkill: 88,
-        trait: 'Hothead',
-        rivalId: 'd27'
-      }
-    ],
+    drivers: [],
     complianceRating: 86,
     activeLoopholes: [],
     owner: 'Dublin Racing Co-op',
@@ -720,20 +623,7 @@ export const INITIAL_TEAMS = [
     valuation: 50_000_000,
     budget: 38_000_000,
     performance: { engine: 73, aero: 75, reliability: 75, chassis: 74 },
-    drivers: [
-      {
-        id: 'd30',
-        name: 'Mateo Fernandez',
-        nationality: 'AR',
-        skill: 75,
-        salary: 1_800_000,
-        aggression: 86,
-        consistency: 69,
-        wetSkill: 75,
-        trait: 'Rookie',
-        rivalId: 'd22'
-      }
-    ],
+    drivers: [],
     complianceRating: 90,
     activeLoopholes: [],
     owner: 'Buenos Aires Speed Club',
@@ -741,6 +631,149 @@ export const INITIAL_TEAMS = [
     forSale: true,
     askingPrice: 45_000_000,
     licenseActive: false
+  }
+];
+
+export const INITIAL_FREE_AGENTS = [
+  {
+    id: 'd21',
+    name: 'Arya Pratama',
+    nationality: 'ID',
+    skill: 84,
+    salary: 3_800_000,
+    aggression: 84,
+    consistency: 83,
+    wetSkill: 94,
+    trait: 'Rain Master',
+    rivalId: 'd28',
+    contractSeasonsLeft: 0,
+    formerTeamName: null
+  },
+  {
+    id: 'd22',
+    name: 'Gabriel Costa',
+    nationality: 'BR',
+    skill: 82,
+    salary: 3_400_000,
+    aggression: 95,
+    consistency: 73,
+    wetSkill: 86,
+    trait: 'Hothead',
+    rivalId: 'd30',
+    contractSeasonsLeft: 0,
+    formerTeamName: null
+  },
+  {
+    id: 'd23',
+    name: 'Noah Tremblay',
+    nationality: 'CA',
+    skill: 80,
+    salary: 3_100_000,
+    aggression: 65,
+    consistency: 89,
+    wetSkill: 84,
+    trait: 'Calm',
+    rivalId: 'd25',
+    contractSeasonsLeft: 0,
+    formerTeamName: null
+  },
+  {
+    id: 'd24',
+    name: 'Tariq Al-Mansoor',
+    nationality: 'AE',
+    skill: 81,
+    salary: 4_000_000,
+    aggression: 89,
+    consistency: 76,
+    wetSkill: 68,
+    trait: 'Aggressive',
+    rivalId: 'd26',
+    contractSeasonsLeft: 0,
+    formerTeamName: null
+  },
+  {
+    id: 'd25',
+    name: 'Diego Alvarez',
+    nationality: 'MX',
+    skill: 79,
+    salary: 2_900_000,
+    aggression: 73,
+    consistency: 85,
+    wetSkill: 78,
+    trait: 'Tyre Whisperer',
+    rivalId: 'd23',
+    contractSeasonsLeft: 0,
+    formerTeamName: null
+  },
+  {
+    id: 'd26',
+    name: 'Javier Navarro',
+    nationality: 'ES',
+    skill: 78,
+    salary: 2_700_000,
+    aggression: 88,
+    consistency: 74,
+    wetSkill: 79,
+    trait: 'Aggressive',
+    rivalId: 'd24',
+    contractSeasonsLeft: 0,
+    formerTeamName: null
+  },
+  {
+    id: 'd27',
+    name: 'Antoine Moreau',
+    nationality: 'FR',
+    skill: 77,
+    salary: 2_200_000,
+    aggression: 82,
+    consistency: 72,
+    wetSkill: 77,
+    trait: 'Rookie',
+    rivalId: 'd29',
+    contractSeasonsLeft: 0,
+    formerTeamName: null
+  },
+  {
+    id: 'd28',
+    name: 'Min-Jun Park',
+    nationality: 'KR',
+    skill: 83,
+    salary: 3_600_000,
+    aggression: 79,
+    consistency: 84,
+    wetSkill: 82,
+    trait: 'Qualifier',
+    rivalId: 'd21',
+    contractSeasonsLeft: 0,
+    formerTeamName: null
+  },
+  {
+    id: 'd29',
+    name: "Connor O'Brien",
+    nationality: 'IE',
+    skill: 77,
+    salary: 2_100_000,
+    aggression: 96,
+    consistency: 69,
+    wetSkill: 88,
+    trait: 'Hothead',
+    rivalId: 'd27',
+    contractSeasonsLeft: 0,
+    formerTeamName: null
+  },
+  {
+    id: 'd30',
+    name: 'Mateo Fernandez',
+    nationality: 'AR',
+    skill: 76,
+    salary: 1_900_000,
+    aggression: 86,
+    consistency: 70,
+    wetSkill: 75,
+    trait: 'Rookie',
+    rivalId: 'd22',
+    contractSeasonsLeft: 0,
+    formerTeamName: null
   }
 ];
 

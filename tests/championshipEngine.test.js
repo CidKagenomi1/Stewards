@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import worldCircuitsData from '../src/data/worldCircuits.json' with { type: 'json' };
-import { INITIAL_TEAMS } from '../src/store/initialState.js';
+import { INITIAL_TEAMS, INITIAL_FREE_AGENTS } from '../src/store/initialState.js';
 import {
   DEFAULT_SEASON_ROUNDS,
   SEASON_CALENDAR_PRESETS,
@@ -187,23 +187,32 @@ describe('championshipEngine', () => {
     assert.equal(afterRace2.driverStandings[0].driverId, d3.driverId);
   });
 
-  it('configures 20 unique teams (10 Factory 2-car + 10 Privateer 1-car) and 30 unique drivers with traits', () => {
+  it('configures 20 unique teams (10 active 2-car + 10 reserve 0-car) and 30 total unique drivers (20 active + 10 free agents)', () => {
     assert.equal(INITIAL_TEAMS.length, 20);
-    const factoryTeams = INITIAL_TEAMS.filter((t) => t.tier === 'Factory');
-    const privateerTeams = INITIAL_TEAMS.filter((t) => t.tier === 'Privateer');
-    assert.equal(factoryTeams.length, 10);
-    assert.equal(privateerTeams.length, 10);
-    assert.equal(INITIAL_TEAMS.filter((t) => t.licenseActive).length, 10);
-    assert.equal(INITIAL_TEAMS.filter((t) => !t.licenseActive && t.forSale).length, 10);
+    const activeTeams = INITIAL_TEAMS.filter((t) => t.licenseActive);
+    const reserveTeams = INITIAL_TEAMS.filter((t) => !t.licenseActive && t.forSale);
+    assert.equal(activeTeams.length, 10);
+    assert.equal(reserveTeams.length, 10);
 
-    const allDrivers = INITIAL_TEAMS.flatMap((t) => t.drivers);
-    assert.equal(allDrivers.length, 30);
+    activeTeams.forEach((t) => {
+      assert.equal(t.drivers.length, 2);
+    });
+    reserveTeams.forEach((t) => {
+      assert.equal(t.drivers.length, 0);
+    });
+
+    const activeDrivers = INITIAL_TEAMS.flatMap((t) => t.drivers);
+    assert.equal(activeDrivers.length, 20);
+    assert.equal(INITIAL_FREE_AGENTS.length, 10);
+
+    const allDrivers = [...activeDrivers, ...INITIAL_FREE_AGENTS];
     assert.equal(new Set(INITIAL_TEAMS.map((t) => t.id)).size, 20);
     assert.equal(new Set(allDrivers.map((d) => d.id)).size, 30);
     allDrivers.forEach((drv) => {
       assert.ok(typeof drv.trait === 'string' && drv.trait.length > 0);
       assert.ok(typeof drv.aggression === 'number');
       assert.ok(typeof drv.wetSkill === 'number');
+      assert.ok(typeof drv.contractSeasonsLeft === 'number');
     });
   });
 

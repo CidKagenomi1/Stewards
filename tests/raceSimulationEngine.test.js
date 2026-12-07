@@ -213,9 +213,9 @@ describe('raceSimulationEngine (G2 & G3)', () => {
     assert.equal(zeroPoints.classification[0].totalPoints, 0);
   });
 
-  it('simulates full 30-driver grid cleanly and reports mechanicalDnfs with varied reasons', () => {
+  it('simulates full active 20-driver grid cleanly and reports mechanicalDnfs with varied reasons', () => {
     const grid = createTestGrid();
-    assert.equal(grid.length, 30);
+    assert.equal(grid.length, 20);
 
     const step = simulateRaceLap({
       drivers: grid,
@@ -237,7 +237,7 @@ describe('raceSimulationEngine (G2 & G3)', () => {
       rng: () => 0.05,
     });
 
-    assert.equal(step.drivers.length, 30);
+    assert.equal(step.drivers.length, 20);
     assert.ok(step.mechanicalDnfs.length >= 1);
     assert.ok(typeof step.mechanicalDnfs[0].reason === 'string' && step.mechanicalDnfs[0].reason.length > 0);
   });

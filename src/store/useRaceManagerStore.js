@@ -1,7 +1,13 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import worldCircuitsData from '../data/worldCircuits.json';
-import { INITIAL_TEAMS, INITIAL_REGULATIONS, INITIAL_RACE_SETUP, MAX_ACTIVE_GRID_TEAMS } from './initialState.js';
+import {
+  INITIAL_TEAMS,
+  INITIAL_FREE_AGENTS,
+  INITIAL_REGULATIONS,
+  INITIAL_RACE_SETUP,
+  MAX_ACTIVE_GRID_TEAMS,
+} from './initialState.js';
 import {
   DEFAULT_SEASON_ROUNDS,
   buildSeasonCalendar,
@@ -22,7 +28,7 @@ export const useRaceManagerStore = create(
     }),
     {
       name: 'race_manager_save',
-      version: 10,
+      version: 11,
       partialize: (state) => {
         const { circuits: _circuits, ...rest } = state;
         return rest;
@@ -303,6 +309,92 @@ export const useRaceManagerStore = create(
             unlockedCircuits: Array.isArray(nextState.unlockedCircuits)
               ? nextState.unlockedCircuits
               : [],
+          };
+        }
+
+        if (version < 11) {
+          const currentTeams = Array.isArray(nextState.teams) && nextState.teams.length > 0
+            ? nextState.teams
+            : INITIAL_TEAMS;
+          const activeDriverIds = new Set();
+          const poolMap = new Map();
+
+          // Existing free agents first
+          if (Array.isArray(nextState.freeAgents)) {
+            nextState.freeAgents.forEach((d) => {
+              if (d?.id) poolMap.set(d.id, { ...d, contractSeasonsLeft: 0 });
+            });
+          }
+
+          // Clear drivers from inactive teams and move them to free agents
+          const cleanedTeams = currentTeams.map((team) => {
+            if (!team.licenseActive) {
+              (team.drivers || []).forEach((d) => {
+                if (d?.id && !poolMap.has(d.id)) {
+                  poolMap.set(d.id, {
+                    ...d,
+                    contractSeasonsLeft: 0,
+                    formerTeamName: team.name,
+                  });
+                }
+              });
+              return { ...team, drivers: [] };
+            }
+            const driversWithContracts = (team.drivers || []).map((d, idx) => {
+              if (d?.id) activeDriverIds.add(d.id);
+              return {
+                ...d,
+                contractSeasonsLeft: d.contractSeasonsLeft ?? (idx === 0 ? 2 : 1),
+              };
+            });
+            return { ...team, drivers: driversWithContracts };
+          });
+
+          // Ensure all INITIAL_FREE_AGENTS not already on an active team exist in pool
+          INITIAL_FREE_AGENTS.forEach((fa) => {
+            if (!activeDriverIds.has(fa.id) && !poolMap.has(fa.id)) {
+              poolMap.set(fa.id, { ...fa });
+            }
+          });
+
+          const sortedPool = Array.from(poolMap.values()).sort(
+            (a, b) => (b.skill || 75) - (a.skill || 75)
+          );
+
+          // Ensure every active team has 2 drivers
+          const balancedTeams = cleanedTeams.map((team) => {
+            if (!team.licenseActive) return team;
+            const nextDrivers = [...(team.drivers || [])];
+            while (nextDrivers.length < 2 && sortedPool.length > 0) {
+              const signed = sortedPool.shift();
+              activeDriverIds.add(signed.id);
+              nextDrivers.push({
+                ...signed,
+                contractSeasonsLeft: 2,
+              });
+            }
+            return { ...team, drivers: nextDrivers };
+          });
+
+          const activeOnly = balancedTeams.filter((t) => t.licenseActive);
+          nextState = {
+            ...nextState,
+            teams: balancedTeams,
+            freeAgents: sortedPool,
+            transferHistory: Array.isArray(nextState.transferHistory)
+              ? nextState.transferHistory
+              : [],
+            seasonCivilWars:
+              nextState.seasonCivilWars && typeof nextState.seasonCivilWars === 'object'
+                ? nextState.seasonCivilWars
+                : {},
+            constructorStandings:
+              Array.isArray(nextState.constructorStandings) &&
+              nextState.constructorStandings.length > 0
+                ? nextState.constructorStandings.filter((c) =>
+                    activeOnly.some((t) => t.id === c.teamId)
+                  )
+                : createInitialConstructorStandings(activeOnly),
           };
         }
 

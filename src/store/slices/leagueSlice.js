@@ -1,6 +1,7 @@
 import worldCircuitsData from '../../data/worldCircuits.json';
 import {
   INITIAL_TEAMS,
+  INITIAL_FREE_AGENTS,
   INITIAL_ISSUES,
   INITIAL_FINANCES,
   INITIAL_REGULATIONS,
@@ -21,6 +22,11 @@ import {
   sortConstructorStandings,
 } from '../../engine/championshipEngine.js';
 import { getTeamResaleInfo } from '../../engine/raceSimulationEngine.js';
+import {
+  ensureTeamHasTwoDrivers,
+  releaseTeamDriversToMarket,
+  runOffSeasonDriverMarket,
+} from '../../engine/driverMarketEngine.js';
 import { useRaceTimerStore } from '../useRaceTimerStore.js';
 
 export const createLeagueSlice = (set, get) => ({
@@ -35,8 +41,8 @@ export const createLeagueSlice = (set, get) => ({
   calendar: buildSeasonCalendar(worldCircuitsData, 1, DEFAULT_SEASON_ROUNDS),
   currentRoundIndex: 0,
   seasonFinished: false,
-  driverStandings: createInitialDriverStandings(INITIAL_TEAMS),
-  constructorStandings: createInitialConstructorStandings(INITIAL_TEAMS),
+  driverStandings: createInitialDriverStandings(INITIAL_TEAMS.filter((t) => t.licenseActive)),
+  constructorStandings: createInitialConstructorStandings(INITIAL_TEAMS.filter((t) => t.licenseActive)),
   championshipHistory: [],
 
   // ── League Financials, Regulations, Teams & Issues ──
@@ -46,6 +52,9 @@ export const createLeagueSlice = (set, get) => ({
   unlockedCircuits: [],
   characteristics: INITIAL_CHARACTERISTICS,
   teams: INITIAL_TEAMS,
+  freeAgents: INITIAL_FREE_AGENTS,
+  transferHistory: [],
+  seasonCivilWars: {},
   issues: INITIAL_ISSUES,
   newsFeed: INITIAL_NEWS_FEED,
 
@@ -336,10 +345,50 @@ export const createLeagueSlice = (set, get) => ({
       return false;
     }
 
+    let nextFreeAgents = state.freeAgents || [];
+    let updatedTeams = state.teams;
+    let newsAddition = null;
+
+    if (target.licenseActive) {
+      // Moving active team to market reserve -> release its 2 drivers to Free Agents
+      const rel = releaseTeamDriversToMarket(target, nextFreeAgents);
+      nextFreeAgents = rel.freeAgents;
+      updatedTeams = state.teams.map((t) =>
+        t.id === teamId
+          ? { ...rel.updatedTeam, licenseActive: false, forSale: t.isOwnedByPlayer ? false : true }
+          : t
+      );
+      if (rel.releasedDrivers.length > 0) {
+        newsAddition = {
+          id: 'news_rel_' + Date.now(),
+          week: state.racesCompleted + 1,
+          headline: `${target.name} Masuk Bursa: ${rel.releasedDrivers.map((d) => d.name).join(' & ')} Jadi Free Agent`,
+          category: 'Silly Season',
+          content: `Setelah ${target.name} dipindahkan ke bursa cadangan, kedua pembalapnya resmi berstatus bebas kontrak.`,
+        };
+      }
+    } else {
+      // Activating market team -> sign top 2 Free Agents immediately
+      const signedRes = ensureTeamHasTwoDrivers(target, nextFreeAgents);
+      nextFreeAgents = signedRes.remainingFreeAgents;
+      updatedTeams = state.teams.map((t) =>
+        t.id === teamId ? { ...signedRes.updatedTeam, licenseActive: true } : t
+      );
+      if (signedRes.signedDrivers.length > 0) {
+        newsAddition = {
+          id: 'news_sign_' + Date.now(),
+          week: state.racesCompleted + 1,
+          headline: `${target.name} Resmi Masuk Grid & Rekrut ${signedRes.signedDrivers.map((d) => d.name).join(' & ')}!`,
+          category: 'Silly Season',
+          content: `${target.name} langsung mengisi 2 kursi balapnya dari bursa Free Agent sebelum seri berikutnya.`,
+        };
+      }
+    }
+
     set({
-      teams: state.teams.map((t) =>
-        t.id === teamId ? { ...t, licenseActive: !t.licenseActive } : t
-      ),
+      teams: updatedTeams,
+      freeAgents: nextFreeAgents,
+      newsFeed: newsAddition ? [newsAddition, ...state.newsFeed] : state.newsFeed,
     });
     return true;
   },
@@ -676,13 +725,28 @@ export const createLeagueSlice = (set, get) => ({
 
     useRaceTimerStore.getState().resetLapElapsed();
 
+    const marketResult = runOffSeasonDriverMarket({
+      teams: state.teams,
+      freeAgents: state.freeAgents || [],
+      driverStandings: state.driverStandings,
+      constructorStandings: state.constructorStandings,
+      seasonCivilWars: state.seasonCivilWars || {},
+      season: state.season,
+    });
+
+    const activeNextTeams = marketResult.teams.filter((t) => t.licenseActive);
+
     set({
       season: nextSeason,
       calendar: nextCalendar,
       currentRoundIndex: 0,
       seasonFinished: false,
-      driverStandings: createInitialDriverStandings(state.teams),
-      constructorStandings: createInitialConstructorStandings(state.teams),
+      teams: marketResult.teams,
+      freeAgents: marketResult.freeAgents,
+      transferHistory: [...marketResult.transfers, ...(state.transferHistory || [])].slice(0, 40),
+      seasonCivilWars: {},
+      driverStandings: createInitialDriverStandings(activeNextTeams),
+      constructorStandings: createInitialConstructorStandings(activeNextTeams),
       championshipHistory: [historyEntry, ...(state.championshipHistory || [])],
       selectedCircuitId: firstCircuit?.id || 'monza',
       raceSetup: {
@@ -707,6 +771,7 @@ export const createLeagueSlice = (set, get) => ({
           category: 'Official',
           content: `Setelah penobatan ${topDriver?.name || 'Juara Dunia'} & ${topConstructor?.teamName || 'Juara Konstruktor'} di Musim ${state.season}, kalender Musim ${nextSeason} akan dibuka di ${firstCircuit?.name || 'sirkuit pembuka'}.`,
         },
+        ...marketResult.newsItems,
         ...state.newsFeed,
       ],
     });
