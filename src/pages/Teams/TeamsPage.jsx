@@ -370,22 +370,16 @@ export default function TeamsPage() {
                           if (e.key === 'Enter') commitRename();
                           if (e.key === 'Escape') setIsEditingName(false);
                         }}
-                        autoFocus
+                        className="rm-input"
                         style={{
                           flex: '1 1 180px',
-                          padding: '6px 10px',
-                          fontSize: '14px',
                           fontWeight: 700,
-                          background: 'var(--clr-bg-elevated)',
-                          color: 'var(--clr-heading)',
-                          border: '1px solid var(--clr-border-focus, var(--rm-red))',
-                          borderRadius: 'var(--rm-radius-sharp)',
                         }}
                       />
-                      <button type="button" className="rm-btn rm-btn-primary" onClick={commitRename} style={{ padding: '6px 10px', fontSize: '11px' }}>
+                      <button type="button" className="rm-btn rm-btn-primary" onClick={commitRename} style={{ padding: '8px 12px', fontSize: '12px' }}>
                         Simpan
                       </button>
-                      <button type="button" className="rm-btn rm-btn-outline" onClick={() => setIsEditingName(false)} style={{ padding: '6px 10px', fontSize: '11px' }}>
+                      <button type="button" className="rm-btn rm-btn-outline" onClick={() => setIsEditingName(false)} style={{ padding: '8px 12px', fontSize: '12px' }}>
                         Batal
                       </button>
                     </div>

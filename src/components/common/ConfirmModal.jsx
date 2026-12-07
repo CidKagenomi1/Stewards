@@ -80,7 +80,7 @@ export default function ConfirmModal({
           {message}
         </p>
 
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', flexWrap: 'wrap' }}>
+        <div className="rm-modal-actions">
           <button type="button" className="rm-btn rm-btn-outline" onClick={onCancel}>
             {cancelLabel}
           </button>
@@ -88,7 +88,6 @@ export default function ConfirmModal({
             type="button"
             className={`rm-btn ${variant === 'danger' ? 'rm-btn-danger' : 'rm-btn-primary'}`}
             onClick={onConfirm}
-            autoFocus
           >
             {confirmLabel}
           </button>

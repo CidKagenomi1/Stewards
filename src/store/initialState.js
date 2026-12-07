@@ -922,8 +922,23 @@ export const INITIAL_RACE_SETUP = {
   sprintRace: false
 };
 
+export const INITIAL_WEEKEND_STATE = {
+  roundKey: null,
+  sprintWeekend: false,
+  currentStepIndex: 0,
+  sessions: ['qualifying', 'race'],
+  activeQualifying: null,
+  sprintGrid: null,
+  gpGrid: null,
+  sprintResult: null,
+  qualifyingResult: null,
+  sprintQualifyingResult: null,
+};
+
 export const INITIAL_LIVE_RACE = {
   sessionMode: 'season',
+  raceType: 'gp', // 'gp' | 'sprint'
+  weekendRecap: null,
   isRacing: false,
   isFinished: false,
   isPaused: false,

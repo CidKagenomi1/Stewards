@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useRaceManagerStore } from '../../store/useRaceManagerStore.js';
 import Icon from '../../components/common/Icon.jsx';
@@ -71,6 +71,7 @@ export default function RegulationsPage() {
   const [showSaveForm, setShowSaveForm] = useState(false);
   const [presetName, setPresetName] = useState('');
   const [ratifyNotice, setRatifyNotice] = useState('');
+  const telemetryPanelRef = useRef(null);
 
   useEffect(() => {
     setDraft({ ...regulations });
@@ -332,17 +333,23 @@ export default function RegulationsPage() {
 
       {/* Compact sticky strip on narrow/mobile screens */}
       <div className="rm-mobile-tele-strip">
-        <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', fontWeight: 700, fontFamily: 'var(--font-heading)' }}>
+        <button
+          type="button"
+          className="rm-mobile-tele-summary-btn"
+          onClick={() => telemetryPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+          title="Lihat panel lengkap Telemetri & Politik Paddock"
+        >
           <span className="rm-text-yellow">Top Speed {telemetry.topSpeedKmh} km/h</span>
           <span>Akustik {telemetry.acousticDb} dB</span>
           <span>DNF {telemetry.dnfRiskPct}%</span>
           <span>Konsensus {paddock.overallConsensus}%</span>
-        </div>
+          <span className="rm-mobile-tele-jump">Detail ↓</span>
+        </button>
         {isDirty && (
           <button
             type="button"
             className={`rm-btn ${paddock.needsVeto ? 'rm-btn-danger' : 'rm-btn-primary'}`}
-            style={{ fontSize: '11px', padding: '5px 10px' }}
+            style={{ fontSize: '12px', padding: '6px 12px', minHeight: '36px' }}
             onClick={() => handleRatify(paddock.needsVeto)}
           >
             {paddock.needsVeto ? 'Executive Veto' : `Sahkan (${changedKeys.length})`}
@@ -405,17 +412,19 @@ export default function RegulationsPage() {
         </div>
 
         {/* Sticky Live Telemetry & Paddock Politics Sidebar */}
-        <RegulationTelemetryPanel
-          telemetry={telemetry}
-          baselineTelemetry={baselineTelemetry}
-          paddock={paddock}
-          baselinePaddock={baselinePaddock}
-          regulations={draft}
-          isDirty={isDirty}
-          changedCount={changedKeys.length}
-          onRatify={handleRatify}
-          onResetDraft={() => setDraft({ ...regulations })}
-        />
+        <div ref={telemetryPanelRef} className="rm-detail-scroll-target">
+          <RegulationTelemetryPanel
+            telemetry={telemetry}
+            baselineTelemetry={baselineTelemetry}
+            paddock={paddock}
+            baselinePaddock={baselinePaddock}
+            regulations={draft}
+            isDirty={isDirty}
+            changedCount={changedKeys.length}
+            onRatify={handleRatify}
+            onResetDraft={() => setDraft({ ...regulations })}
+          />
+        </div>
       </div>
     </div>
   );

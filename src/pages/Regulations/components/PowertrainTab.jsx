@@ -456,7 +456,7 @@ export default function PowertrainTab({ regulations, updateRegulation, applyPatc
             columns={3}
           />
 
-          <div className="rm-toggle-row">
+          <label className="rm-toggle-row">
             <div>
               <div style={{ fontWeight: 600, fontSize: '13px', color: 'var(--clr-heading)' }}>
                 Refueling Saat Pit Stop
@@ -472,7 +472,7 @@ export default function PowertrainTab({ regulations, updateRegulation, applyPatc
               onChange={(e) => updateRegulation('refuelingPermitted', e.target.checked)}
               className="rm-checkbox"
             />
-          </div>
+          </label>
         </div>
       </div>
 
@@ -483,6 +483,8 @@ export default function PowertrainTab({ regulations, updateRegulation, applyPatc
               display: 'flex',
               justifyContent: 'space-between',
               alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: '8px',
               marginBottom: '14px',
               borderBottom: '1px solid var(--clr-border-subtle)',
               paddingBottom: '10px',
@@ -510,7 +512,7 @@ export default function PowertrainTab({ regulations, updateRegulation, applyPatc
 
             <div className={`rm-grid-2 ${isElectric ? 'rm-section-disabled' : ''}`}>
               <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '6px' }}>
                   <span style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', fontWeight: 700 }}>
                     Batas Aliran Bahan Bakar (Fuel Flow)
                   </span>
@@ -539,7 +541,7 @@ export default function PowertrainTab({ regulations, updateRegulation, applyPatc
                   onChange={(e) => updateRegulation('fuelFlowLimitKgH', Number(e.target.value))}
                   className="rm-range"
                 />
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: 'var(--clr-text-muted)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px', fontSize: '11px', color: 'var(--clr-text-muted)' }}>
                   <span>85 kg/h (Irit)</span>
                   <span>105 kg/h (FIA)</span>
                   <span>160 kg/h (Maks)</span>

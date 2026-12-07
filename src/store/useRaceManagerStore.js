@@ -6,6 +6,7 @@ import {
   INITIAL_FREE_AGENTS,
   INITIAL_REGULATIONS,
   INITIAL_RACE_SETUP,
+  INITIAL_WEEKEND_STATE,
   MAX_ACTIVE_GRID_TEAMS,
 } from './initialState.js';
 import {
@@ -28,7 +29,7 @@ export const useRaceManagerStore = create(
     }),
     {
       name: 'race_manager_save',
-      version: 11,
+      version: 12,
       partialize: (state) => {
         const { circuits: _circuits, ...rest } = state;
         return rest;
@@ -395,6 +396,20 @@ export const useRaceManagerStore = create(
                     activeOnly.some((t) => t.id === c.teamId)
                   )
                 : createInitialConstructorStandings(activeOnly),
+          };
+        }
+
+        if (version < 12) {
+          nextState = {
+            ...nextState,
+            weekendState: nextState.weekendState || INITIAL_WEEKEND_STATE,
+            liveRace: nextState.liveRace
+              ? {
+                  ...nextState.liveRace,
+                  raceType: nextState.liveRace.raceType || 'gp',
+                  weekendRecap: nextState.liveRace.weekendRecap ?? null,
+                }
+              : nextState.liveRace,
           };
         }
 

@@ -228,12 +228,12 @@ export default function StandingsPage() {
                 <tr>
                   <th>POS</th>
                   <th>PEMBALAP</th>
-                  <th>KONSTRUKTOR</th>
-                  <th className="rm-col-num">SERI</th>
-                  <th className="rm-col-num">MENANG</th>
-                  <th className="rm-col-num">PODIUM</th>
-                  <th className="rm-col-num">FL</th>
-                  <th className="rm-col-num">DNF</th>
+                  <th className="rm-col-hide-mobile">KONSTRUKTOR</th>
+                  <th className="rm-col-num rm-col-hide-xs">SERI</th>
+                  <th className="rm-col-num rm-col-hide-xs">MENANG</th>
+                  <th className="rm-col-num rm-col-hide-xs">PODIUM</th>
+                  <th className="rm-col-num rm-col-hide-mobile">FL</th>
+                  <th className="rm-col-num rm-col-hide-mobile">DNF</th>
                   <th className="rm-col-num">GAP</th>
                   <th className="rm-col-num">POIN</th>
                 </tr>
@@ -254,18 +254,21 @@ export default function StandingsPage() {
                           <div className="rm-livery-bar" style={{ background: driver.teamColor }} />
                           <div>
                             <div className="rm-standings-primary">{driver.name}</div>
-                            <div className="rm-standings-secondary">{driver.nationality}</div>
+                            <div className="rm-standings-secondary">
+                              {driver.nationality}
+                              <span className="rm-standings-mobile-team"> • {driver.teamName}</span>
+                            </div>
                           </div>
                         </div>
                       </td>
-                      <td className="rm-standings-team">{driver.teamName}</td>
-                      <td className="rm-col-num">{driver.races}</td>
-                      <td className="rm-col-num">{driver.wins}</td>
-                      <td className="rm-col-num">{driver.podiums}</td>
-                      <td className="rm-col-num">
+                      <td className="rm-standings-team rm-col-hide-mobile">{driver.teamName}</td>
+                      <td className="rm-col-num rm-col-hide-xs">{driver.races}</td>
+                      <td className="rm-col-num rm-col-hide-xs">{driver.wins}</td>
+                      <td className="rm-col-num rm-col-hide-xs">{driver.podiums}</td>
+                      <td className="rm-col-num rm-col-hide-mobile">
                         <span className={driver.fastestLaps > 0 ? 'rm-text-purple' : ''}>{driver.fastestLaps}</span>
                       </td>
-                      <td className="rm-col-num">{driver.dnfs}</td>
+                      <td className="rm-col-num rm-col-hide-mobile">{driver.dnfs}</td>
                       <td className="rm-col-num rm-standings-gap">
                         {driverLeaderPoints === 0 || pos === 1 ? '—' : `-${gap}`}
                       </td>
@@ -298,11 +301,11 @@ export default function StandingsPage() {
                 <tr>
                   <th>POS</th>
                   <th>TIM KONSTRUKTOR</th>
-                  <th>NEGARA</th>
-                  <th className="rm-col-num">SERI</th>
-                  <th className="rm-col-num">MENANG</th>
-                  <th className="rm-col-num">PODIUM</th>
-                  <th className="rm-col-num">FL</th>
+                  <th className="rm-col-hide-mobile">NEGARA</th>
+                  <th className="rm-col-num rm-col-hide-xs">SERI</th>
+                  <th className="rm-col-num rm-col-hide-xs">MENANG</th>
+                  <th className="rm-col-num rm-col-hide-xs">PODIUM</th>
+                  <th className="rm-col-num rm-col-hide-mobile">FL</th>
                   <th className="rm-col-num">GAP</th>
                   <th className="rm-col-num">POIN</th>
                 </tr>
@@ -324,11 +327,11 @@ export default function StandingsPage() {
                           <div className="rm-standings-primary">{team.teamName}</div>
                         </div>
                       </td>
-                      <td className="rm-standings-team">{team.country}</td>
-                      <td className="rm-col-num">{team.races}</td>
-                      <td className="rm-col-num">{team.wins}</td>
-                      <td className="rm-col-num">{team.podiums}</td>
-                      <td className="rm-col-num">
+                      <td className="rm-standings-team rm-col-hide-mobile">{team.country}</td>
+                      <td className="rm-col-num rm-col-hide-xs">{team.races}</td>
+                      <td className="rm-col-num rm-col-hide-xs">{team.wins}</td>
+                      <td className="rm-col-num rm-col-hide-xs">{team.podiums}</td>
+                      <td className="rm-col-num rm-col-hide-mobile">
                         <span className={team.fastestLaps > 0 ? 'rm-text-purple' : ''}>{team.fastestLaps}</span>
                       </td>
                       <td className="rm-col-num rm-standings-gap">

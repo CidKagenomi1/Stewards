@@ -5,6 +5,31 @@ import TrackTelemetryGraphic from '../../../components/common/TrackTelemetryGrap
 import { MIN_ACTIVE_GRID_TEAMS, MAX_ACTIVE_GRID_TEAMS } from '../../../store/initialState.js';
 import { getGridHeatModifier } from '../../../engine/raceSimulationEngine.js';
 import { SEASON_CALENDAR_PRESETS } from '../../../engine/championshipEngine.js';
+import { getWeekendSessions, getSprintLapCount } from '../../../engine/weekendEngine.js';
+import { formatPreciseLapTime } from '../../../utils/formatters.js';
+
+const SESSION_META = {
+  sprint_qualifying: {
+    title: 'Sprint Shootout (SQ1–SQ3)',
+    cta: 'MULAI SPRINT SHOOTOUT',
+    pendingDesc: 'Menentukan Starting Grid Sprint',
+  },
+  sprint_race: {
+    title: 'Sprint Race',
+    cta: 'MULAI SPRINT RACE',
+    pendingDesc: 'Tunggu Hasil Shootout',
+  },
+  qualifying: {
+    title: 'Qualifying (Q1–Q3)',
+    cta: 'MULAI QUALIFYING (Q1–Q3)',
+    pendingDesc: 'Menentukan Starting Grid GP',
+  },
+  race: {
+    title: 'Grand Prix Utama',
+    cta: 'MULAI BALAPAN (START GRAND PRIX)',
+    pendingDesc: 'Tunggu Sesi Sebelumnya',
+  },
+};
 
 const PROTOCOL_STEPS = [
   {
@@ -47,15 +72,19 @@ export default function RaceControlHQ({
   circuitsCount,
   selectCircuit,
   raceSetup,
+  weekendState,
   setRaceSetup,
   setSessionMode,
+  toggleSprintWeekend,
   applyCalendarPreset,
   reorderCalendarRound,
   setCalendarRoundCircuit,
   addCalendarRound,
   removeCalendarRound,
   shuffleUpcomingCalendar,
-  startGrandPrix,
+  startNextWeekendSession,
+  skipCurrentSession,
+  skipAllThisWeek,
   teams,
   activeTeamsCount,
   newsFeed,
@@ -90,6 +119,38 @@ export default function RaceControlHQ({
   const calendarPresetId = raceSetup.calendarPreset || 'classic_10';
   const activePreset =
     SEASON_CALENDAR_PRESETS.find((p) => p.id === calendarPresetId) || SEASON_CALENDAR_PRESETS[0];
+
+  const isSprintWeekend = Boolean(raceSetup.sprintRace) && !isTestMode;
+  const sprintLaps = getSprintLapCount(raceSetup?.totalLaps || fullLayoutLaps);
+  const sessions =
+    Array.isArray(weekendState?.sessions) && weekendState.sessions.length > 0
+      ? weekendState.sessions
+      : getWeekendSessions(isSprintWeekend);
+  const currentStepIndex = Math.min(weekendState?.currentStepIndex ?? 0, sessions.length - 1);
+  const currentSessionKey = isTestMode ? 'race' : sessions[currentStepIndex] || 'race';
+  const weekendInProgress =
+    !isTestMode && (currentStepIndex > 0 || Boolean(weekendState?.activeQualifying));
+
+  const qualiResult = weekendState?.qualifyingResult || null;
+  const sprintQualiResult = weekendState?.sprintQualifyingResult || null;
+  const sprintResult = weekendState?.sprintResult || null;
+  const previewGrid = qualiResult?.finalGrid || sprintQualiResult?.finalGrid || null;
+
+  const handlePrimarySessionStart = () => {
+    startNextWeekendSession?.();
+  };
+
+  const primaryCtaLabel = isTestMode
+    ? 'MULAI TEST SESSION'
+    : currentSessionKey === 'sprint_qualifying'
+    ? 'MULAI SPRINT SHOOTOUT (SQ1–SQ3)'
+    : currentSessionKey === 'sprint_race'
+    ? `MULAI SPRINT RACE (${sprintLaps} LAPS)`
+    : currentSessionKey === 'qualifying'
+    ? 'MULAI QUALIFYING (Q1–Q3)'
+    : isSingleMode
+    ? 'MULAI SINGLE RACE'
+    : 'MULAI BALAPAN (START GRAND PRIX)';
   return (
     <div className="animate-fadeIn">
       {/* Page Header */}
@@ -259,24 +320,43 @@ export default function RaceControlHQ({
                   <span>Ganti Sirkuit ({circuitsCount})</span>
                 </Link>
 
+                {!isTestMode && (
+                  <>
+                    <button
+                      type="button"
+                      className="rm-btn rm-btn-outline"
+                      onClick={skipCurrentSession}
+                      disabled={!isGridValid}
+                      title="Simulasikan cepat sesi aktif (Qualifying / Sprint / GP) tanpa masuk layar live"
+                    >
+                      <Icon name="fast-forward" size={14} />
+                      <span>Skip Session</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="rm-btn rm-btn-outline"
+                      onClick={skipAllThisWeek}
+                      disabled={!isGridValid}
+                      title="Simulasikan cepat seluruh sisa sesi pekan balap minggu ini sampai GP finis"
+                    >
+                      <Icon name="zap" size={14} />
+                      <span>Skip All This Week</span>
+                    </button>
+                  </>
+                )}
+
                 <button
                   className="rm-btn rm-btn-primary rm-hq-start-btn"
-                  onClick={startGrandPrix}
+                  onClick={handlePrimarySessionStart}
                   disabled={!isGridValid}
                   title={
                     !isGridValid
                       ? `Harus ada ${MIN_ACTIVE_GRID_TEAMS}–${MAX_ACTIVE_GRID_TEAMS} tim aktif di grid (saat ini: ${activeTeamsCount})`
-                      : 'Mulai sesi balap'
+                      : 'Mulai sesi balap berikutnya'
                   }
                 >
                   <Icon name="play" size={15} />
-                  <span>
-                    {isTestMode
-                      ? 'MULAI TEST SESSION'
-                      : isSingleMode
-                      ? 'MULAI SINGLE RACE'
-                      : 'MULAI BALAPAN (START GRAND PRIX)'}
-                  </span>
+                  <span>{primaryCtaLabel}</span>
                 </button>
               </div>
             </div>
@@ -303,6 +383,87 @@ export default function RaceControlHQ({
               </div>
             </div>
           </div>
+
+          {/* Weekend Format Stepper (Qualifying / Sprint Shootout -> Sprint -> Grand Prix) */}
+          {!isTestMode && (
+            <div className="rm-weekend-stepper">
+              <div className="rm-weekend-stepper-head">
+                <span className="rm-weekend-stepper-title">
+                  ALUR PEKAN BALAP ({isSprintWeekend ? 'SPRINT WEEKEND' : 'STANDAR GRAND PRIX'})
+                </span>
+                {qualiResult?.poleSitter && (
+                  <span className="rm-tag rm-tag-purple">
+                    POLE: {qualiResult.poleSitter.name} ({formatPreciseLapTime(qualiResult.poleSitter.lapTimeSec)})
+                  </span>
+                )}
+              </div>
+
+              <div className="rm-weekend-steps-grid">
+                {sessions.map((sessionKey, idx) => {
+                  const meta = SESSION_META[sessionKey] || SESSION_META.race;
+                  const isDone = idx < currentStepIndex;
+                  const isActive = idx === currentStepIndex;
+                  let title = meta.title;
+                  let note = meta.pendingDesc;
+
+                  if (sessionKey === 'sprint_qualifying') {
+                    if (isDone && sprintQualiResult?.poleSitter) {
+                      note = `Selesai • P1 ${sprintQualiResult.poleSitter.name}`;
+                    }
+                  } else if (sessionKey === 'sprint_race') {
+                    title = `${meta.title} (${sprintLaps} Laps)`;
+                    if (isDone && sprintResult?.winnerName) {
+                      note = `Juara: ${sprintResult.winnerName}`;
+                    } else if (isActive) {
+                      note = regulations?.reverseGridSprints
+                        ? 'Siap • Top 10 Reverse Grid'
+                        : 'Siap • Top 8 Poin';
+                    }
+                  } else if (sessionKey === 'qualifying') {
+                    if (isDone && qualiResult?.poleSitter) {
+                      note = `Selesai • Pole ${qualiResult.poleSitter.name}`;
+                    }
+                  } else if (sessionKey === 'race') {
+                    title = `${meta.title} (${raceSetup.totalLaps} Laps)`;
+                    if (isActive) {
+                      note = 'Siap Balapan Utama';
+                    }
+                  }
+
+                  return (
+                    <div
+                      key={sessionKey}
+                      className={`rm-weekend-step ${isDone ? 'is-done' : isActive ? 'is-active' : ''}`}
+                    >
+                      <span className="rm-weekend-step-num">SESI {idx + 1}</span>
+                      <div className="rm-weekend-step-name">{title}</div>
+                      <div className="rm-weekend-step-meta">{note}</div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {previewGrid?.length > 0 && (
+                <div className="rm-quali-preview-strip">
+                  <span className="rm-quali-preview-label">
+                    {qualiResult ? 'TOP 5 GP GRID:' : 'TOP 5 SPRINT GRID:'}
+                  </span>
+                  {previewGrid.slice(0, 5).map((entry) => (
+                    <span key={entry.driverId} className="rm-quali-chip">
+                      <strong>P{entry.gridPosition}</strong>
+                      <span className="rm-livery-bar" style={{ background: entry.teamColor }} />
+                      <span>{entry.name.split(' ').slice(-1)[0]}</span>
+                      <span className="rm-quali-chip-time">
+                        {entry.gridPosition === 1
+                          ? formatPreciseLapTime(entry.bestTimeSec)
+                          : `+${(entry.gapToPoleSec ?? 0).toFixed(3)}s`}
+                      </span>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Clickable Active Technical Regulations Bar */}
           <Link to="/regulations" className="rm-reg-summary-bar">
@@ -362,6 +523,29 @@ export default function RaceControlHQ({
                 ))}
               </select>
             </div>
+
+            {!isTestMode && (
+              <div>
+                <label htmlFor="hq-weekend-format" className="rm-field-label">
+                  Format Pekan Balap
+                </label>
+                <select
+                  id="hq-weekend-format"
+                  value={raceSetup.sprintRace ? 'sprint' : 'standard'}
+                  disabled={weekendInProgress}
+                  onChange={(e) => toggleSprintWeekend?.(e.target.value === 'sprint')}
+                  className="rm-select"
+                  title={
+                    weekendInProgress
+                      ? 'Format tidak dapat diubah setelah sesi pekan balap dimulai'
+                      : 'Pilih format akhir pekan'
+                  }
+                >
+                  <option value="standard">Standar (Quali Q1–Q3 → Grand Prix)</option>
+                  <option value="sprint">Sprint Weekend (SQ1–SQ3 → Sprint {sprintLaps}L → Q1–Q3 → GP)</option>
+                </select>
+              </div>
+            )}
 
             <div>
               <label htmlFor="hq-weather-select" className="rm-field-label">
@@ -473,7 +657,9 @@ export default function RaceControlHQ({
                     >
                       <span className="rm-track-order-num">R{entry.round}</span>
                       <span>{entry.flag}</span>
-                      <span className="rm-track-order-name">{entry.circuitName.split(' ')[0]}</span>
+                      <span className="rm-track-order-name">
+                        {entry.circuitName.replace(/^(Autodromo Nazionale |Autódromo |Circuit de )/i, '')}
+                      </span>
                       <span className="rm-track-order-laps">{entry.defaultLaps || 53}L</span>
                     </div>
                   );
@@ -621,7 +807,7 @@ export default function RaceControlHQ({
                   <div className="rm-snap-left">
                     <span className={`rm-standings-pos rm-standings-pos--p${idx + 1}`}>{idx + 1}</span>
                     <div className="rm-livery-bar" style={{ background: d.teamColor }} />
-                    <div>
+                    <div style={{ minWidth: 0 }}>
                       <div className="rm-snap-name">{d.name}</div>
                       <div className="rm-snap-sub">{d.teamName}</div>
                     </div>
@@ -640,7 +826,7 @@ export default function RaceControlHQ({
                   <div className="rm-snap-left">
                     <span className={`rm-standings-pos rm-standings-pos--p${idx + 1}`}>{idx + 1}</span>
                     <div className="rm-livery-bar" style={{ background: c.color }} />
-                    <div>
+                    <div style={{ minWidth: 0 }}>
                       <div className="rm-snap-name">{c.teamName}</div>
                       <div className="rm-snap-sub">{c.wins} Menang • {c.podiums} Podium</div>
                     </div>

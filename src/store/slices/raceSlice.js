@@ -1,6 +1,7 @@
 import worldCircuitsData from '../../data/worldCircuits.json';
 import {
   INITIAL_RACE_SETUP,
+  INITIAL_WEEKEND_STATE,
   INITIAL_LIVE_RACE,
   MIN_ACTIVE_GRID_TEAMS,
   MAX_ACTIVE_GRID_TEAMS,
@@ -25,6 +26,15 @@ import {
   getTrackGripPct,
   formatRedFlagRestartGrid,
 } from '../../engine/raceSimulationEngine.js';
+import {
+  getWeekendSessions,
+  getSprintLapCount,
+  buildWeekendDriverPool,
+  simulateQualifyingPhase,
+  simulateFullQualifying,
+  calculateSprintClassificationPoints,
+  fastForwardRaceToFinish,
+} from '../../engine/weekendEngine.js';
 import {
   buildIncidentBriefing,
   pickAssistantAutoDecision,
@@ -101,12 +111,199 @@ function sortDriversByCumulativeTime(drivers) {
   return [...ranked, ...dnfs];
 }
 
-function buildRaceFinishUpdate(state, updatedDrivers, { isRedFlag = false } = {}) {
+function makeRoundKey(state) {
+  const sessionMode = state.raceSetup?.sessionMode || 'season';
+  const circuitId = state.raceSetup?.circuitId || state.selectedCircuitId || 'monza';
+  if (sessionMode === 'season') {
+    return `season_${state.season || 1}_r${state.currentRoundIndex ?? 0}_${circuitId}`;
+  }
+  return `${sessionMode}_${circuitId}`;
+}
+
+function createFreshWeekendState(roundKey = null, sprintWeekend = false) {
+  return {
+    ...INITIAL_WEEKEND_STATE,
+    roundKey,
+    sprintWeekend: Boolean(sprintWeekend),
+    sessions: getWeekendSessions(Boolean(sprintWeekend)),
+  };
+}
+
+function resolveWeekendState(state) {
+  const roundKey = makeRoundKey(state);
+  const existing = state.weekendState;
+  if (existing && existing.roundKey === roundKey) {
+    return existing;
+  }
+  return createFreshWeekendState(roundKey, Boolean(state.raceSetup?.sprintRace));
+}
+
+function buildWeekendRecap(state, wkOverride = null) {
+  const sessionMode = state.raceSetup?.sessionMode || state.liveRace?.sessionMode || 'season';
+  if (sessionMode === 'test') return null;
+  const wk = wkOverride || state.weekendState || {};
+  return {
+    sprintWeekend: Boolean(wk.sprintWeekend),
+    poleSitter: wk.qualifyingResult?.poleSitter || null,
+    sprintWinner: wk.sprintResult?.winnerName
+      ? {
+          name: wk.sprintResult.winnerName,
+          teamName: wk.sprintResult.winnerTeam,
+          teamColor: wk.sprintResult.winnerTeamColor,
+        }
+      : null,
+  };
+}
+
+function buildStartingDriversFromGrid(state, customGrid, initialTrackCondition, isSprint = false) {
+  const activeTeams = state.teams.filter((t) => t.licenseActive);
+  const pool = buildWeekendDriverPool(
+    activeTeams,
+    state.regulations,
+    state.characteristics,
+    initialTrackCondition
+  );
+
+  const gridOrderMap = new Map(
+    Array.isArray(customGrid)
+      ? customGrid.map((entry, idx) => [entry.driverId || entry.id, entry.gridPosition || idx + 1])
+      : []
+  );
+
+  const enriched = pool.map((driver) => ({
+    ...driver,
+    bestLapScore: driver.pace,
+    gap: 0,
+    gapToLeader: 0,
+    intervalSeconds: 0,
+    totalRaceTimeSec: 0,
+    lastLapTimeSec: null,
+    bestLapTimeSec: null,
+    pitStops: 0,
+    justPitted: false,
+    tyre:
+      initialTrackCondition === 'Wet'
+        ? 'Wet'
+        : isSprint
+        ? 'Soft'
+        : Math.random() > 0.45
+        ? 'Medium'
+        : 'Soft',
+    tyreWear: 100,
+    trackLimitStrikes: 0,
+    penaltySeconds: 0,
+    dnf: false,
+    dnfReason: '',
+  }));
+
+  if (gridOrderMap.size > 0) {
+    enriched.sort(
+      (a, b) => (gridOrderMap.get(a.id) ?? 999) - (gridOrderMap.get(b.id) ?? 999)
+    );
+  } else {
+    enriched.sort((a, b) => b.pace - a.pace);
+  }
+
+  return enriched.map((d, index) => {
+    const initGap = Number((index * 0.85).toFixed(2));
+    return {
+      ...d,
+      gridPosition: index + 1,
+      position: index + 1,
+      positionDelta: 0,
+      gapToLeader: initGap,
+      intervalSeconds: index === 0 ? 0 : 0.85,
+      totalRaceTimeSec: initGap,
+    };
+  });
+}
+
+function buildSprintFinishUpdate(state, updatedDrivers, { isRedFlag = false } = {}) {
+  const { liveRace } = state;
+  const sessionMode = liveRace.sessionMode || state.raceSetup?.sessionMode || 'season';
+  const podium = updatedDrivers.filter((d) => !d.dnf).slice(0, 3);
+  const awardPoints = sessionMode === 'season';
+  const sprintResult = calculateSprintClassificationPoints(updatedDrivers, { awardPoints });
+
+  const standingsUpdate = awardPoints
+    ? applyRaceResultToStandings(
+        state.driverStandings,
+        state.constructorStandings,
+        sprintResult,
+        state.teams,
+        { isSprint: true }
+      )
+    : {
+        driverStandings: state.driverStandings,
+        constructorStandings: state.constructorStandings,
+      };
+
+  const winnerEntry = podium[0] || sprintResult.classification.find((c) => !c.dnf);
+  const sprintSummary = {
+    winnerDriverId: winnerEntry?.id || winnerEntry?.driverId || null,
+    winnerName: winnerEntry?.name || '-',
+    winnerTeam: winnerEntry?.teamName || '-',
+    winnerTeamColor: winnerEntry?.teamColor || '#E10600',
+    reverseGridApplied: Boolean(state.regulations?.reverseGridSprints),
+    classification: sprintResult.classification,
+    completedInLaps: isRedFlag ? liveRace.lap : liveRace.totalLaps,
+  };
+
+  const sprintNews =
+    sessionMode === 'season'
+      ? [
+          {
+            id: nextUid('news_sprint'),
+            week: (state.racesCompleted ?? 0) + 1,
+            headline: `SPRINT RACE ${liveRace.circuit?.name?.toUpperCase()}: ${sprintSummary.winnerName} REBUT POSISI TERDEPAN!`,
+            category: 'Sprint Result',
+            content: `${sprintSummary.winnerName} (${sprintSummary.winnerTeam}) menjuarai Sprint Race (${sprintSummary.completedInLaps} Laps) dan meraih +8 poin kejuaraan.`,
+          },
+        ]
+      : [];
+
+  const wk = resolveWeekendState(state);
+  const sprintIdx = wk.sessions.indexOf('sprint_race');
+  const nextStepIndex =
+    sprintIdx >= 0 ? Math.max(wk.currentStepIndex, sprintIdx + 1) : wk.currentStepIndex + 1;
+
+  return {
+    driverStandings: standingsUpdate.driverStandings,
+    constructorStandings: standingsUpdate.constructorStandings,
+    newsFeed: sprintNews.length > 0 ? [...sprintNews, ...state.newsFeed] : state.newsFeed,
+    weekendState: {
+      ...wk,
+      currentStepIndex: nextStepIndex,
+      sprintResult: sprintSummary,
+    },
+    liveRace: {
+      ...liveRace,
+      raceType: 'sprint',
+      lap: isRedFlag ? liveRace.lap : liveRace.totalLaps,
+      isRacing: false,
+      isFinished: true,
+      isPaused: false,
+      drivers: updatedDrivers,
+      podium,
+      raceClassification: sprintResult.classification,
+      fastestLap: sprintResult.fastestLap,
+      redFlagRule: null,
+      reputationDelta: 0,
+      financialReward: 0,
+      rewardBreakdown: null,
+      incidentsQueue: [],
+    },
+  };
+}
+
+function buildRaceFinishUpdate(state, updatedDrivers, { isRedFlag = false, wkOverride = null } = {}) {
   const { liveRace } = state;
   const sessionMode = liveRace.sessionMode || 'season';
   const activeCondition = liveRace.trackCondition || liveRace.weather || 'Dry';
   const mods = getSimulationModifiers(state.regulations, state.characteristics, activeCondition);
   const podium = updatedDrivers.filter((d) => !d.dnf).slice(0, 3);
+  const weekendRecap = buildWeekendRecap(state, wkOverride);
+  const freshWeekend = createFreshWeekendState(null, Boolean(state.raceSetup?.sprintRace));
 
   const rfRule = isRedFlag ? getRedFlagFinishRule(liveRace.lap, liveRace.totalLaps) : null;
   const pointsMultiplier =
@@ -125,8 +322,11 @@ function buildRaceFinishUpdate(state, updatedDrivers, { isRedFlag = false } = {}
 
   if (sessionMode !== 'season') {
     return {
+      weekendState: freshWeekend,
       liveRace: {
         ...liveRace,
+        raceType: 'gp',
+        weekendRecap,
         lap: isRedFlag ? liveRace.lap : liveRace.totalLaps,
         isRacing: false,
         isFinished: true,
@@ -336,6 +536,8 @@ function buildRaceFinishUpdate(state, updatedDrivers, { isRedFlag = false } = {}
     newsFeed: [...scrutineeringNews, ...seasonNews, ...state.newsFeed],
     liveRace: {
       ...liveRace,
+      raceType: 'gp',
+      weekendRecap,
       lap: isRedFlag ? liveRace.lap : liveRace.totalLaps,
       isRacing: false,
       isFinished: true,
@@ -360,7 +562,128 @@ function buildRaceFinishUpdate(state, updatedDrivers, { isRedFlag = false } = {}
       },
       incidentsQueue: [],
     },
+    weekendState: freshWeekend,
   };
+}
+
+function launchLiveSession(state, set, { raceType = 'gp', customGrid = null } = {}) {
+  const sessionMode = state.raceSetup?.sessionMode || 'season';
+  if (sessionMode === 'season' && state.seasonFinished) return false;
+  const circuit =
+    state.circuits.find((c) => c.id === state.raceSetup.circuitId) || state.circuits[0];
+
+  const activeTeams = state.teams.filter((t) => t.licenseActive);
+  if (
+    activeTeams.length < MIN_ACTIVE_GRID_TEAMS ||
+    activeTeams.length > MAX_ACTIVE_GRID_TEAMS
+  ) {
+    return false;
+  }
+
+  const isSprint = raceType === 'sprint' && sessionMode !== 'test';
+  const gridHeat = getGridHeatModifier(activeTeams.length);
+  const totalLaps = isSprint
+    ? getSprintLapCount(state.raceSetup.totalLaps)
+    : state.raceSetup.totalLaps;
+
+  const weatherMode = state.raceSetup.weather || 'Dry';
+  const initialTrackCondition = weatherMode === 'Wet' ? 'Wet' : 'Dry';
+  const initialRainIntensityPct = weatherMode === 'Wet' ? 76 : 0;
+  const initialTrackWetnessPct = weatherMode === 'Wet' ? 78 : 0;
+  const initialTrackGripPct = getTrackGripPct({
+    lap: 1,
+    totalLaps,
+    trackWetnessPct: initialTrackWetnessPct,
+    debrisPct: 0,
+  });
+  const initialForecast =
+    weatherMode === 'Wet'
+      ? 'Hujan Deras Berkelanjutan'
+      : weatherMode === 'Dynamic'
+      ? 'Awan Gelap Terpantau di Radar'
+      : 'Cerah Stabil';
+
+  const mods = getSimulationModifiers(
+    state.regulations,
+    state.characteristics,
+    initialTrackCondition
+  );
+  const startingDrivers = buildStartingDriversFromGrid(
+    state,
+    customGrid,
+    initialTrackCondition,
+    isSprint
+  );
+
+  const initialRivalries = {};
+  startingDrivers.forEach((drv) => {
+    if (drv.rivalId) {
+      const key = [drv.id, drv.rivalId].sort().join('|');
+      initialRivalries[key] = 2;
+    }
+  });
+
+  const initialLapDuration = calcLapDuration('Green Flag', mods.lapPaceMultiplier);
+  useRaceTimerStore.getState().resetLapElapsed();
+
+  const openingText =
+    sessionMode === 'test'
+      ? 'Deputy Elena: Sesi Test & Shakedown dimulai. Semua transponder telemetri aktif — fokus pengumpulan data ban & setup.'
+      : isSprint
+      ? `Deputy Elena: Sprint Race (${totalLaps} Laps) dimulai! Poin Top 8 (8-7-6-5-4-3-2-1) diperebutkan.`
+      : state.assistantMode === 'auto'
+      ? 'Deputy Elena: Radio Race Control terhubung (Mode Santai). Silakan nikmati live timing — saya siap membantu mengawal jalannya lomba!'
+      : 'Deputy Elena: Radio Race Control terhubung, Chief. Semua transponder aktif dan saya siap berkonsultasi kapan pun ada insiden!';
+
+  set({
+    liveRace: {
+      sessionMode,
+      raceType: isSprint ? 'sprint' : 'gp',
+      weekendRecap: null,
+      isRacing: true,
+      isFinished: false,
+      isPaused: false,
+      autoPausedByIncident: false,
+      simSpeed: 1,
+      lap: 1,
+      totalLaps,
+      lapDuration: initialLapDuration,
+      roundNumber: sessionMode === 'season' ? (state.currentRoundIndex ?? 0) + 1 : 0,
+      seasonNumber: state.season,
+      safetyCar: 'Green Flag',
+      weather: weatherMode,
+      weatherMode,
+      trackCondition: initialTrackCondition,
+      weatherForecast: initialForecast,
+      rainIntensityPct: initialRainIntensityPct,
+      trackWetnessPct: initialTrackWetnessPct,
+      debrisPct: 0,
+      debrisSector: null,
+      trackGripPct: initialTrackGripPct,
+      trackHazardLevel: 0,
+      unnecessaryNeutralizationLaps: 0,
+      lapsUnderCaution: 0,
+      rainConsulted: initialTrackCondition === 'Wet',
+      raceExcitement: Math.min(100, 78 + gridHeat.excitementBonus),
+      gridHeat,
+      redFlagRule: null,
+      reputationDelta: 0,
+      pitStopHistory: [],
+      radioFeed: appendRadioEntries([], [{ lap: 1, category: 'DEPUTY', text: openingText }]),
+      rivalries: initialRivalries,
+      dramaHighlights: [],
+      circuit,
+      drivers: startingDrivers,
+      incidentsQueue: [],
+      incidentHistory: [],
+      podium: null,
+      raceClassification: [],
+      fastestLap: null,
+      financialReward: 0,
+      rewardBreakdown: null,
+    },
+  });
+  return true;
 }
 
 export const createRaceSlice = (set, get) => ({
@@ -368,6 +691,7 @@ export const createRaceSlice = (set, get) => ({
   circuits: worldCircuitsData,
   selectedCircuitId: 'monza',
   raceSetup: INITIAL_RACE_SETUP,
+  weekendState: INITIAL_WEEKEND_STATE,
   liveRace: INITIAL_LIVE_RACE,
   assistantMode: 'consult', // 'consult' | 'auto'
   autoPauseOnIncident: true,
@@ -437,6 +761,12 @@ export const createRaceSlice = (set, get) => ({
             raceDistancePct,
           }),
         },
+        weekendState: createFreshWeekendState(
+          nextMode === 'season'
+            ? `season_${state.season || 1}_r${state.currentRoundIndex ?? 0}_${circuit?.id || 'monza'}`
+            : `${nextMode}_${circuit?.id || 'monza'}`,
+          Boolean(state.raceSetup?.sprintRace)
+        ),
       };
     });
   },
@@ -457,7 +787,24 @@ export const createRaceSlice = (set, get) => ({
           raceDistancePct: merged.raceDistancePct ?? 100,
         });
       }
-      return { raceSetup: merged };
+
+      let nextWeekend = state.raceWeekend || buildFreshWeekend(state);
+      if (patch.sprintRace !== undefined) {
+        const sprintEnabled = Boolean(patch.sprintRace);
+        let nextPhase = nextWeekend.phase;
+        if (!sprintEnabled && nextPhase === 'sprint') {
+          nextPhase = 'race';
+        } else if (sprintEnabled && nextPhase === 'race' && nextWeekend.qualifyingResult && !nextWeekend.sprintResult) {
+          nextPhase = 'sprint';
+        }
+        nextWeekend = {
+          ...nextWeekend,
+          sprintRace: sprintEnabled,
+          phase: nextPhase,
+        };
+      }
+
+      return { raceSetup: merged, raceWeekend: nextWeekend };
     });
   },
 
@@ -502,16 +849,40 @@ export const createRaceSlice = (set, get) => ({
             raceDistancePct,
           }),
         },
+        weekendState: createFreshWeekendState(
+          sessionMode === 'season'
+            ? `season_${state.season || 1}_r${idx}_${circuitId}`
+            : `${sessionMode}_${circuitId}`,
+          Boolean(state.raceSetup?.sprintRace)
+        ),
       };
     });
   },
 
-  // 2. Memulai Balapan Live (Masuk ke Tampilan Race)
-  startGrandPrix: () => {
+  toggleSprintWeekend: (enabled) => {
+    const state = get();
+    if (state.liveRace?.isRacing) return false;
+    const wk = resolveWeekendState(state);
+    if ((wk.currentStepIndex || 0) > 0 || wk.activeQualifying) return false;
+    const nextSprint = Boolean(enabled);
+    set({
+      raceSetup: {
+        ...state.raceSetup,
+        sprintRace: nextSprint,
+      },
+      weekendState: createFreshWeekendState(wk.roundKey, nextSprint),
+    });
+    return true;
+  },
+
+  startNextWeekendSession: () => {
     const state = get();
     const sessionMode = state.raceSetup?.sessionMode || 'season';
     if (sessionMode === 'season' && state.seasonFinished) return false;
-    const circuit = state.circuits.find((c) => c.id === state.raceSetup.circuitId) || state.circuits[0];
+
+    if (sessionMode === 'test') {
+      return launchLiveSession(state, set, { raceType: 'gp', customGrid: null });
+    }
 
     const activeTeams = state.teams.filter((t) => t.licenseActive);
     if (
@@ -521,160 +892,207 @@ export const createRaceSlice = (set, get) => ({
       return false;
     }
 
-    const gridHeat = getGridHeatModifier(activeTeams.length);
+    const wk = resolveWeekendState(state);
+    const currentSession = wk.sessions[wk.currentStepIndex] || 'race';
 
-    const weatherMode = state.raceSetup.weather || 'Dry';
-    const initialTrackCondition = weatherMode === 'Wet' ? 'Wet' : 'Dry';
-    const initialRainIntensityPct = weatherMode === 'Wet' ? 76 : 0;
-    const initialTrackWetnessPct = weatherMode === 'Wet' ? 78 : 0;
-    const initialTrackGripPct = getTrackGripPct({
-      lap: 1,
-      totalLaps: state.raceSetup.totalLaps,
-      trackWetnessPct: initialTrackWetnessPct,
-      debrisPct: 0,
-    });
-    const initialForecast =
-      weatherMode === 'Wet'
-        ? 'Hujan Deras Berkelanjutan'
-        : weatherMode === 'Dynamic'
-        ? 'Awan Gelap Terpantau di Radar'
-        : 'Cerah Stabil';
-
-    const mods = getSimulationModifiers(state.regulations, state.characteristics, initialTrackCondition);
-    const teamCarScores = activeTeams.map(
-      (t) => (t.performance.engine + t.performance.aero + t.performance.chassis) / 3
-    );
-    const avgCarScore = teamCarScores.reduce((sum, s) => sum + s, 0) / teamCarScores.length;
-
-    let startingDrivers = [];
-
-    activeTeams.forEach((team) => {
-      const rawCarScore = (team.performance.engine + team.performance.aero + team.performance.chassis) / 3;
-      const carScore = rawCarScore + (avgCarScore - rawCarScore) * mods.bopCompression;
-
-      team.drivers.forEach((driver) => {
-        const pace = driver.skill * mods.driverWeight + carScore * mods.carWeight + (Math.random() * 4 - 2);
-        startingDrivers.push({
-          id: driver.id,
-          name: driver.name,
-          nationality: driver.nationality,
-          skill: driver.skill,
-          aggression: driver.aggression ?? 78,
-          consistency: driver.consistency ?? 82,
-          wetSkill: driver.wetSkill ?? 80,
-          trait: driver.trait || 'Calm',
-          rivalId: driver.rivalId ?? null,
-          tier: team.tier || 'Factory',
-          reliability: team.performance.reliability,
-          teamId: team.id,
-          teamName: team.name,
-          teamColor: team.color,
-          carScore,
-          pace,
-          bestLapScore: pace,
-          gap: 0,
-          gapToLeader: 0,
-          intervalSeconds: 0,
-          totalRaceTimeSec: 0,
-          lastLapTimeSec: null,
-          bestLapTimeSec: null,
-          pitStops: 0,
-          justPitted: false,
-          tyre:
-            initialTrackCondition === 'Wet'
-              ? 'Wet'
-              : Math.random() > 0.45
-              ? 'Medium'
-              : 'Soft',
-          tyreWear: 100,
-          trackLimitStrikes: 0,
-          penaltySeconds: 0,
-          dnf: false,
-          dnfReason: '',
-        });
+    if (currentSession === 'qualifying' || currentSession === 'sprint_qualifying') {
+      const circuit =
+        state.circuits.find((c) => c.id === state.raceSetup.circuitId) || state.circuits[0];
+      const weather = state.raceSetup.weather || 'Dry';
+      const initialCond = weather === 'Wet' ? 'Wet' : 'Dry';
+      const allDrivers = buildWeekendDriverPool(
+        activeTeams,
+        state.regulations,
+        state.characteristics,
+        initialCond
+      );
+      const isSprintQuali = currentSession === 'sprint_qualifying';
+      const phase1 = isSprintQuali ? 'SQ1' : 'Q1';
+      const sim1 = simulateQualifyingPhase({
+        drivers: allDrivers,
+        phase: phase1,
+        circuit,
+        weather,
+        regulations: state.regulations,
+        characteristics: state.characteristics,
       });
-    });
 
-    const initialRivalries = {};
-    startingDrivers.forEach((drv) => {
-      if (drv.rivalId) {
-        const key = [drv.id, drv.rivalId].sort().join('|');
-        initialRivalries[key] = 2;
-      }
-    });
+      set({
+        weekendState: {
+          ...wk,
+          activeQualifying: {
+            type: currentSession,
+            phase: phase1,
+            circuit,
+            weather,
+            allDrivers,
+            q1Results: sim1.results,
+            q2Results: null,
+            q3Results: null,
+            advancing: sim1.advancing,
+            eliminatedQ1: sim1.eliminated,
+            eliminatedQ2: [],
+          },
+        },
+      });
+      return true;
+    }
 
-    startingDrivers.sort((a, b) => b.pace - a.pace);
-    startingDrivers = startingDrivers.map((d, index) => {
-      const initGap = Number((index * 0.85).toFixed(2));
+    if (currentSession === 'sprint_race') {
+      return launchLiveSession(state, set, {
+        raceType: 'sprint',
+        customGrid: wk.sprintGrid,
+      });
+    }
+
+    return launchLiveSession(state, set, {
+      raceType: 'gp',
+      customGrid: wk.gpGrid,
+    });
+  },
+
+  advanceQualifyingPhase: () => {
+    const state = get();
+    const wk = resolveWeekendState(state);
+    const aq = wk.activeQualifying;
+    if (!aq) return false;
+
+    const isSprint = aq.type === 'sprint_qualifying';
+    const p2Label = isSprint ? 'SQ2' : 'Q2';
+    const p3Label = isSprint ? 'SQ3' : 'Q3';
+
+    if (aq.phase === 'Q1' || aq.phase === 'SQ1') {
+      const sim2 = simulateQualifyingPhase({
+        drivers: aq.advancing,
+        phase: p2Label,
+        circuit: aq.circuit,
+        weather: aq.weather,
+        regulations: state.regulations,
+        characteristics: state.characteristics,
+      });
+      set({
+        weekendState: {
+          ...wk,
+          activeQualifying: {
+            ...aq,
+            phase: p2Label,
+            q2Results: sim2.results,
+            advancing: sim2.advancing,
+            eliminatedQ2: sim2.eliminated,
+          },
+        },
+      });
+      return true;
+    }
+
+    if (aq.phase === 'Q2' || aq.phase === 'SQ2') {
+      const sim3 = simulateQualifyingPhase({
+        drivers: aq.advancing,
+        phase: p3Label,
+        circuit: aq.circuit,
+        weather: aq.weather,
+        regulations: state.regulations,
+        characteristics: state.characteristics,
+      });
+      set({
+        weekendState: {
+          ...wk,
+          activeQualifying: {
+            ...aq,
+            phase: p3Label,
+            q3Results: sim3.results,
+            advancing: sim3.results,
+          },
+        },
+      });
+      return true;
+    }
+
+    // Q3 / SQ3 done -> lock grid & advance weekend step
+    const q1Map = new Map((aq.q1Results || []).map((r) => [r.id, r.lapTimeSec]));
+    const q2Map = new Map((aq.q2Results || []).map((r) => [r.id, r.lapTimeSec]));
+    const q3Map = new Map((aq.q3Results || []).map((r) => [r.id, r.lapTimeSec]));
+    const elimQ1Ids = new Set((aq.eliminatedQ1 || []).map((r) => r.id));
+    const elimQ2Ids = new Set((aq.eliminatedQ2 || []).map((r) => r.id));
+
+    const combined = [
+      ...(aq.q3Results || []),
+      ...(aq.eliminatedQ2 || []),
+      ...(aq.eliminatedQ1 || []),
+    ];
+    const fastestEntry = aq.q3Results?.[0] || combined[0] || null;
+    const poleTimeSec = fastestEntry?.lapTimeSec ?? null;
+    const reverseTopTen = isSprint && Boolean(state.regulations?.reverseGridSprints);
+
+    const ordered = reverseTopTen
+      ? [...combined.slice(0, 10).reverse(), ...combined.slice(10)]
+      : combined;
+
+    const finalGrid = ordered.map((entry, idx) => {
+      const q1TimeSec = q1Map.get(entry.id) ?? null;
+      const q2TimeSec = q2Map.get(entry.id) ?? null;
+      const q3TimeSec = q3Map.get(entry.id) ?? null;
+      const bestTimeSec = q3TimeSec ?? q2TimeSec ?? q1TimeSec ?? entry.lapTimeSec;
       return {
-        ...d,
-        gridPosition: index + 1,
-        position: index + 1,
-        positionDelta: 0,
-        gapToLeader: initGap,
-        intervalSeconds: index === 0 ? 0 : 0.85,
-        totalRaceTimeSec: initGap,
+        ...entry,
+        driverId: entry.id,
+        gridPosition: idx + 1,
+        q1TimeSec,
+        q2TimeSec,
+        q3TimeSec,
+        bestTimeSec,
+        eliminatedIn: elimQ1Ids.has(entry.id)
+          ? isSprint
+            ? 'SQ1'
+            : 'Q1'
+          : elimQ2Ids.has(entry.id)
+          ? isSprint
+            ? 'SQ2'
+            : 'Q2'
+          : null,
+        gapToPoleSec:
+          poleTimeSec !== null && bestTimeSec !== null
+            ? Number(Math.max(0, bestTimeSec - poleTimeSec).toFixed(3))
+            : 0,
       };
     });
 
-    const initialLapDuration = calcLapDuration('Green Flag', mods.lapPaceMultiplier);
-    useRaceTimerStore.getState().resetLapElapsed();
-
-    const openingText =
-      sessionMode === 'test'
-        ? 'Deputy Elena: Sesi Test & Shakedown dimulai. Semua transponder telemetri aktif — fokus pengumpulan data ban & setup.'
-        : state.assistantMode === 'auto'
-        ? 'Deputy Elena: Radio Race Control terhubung (Mode Santai). Silakan nikmati live timing — saya siap membantu mengawal jalannya lomba!'
-        : 'Deputy Elena: Radio Race Control terhubung, Chief. Semua transponder aktif dan saya siap berkonsultasi kapan pun ada insiden!';
+    const qualiSummary = {
+      type: aq.type,
+      phase: 'done',
+      q1Results: aq.q1Results,
+      q2Results: aq.q2Results,
+      q3Results: aq.q3Results,
+      finalGrid,
+      poleSitter: fastestEntry
+        ? {
+            driverId: fastestEntry.id,
+            name: fastestEntry.name,
+            teamId: fastestEntry.teamId,
+            teamName: fastestEntry.teamName,
+            teamColor: fastestEntry.teamColor,
+            lapTimeSec: poleTimeSec,
+          }
+        : null,
+      poleTimeSec,
+      reverseGridApplied: reverseTopTen,
+    };
 
     set({
-      liveRace: {
-        sessionMode,
-        isRacing: true,
-        isFinished: false,
-        isPaused: false,
-        autoPausedByIncident: false,
-        simSpeed: 1,
-        lap: 1,
-        totalLaps: state.raceSetup.totalLaps,
-        lapDuration: initialLapDuration,
-        roundNumber: sessionMode === 'season' ? (state.currentRoundIndex ?? 0) + 1 : 0,
-        seasonNumber: state.season,
-        safetyCar: 'Green Flag',
-        weather: weatherMode,
-        weatherMode,
-        trackCondition: initialTrackCondition,
-        weatherForecast: initialForecast,
-        rainIntensityPct: initialRainIntensityPct,
-        trackWetnessPct: initialTrackWetnessPct,
-        debrisPct: 0,
-        debrisSector: null,
-        trackGripPct: initialTrackGripPct,
-        trackHazardLevel: 0,
-        unnecessaryNeutralizationLaps: 0,
-        lapsUnderCaution: 0,
-        rainConsulted: initialTrackCondition === 'Wet',
-        raceExcitement: Math.min(100, 78 + gridHeat.excitementBonus),
-        gridHeat,
-        redFlagRule: null,
-        reputationDelta: 0,
-        pitStopHistory: [],
-        radioFeed: appendRadioEntries([], [{ lap: 1, category: 'DEPUTY', text: openingText }]),
-        rivalries: initialRivalries,
-        dramaHighlights: [],
-        circuit: circuit,
-        drivers: startingDrivers,
-        incidentsQueue: [],
-        incidentHistory: [],
-        podium: null,
-        raceClassification: [],
-        fastestLap: null,
-        financialReward: 0,
-        rewardBreakdown: null,
+      weekendState: {
+        ...wk,
+        currentStepIndex: Math.min(wk.sessions.length - 1, wk.currentStepIndex + 1),
+        activeQualifying: null,
+        ...(isSprint
+          ? { sprintGrid: finalGrid, sprintQualifyingResult: qualiSummary }
+          : { gpGrid: finalGrid, qualifyingResult: qualiSummary }),
       },
     });
     return true;
   },
+
+  // Backward-compatible alias
+  startGrandPrix: () => get().startNextWeekendSession(),
 
   // 3. Simulasi 1 Lap Balapan Live (G2 + G3 + Race Assistant)
   tickLiveRace: () => {
@@ -1370,7 +1788,9 @@ export const createRaceSlice = (set, get) => ({
 
     if (nextLap >= liveRace.totalLaps) {
       useRaceTimerStore.getState().resetLapElapsed();
-      set(buildRaceFinishUpdate(intermediateState, activeDrivers, { isRedFlag: false }));
+      const finishFn =
+        liveRace.raceType === 'sprint' ? buildSprintFinishUpdate : buildRaceFinishUpdate;
+      set(finishFn(intermediateState, activeDrivers, { isRedFlag: false }));
       return;
     }
 
@@ -1537,7 +1957,9 @@ export const createRaceSlice = (set, get) => ({
   callRedFlagFinish: () => {
     const state = get();
     useRaceTimerStore.getState().resetLapElapsed();
-    set(buildRaceFinishUpdate(state, state.liveRace.drivers, { isRedFlag: true }));
+    const finishFn =
+      state.liveRace?.raceType === 'sprint' ? buildSprintFinishUpdate : buildRaceFinishUpdate;
+    set(finishFn(state, state.liveRace.drivers, { isRedFlag: true }));
   },
 
   tickRaceSecond: (delta = 1) => {
@@ -1818,6 +2240,372 @@ export const createRaceSlice = (set, get) => ({
         radioFeed: appendRadioEntries(liveRace.radioFeed, radioEntriesToAdd),
       },
     });
+  },
+
+  skipCurrentSession: () => {
+    const state = get();
+    const sessionMode = state.raceSetup?.sessionMode || 'season';
+    if (sessionMode === 'season' && state.seasonFinished) return false;
+
+    const activeTeams = state.teams.filter((t) => t.licenseActive);
+    if (
+      activeTeams.length < MIN_ACTIVE_GRID_TEAMS ||
+      activeTeams.length > MAX_ACTIVE_GRID_TEAMS
+    ) {
+      return false;
+    }
+
+    useRaceTimerStore.getState().resetLapElapsed();
+
+    // Case 1: Currently in a live race (Sprint or GP)
+    if (state.liveRace?.isRacing) {
+      const lr = state.liveRace;
+      const ff = fastForwardRaceToFinish({
+        initialDrivers: lr.drivers,
+        startLap: (lr.lap || 1) + 1,
+        totalLaps: lr.totalLaps,
+        weatherMode: lr.weatherMode || lr.weather || 'Dry',
+        initialTrackCondition: lr.trackCondition || 'Dry',
+        initialRainIntensityPct: lr.rainIntensityPct ?? 0,
+        initialTrackWetnessPct: lr.trackWetnessPct ?? 0,
+        regulations: state.regulations,
+        characteristics: state.characteristics,
+        activeTeamsCount: activeTeams.length,
+        rivalries: lr.rivalries || {},
+      });
+
+      const mergedState = {
+        ...state,
+        liveRace: {
+          ...lr,
+          lap: ff.lap,
+          trackCondition: ff.trackCondition,
+          rainIntensityPct: ff.rainIntensityPct,
+          trackWetnessPct: ff.trackWetnessPct,
+          trackGripPct: ff.trackGripPct,
+          dramaHighlights: [...ff.dramaHighlights, ...(lr.dramaHighlights || [])].slice(0, 8),
+        },
+      };
+
+      const finishFn =
+        lr.raceType === 'sprint' ? buildSprintFinishUpdate : buildRaceFinishUpdate;
+      set(finishFn(mergedState, ff.drivers, { isRedFlag: false }));
+      return true;
+    }
+
+    // Test mode shortcut
+    if (sessionMode === 'test') {
+      const ok = launchLiveSession(state, set, { raceType: 'gp', customGrid: null });
+      if (!ok) return false;
+      return get().skipCurrentSession();
+    }
+
+    const wk = resolveWeekendState(state);
+    const currentSession = wk.activeQualifying
+      ? wk.activeQualifying.type
+      : wk.sessions[wk.currentStepIndex] || 'race';
+
+    const circuit =
+      state.circuits.find((c) => c.id === state.raceSetup.circuitId) || state.circuits[0];
+    const weather = state.raceSetup.weather || 'Dry';
+
+    // Case 2: Qualifying or Sprint Qualifying (in progress or pending)
+    if (currentSession === 'qualifying' || currentSession === 'sprint_qualifying') {
+      const isSprintQuali = currentSession === 'sprint_qualifying';
+      const quali = simulateFullQualifying({
+        teams: activeTeams,
+        circuit,
+        weather,
+        regulations: state.regulations,
+        characteristics: state.characteristics,
+        type: currentSession,
+        reverseTopTen: isSprintQuali && Boolean(state.regulations?.reverseGridSprints),
+      });
+
+      set({
+        weekendState: {
+          ...wk,
+          currentStepIndex: Math.min(wk.sessions.length - 1, wk.currentStepIndex + 1),
+          activeQualifying: null,
+          ...(isSprintQuali
+            ? { sprintGrid: quali.finalGrid, sprintQualifyingResult: quali }
+            : { gpGrid: quali.finalGrid, qualifyingResult: quali }),
+        },
+      });
+      return true;
+    }
+
+    // Case 3: Sprint Race or Grand Prix (pending from HQ)
+    const isSprint = currentSession === 'sprint_race';
+    const ok = launchLiveSession(state, set, {
+      raceType: isSprint ? 'sprint' : 'gp',
+      customGrid: isSprint ? wk.sprintGrid : wk.gpGrid,
+    });
+    if (!ok) return false;
+
+    const freshState = get();
+    const lr = freshState.liveRace;
+    const ff = fastForwardRaceToFinish({
+      initialDrivers: lr.drivers,
+      startLap: 1,
+      totalLaps: lr.totalLaps,
+      weatherMode: lr.weatherMode || lr.weather || 'Dry',
+      initialTrackCondition: lr.trackCondition || 'Dry',
+      initialRainIntensityPct: lr.rainIntensityPct ?? 0,
+      initialTrackWetnessPct: lr.trackWetnessPct ?? 0,
+      regulations: freshState.regulations,
+      characteristics: freshState.characteristics,
+      activeTeamsCount: activeTeams.length,
+      rivalries: lr.rivalries || {},
+    });
+
+    const mergedState = {
+      ...freshState,
+      liveRace: {
+        ...lr,
+        lap: ff.lap,
+        trackCondition: ff.trackCondition,
+        rainIntensityPct: ff.rainIntensityPct,
+        trackWetnessPct: ff.trackWetnessPct,
+        trackGripPct: ff.trackGripPct,
+        dramaHighlights: ff.dramaHighlights,
+      },
+    };
+    const finishFn = isSprint ? buildSprintFinishUpdate : buildRaceFinishUpdate;
+    set(finishFn(mergedState, ff.drivers, { isRedFlag: false }));
+    return true;
+  },
+
+  skipAllThisWeek: () => {
+    let workingState = get();
+    const sessionMode = workingState.raceSetup?.sessionMode || 'season';
+    if (sessionMode === 'season' && workingState.seasonFinished) return false;
+
+    const activeTeams = workingState.teams.filter((t) => t.licenseActive);
+    if (
+      activeTeams.length < MIN_ACTIVE_GRID_TEAMS ||
+      activeTeams.length > MAX_ACTIVE_GRID_TEAMS
+    ) {
+      return false;
+    }
+
+    useRaceTimerStore.getState().resetLapElapsed();
+
+    // If test mode, just fast-forward test session
+    if (sessionMode === 'test') {
+      if (!workingState.liveRace?.isRacing) {
+        const ok = launchLiveSession(workingState, set, { raceType: 'gp', customGrid: null });
+        if (!ok) return false;
+      }
+      return get().skipCurrentSession();
+    }
+
+    // If currently racing live GP, finish it immediately
+    if (workingState.liveRace?.isRacing && workingState.liveRace?.raceType !== 'sprint') {
+      return get().skipCurrentSession();
+    }
+
+    // If currently racing live Sprint, fast-forward Sprint first and commit its points
+    if (workingState.liveRace?.isRacing && workingState.liveRace?.raceType === 'sprint') {
+      const lr = workingState.liveRace;
+      const ffSprint = fastForwardRaceToFinish({
+        initialDrivers: lr.drivers,
+        startLap: (lr.lap || 1) + 1,
+        totalLaps: lr.totalLaps,
+        weatherMode: lr.weatherMode || lr.weather || 'Dry',
+        initialTrackCondition: lr.trackCondition || 'Dry',
+        initialRainIntensityPct: lr.rainIntensityPct ?? 0,
+        initialTrackWetnessPct: lr.trackWetnessPct ?? 0,
+        regulations: workingState.regulations,
+        characteristics: workingState.characteristics,
+        activeTeamsCount: activeTeams.length,
+        rivalries: lr.rivalries || {},
+      });
+      const sprintUpdate = buildSprintFinishUpdate(
+        {
+          ...workingState,
+          liveRace: {
+            ...lr,
+            lap: ffSprint.lap,
+            trackCondition: ffSprint.trackCondition,
+            rainIntensityPct: ffSprint.rainIntensityPct,
+            trackWetnessPct: ffSprint.trackWetnessPct,
+            trackGripPct: ffSprint.trackGripPct,
+            dramaHighlights: [...ffSprint.dramaHighlights, ...(lr.dramaHighlights || [])].slice(0, 8),
+          },
+        },
+        ffSprint.drivers,
+        { isRedFlag: false }
+      );
+      set(sprintUpdate);
+      workingState = get();
+    }
+
+    let wk = resolveWeekendState(workingState);
+    let stepIndex = wk.currentStepIndex || 0;
+    const circuit =
+      workingState.circuits.find((c) => c.id === workingState.raceSetup.circuitId) ||
+      workingState.circuits[0];
+    const weather = workingState.raceSetup.weather || 'Dry';
+
+    let driverStandings = workingState.driverStandings;
+    let constructorStandings = workingState.constructorStandings;
+    let newsFeed = workingState.newsFeed;
+
+    while (stepIndex < wk.sessions.length) {
+      const sessionKey = wk.sessions[stepIndex];
+
+      if (sessionKey === 'sprint_qualifying' || sessionKey === 'qualifying') {
+        const isSprintQuali = sessionKey === 'sprint_qualifying';
+        const quali = simulateFullQualifying({
+          teams: activeTeams,
+          circuit,
+          weather,
+          regulations: workingState.regulations,
+          characteristics: workingState.characteristics,
+          type: sessionKey,
+          reverseTopTen: isSprintQuali && Boolean(workingState.regulations?.reverseGridSprints),
+        });
+        wk = {
+          ...wk,
+          activeQualifying: null,
+          ...(isSprintQuali
+            ? { sprintGrid: quali.finalGrid, sprintQualifyingResult: quali }
+            : { gpGrid: quali.finalGrid, qualifyingResult: quali }),
+        };
+        stepIndex += 1;
+        continue;
+      }
+
+      if (sessionKey === 'sprint_race') {
+        const sprintLaps = getSprintLapCount(workingState.raceSetup.totalLaps);
+        const initialTrackCondition = weather === 'Wet' ? 'Wet' : 'Dry';
+        const initialDrivers = buildStartingDriversFromGrid(
+          workingState,
+          wk.sprintGrid,
+          initialTrackCondition,
+          true
+        );
+        const ffSprint = fastForwardRaceToFinish({
+          initialDrivers,
+          startLap: 1,
+          totalLaps: sprintLaps,
+          weatherMode: weather,
+          initialTrackCondition,
+          initialRainIntensityPct: weather === 'Wet' ? 76 : 0,
+          initialTrackWetnessPct: weather === 'Wet' ? 78 : 0,
+          regulations: workingState.regulations,
+          characteristics: workingState.characteristics,
+          activeTeamsCount: activeTeams.length,
+        });
+
+        const sprintRes = calculateSprintClassificationPoints(ffSprint.drivers, {
+          awardPoints: sessionMode === 'season',
+        });
+        if (sessionMode === 'season') {
+          const updatedStandings = applyRaceResultToStandings(
+            driverStandings,
+            constructorStandings,
+            sprintRes,
+            workingState.teams,
+            { isSprint: true }
+          );
+          driverStandings = updatedStandings.driverStandings;
+          constructorStandings = updatedStandings.constructorStandings;
+        }
+
+        const sprintPodium = ffSprint.drivers.filter((d) => !d.dnf).slice(0, 3);
+        const winnerEntry = sprintPodium[0] || sprintRes.classification.find((c) => !c.dnf);
+        const sprintSummary = {
+          winnerDriverId: winnerEntry?.id || winnerEntry?.driverId || null,
+          winnerName: winnerEntry?.name || '-',
+          winnerTeam: winnerEntry?.teamName || '-',
+          winnerTeamColor: winnerEntry?.teamColor || '#E10600',
+          reverseGridApplied: Boolean(workingState.regulations?.reverseGridSprints),
+          classification: sprintRes.classification,
+          completedInLaps: sprintLaps,
+        };
+
+        if (sessionMode === 'season') {
+          newsFeed = [
+            {
+              id: nextUid('news_sprint'),
+              week: (workingState.racesCompleted ?? 0) + 1,
+              headline: `SPRINT RACE ${circuit?.name?.toUpperCase()}: ${sprintSummary.winnerName} REBUT POSISI TERDEPAN!`,
+              category: 'Sprint Result',
+              content: `${sprintSummary.winnerName} (${sprintSummary.winnerTeam}) menjuarai Sprint Race (${sprintLaps} Laps) dan meraih +8 poin kejuaraan.`,
+            },
+            ...newsFeed,
+          ];
+        }
+
+        wk = {
+          ...wk,
+          sprintResult: sprintSummary,
+        };
+        stepIndex += 1;
+        continue;
+      }
+
+      if (sessionKey === 'race') {
+        const gpLaps = workingState.raceSetup.totalLaps;
+        const initialTrackCondition = weather === 'Wet' ? 'Wet' : 'Dry';
+        const initialDrivers = buildStartingDriversFromGrid(
+          workingState,
+          wk.gpGrid,
+          initialTrackCondition,
+          false
+        );
+        const ffGp = fastForwardRaceToFinish({
+          initialDrivers,
+          startLap: 1,
+          totalLaps: gpLaps,
+          weatherMode: weather,
+          initialTrackCondition,
+          initialRainIntensityPct: weather === 'Wet' ? 76 : 0,
+          initialTrackWetnessPct: weather === 'Wet' ? 78 : 0,
+          regulations: workingState.regulations,
+          characteristics: workingState.characteristics,
+          activeTeamsCount: activeTeams.length,
+        });
+
+        const stateForGp = {
+          ...workingState,
+          driverStandings,
+          constructorStandings,
+          newsFeed,
+          weekendState: {
+            ...wk,
+            currentStepIndex: stepIndex,
+          },
+          liveRace: {
+            ...INITIAL_LIVE_RACE,
+            sessionMode,
+            raceType: 'gp',
+            lap: ffGp.lap,
+            totalLaps: gpLaps,
+            roundNumber: sessionMode === 'season' ? (workingState.currentRoundIndex ?? 0) + 1 : 0,
+            seasonNumber: workingState.season,
+            weather,
+            weatherMode: weather,
+            trackCondition: ffGp.trackCondition,
+            rainIntensityPct: ffGp.rainIntensityPct,
+            trackWetnessPct: ffGp.trackWetnessPct,
+            trackGripPct: ffGp.trackGripPct,
+            circuit,
+            dramaHighlights: ffGp.dramaHighlights,
+            raceExcitement: Math.min(100, 78 + getGridHeatModifier(activeTeams.length).excitementBonus),
+          },
+        };
+
+        set(buildRaceFinishUpdate(stateForGp, ffGp.drivers, { isRedFlag: false, wkOverride: wk }));
+        return true;
+      }
+
+      stepIndex += 1;
+    }
+
+    return true;
   },
 
   exitRaceView: () => {

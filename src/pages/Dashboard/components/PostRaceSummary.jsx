@@ -1,10 +1,17 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import Icon from '../../../components/common/Icon.jsx';
 import { formatCurrency, formatPreciseLapTime } from '../../../utils/formatters.js';
 
-export default function PostRaceSummary({ liveRace, onExit }) {
+export default function PostRaceSummary({
+  liveRace,
+  onExit,
+  onStartNextSession,
+  onSkipAllWeek,
+}) {
   const {
     sessionMode = 'season',
+    raceType = 'gp',
+    weekendRecap = null,
     podium,
     circuit,
     financialReward,
@@ -21,53 +28,93 @@ export default function PostRaceSummary({ liveRace, onExit }) {
   } = liveRace;
 
   const isLoss = financialReward < 0;
+  const isSprint = raceType === 'sprint';
   const isSeason = sessionMode === 'season';
   const isSingle = sessionMode === 'single';
   const isTest = sessionMode === 'test';
+  const [skipOutro, setSkipOutro] = useState(false);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setSkipOutro(true), 2600);
+    return () => clearTimeout(timer);
+  }, []);
 
   return (
-    <div className="animate-fadeIn rm-postrace-wrap">
+    <div className={`rm-postrace-wrap ${skipOutro ? 'is-outro-instant' : ''}`}>
       <div className="rm-card-featured rm-postrace-card">
-        <div className="rm-checkered-bar" />
+        <div className="rm-checkered-bar rm-outro-checkered" />
 
-        <div className="rm-postrace-trophy">
+        {!skipOutro && (
+          <button
+            type="button"
+            className="rm-outro-skip-btn"
+            onClick={() => setSkipOutro(true)}
+            title="Tampilkan seluruh hasil tanpa menunggu animasi"
+          >
+            <Icon name="fast-forward" size={12} />
+            <span>Lewati Animasi</span>
+          </button>
+        )}
+
+        <div className="rm-postrace-trophy rm-outro-item" style={{ '--outro-delay': '80ms' }}>
           <Icon name="trophy" size={32} />
         </div>
 
-        <div className="rm-postrace-series-pill">
-          <span className={`rm-tag ${isTest ? 'rm-tag-info' : isSingle ? 'rm-tag-purple' : 'rm-tag-warning'}`}>
-            {isTest
+        <div className="rm-postrace-series-pill rm-outro-item" style={{ '--outro-delay': '140ms' }}>
+          <span
+            className={`rm-tag ${
+              isSprint
+                ? 'rm-tag-danger'
+                : isTest
+                ? 'rm-tag-info'
+                : isSingle
+                ? 'rm-tag-purple'
+                : 'rm-tag-warning'
+            }`}
+          >
+            {isSprint
+              ? `SPRINT RACE • TOP 8 POIN • ${liveRace.totalLaps} LAPS`
+              : isTest
               ? `TEST SESSION • ${liveRace.totalLaps} LAPS`
               : isSingle
               ? `SINGLE RACE (EXHIBITION) • ${liveRace.totalLaps} LAPS`
               : `MUSIM ${seasonNumber} • SERI #${roundNumber}`}
           </span>
-          {redFlagRule && (
+          {redFlagRule && !isSprint && (
             <span className={`rm-tag ${redFlagRule.pointsMultiplier === 0 ? 'rm-tag-danger' : redFlagRule.pointsMultiplier < 1 ? 'rm-tag-warning' : 'rm-tag-info'}`}>
               {redFlagRule.label}
             </span>
           )}
         </div>
 
-        <h1 className="rm-postrace-title">
-          {isTest
+        <h1 className="rm-postrace-title rm-outro-item" style={{ '--outro-delay': '190ms' }}>
+          {isSprint
+            ? `HASIL SPRINT RACE — ${circuit?.name.toUpperCase()}`
+            : isTest
             ? `HASIL TELEMETRI TEST SESSION — ${circuit?.name.toUpperCase()}`
             : isSingle
             ? `HASIL SINGLE RACE — ${circuit?.name.toUpperCase()}`
             : `HASIL RESMI GRAND PRIX ${circuit?.name.toUpperCase()}`}
         </h1>
-        <p className="rm-postrace-sub">
-          {isTest
+        <p className="rm-postrace-sub rm-outro-item" style={{ '--outro-delay': '230ms' }}>
+          {isSprint
+            ? isSeason
+              ? 'Sesi Sprint Race tuntas. Poin Top 8 (8-7-6-5-4-3-2-1) telah ditambahkan ke klasemen sebelum Grand Prix utama.'
+              : 'Sesi Sprint Race eksebisi selesai.'
+            : isTest
             ? 'Sesi uji coba & pengumpulan telemetri selesai. Data tidak memengaruhi klasemen maupun kas kejuaraan.'
             : isSingle
             ? 'Balapan tunggal (eksebisi) selesai tanpa memengaruhi poin klasemen musim atau neraca liga.'
             : 'Sesi kejuaraan selesai diawasi oleh panel komisioner dan pengawas balap.'}
         </p>
 
-        {/* Podium P2 - P1 - P3 */}
+        {/* Podium P2 - P1 - P3 (Reveals P3 -> P2 -> P1 like F1 Broadcast) */}
         <div className="rm-grid-podium">
           {/* P2 */}
-          <div className="rm-podium-card rm-podium-card--p2">
+          <div
+            className="rm-podium-card rm-podium-card--p2 rm-outro-podium"
+            style={{ '--outro-delay': '500ms' }}
+          >
             <span className="rm-tag rm-tag-info">POSISI 2</span>
             <div className="rm-podium-livery-line" style={{ background: podium[1]?.teamColor }} />
             <div className="rm-podium-driver">{podium[1]?.name}</div>
@@ -75,7 +122,10 @@ export default function PostRaceSummary({ liveRace, onExit }) {
           </div>
 
           {/* P1 Winner */}
-          <div className="rm-podium-card rm-podium-card--p1">
+          <div
+            className="rm-podium-card rm-podium-card--p1 rm-outro-podium rm-outro-podium--winner"
+            style={{ '--outro-delay': '720ms' }}
+          >
             <span className="rm-tag rm-tag-warning">JUARA GRAND PRIX</span>
             <div className="rm-podium-livery-line" style={{ background: podium[0]?.teamColor }} />
             <div className="rm-podium-driver">{podium[0]?.name}</div>
@@ -83,7 +133,10 @@ export default function PostRaceSummary({ liveRace, onExit }) {
           </div>
 
           {/* P3 */}
-          <div className="rm-podium-card rm-podium-card--p3">
+          <div
+            className="rm-podium-card rm-podium-card--p3 rm-outro-podium"
+            style={{ '--outro-delay': '300ms' }}
+          >
             <span className="rm-tag rm-tag-danger">POSISI 3</span>
             <div className="rm-podium-livery-line" style={{ background: podium[2]?.teamColor }} />
             <div className="rm-podium-driver">{podium[2]?.name}</div>
@@ -93,7 +146,7 @@ export default function PostRaceSummary({ liveRace, onExit }) {
 
         {/* Fastest Lap Highlight Banner */}
         {fastestLap && (
-          <div className="rm-fastest-lap-banner">
+          <div className="rm-fastest-lap-banner rm-outro-item" style={{ '--outro-delay': '960ms' }}>
             <div className="rm-fastest-lap-left">
               <Icon name="zap" size={16} className="rm-text-purple" />
               <span className="rm-fastest-lap-label">FASTEST LAP:</span>
@@ -111,8 +164,8 @@ export default function PostRaceSummary({ liveRace, onExit }) {
         )}
 
         {/* Race Director Performance & Tension Evaluation */}
-        {isSeason && (
-          <div className="rm-director-report">
+        {isSeason && !isSprint && (
+          <div className="rm-director-report rm-outro-item" style={{ '--outro-delay': '1120ms' }}>
             <div className="rm-director-report-head">
               <span>LAPORAN EVALUASI RACE DIRECTOR</span>
               <span className={`rm-tag ${reputationDelta >= 0 ? 'rm-tag-success' : 'rm-tag-danger'}`}>
@@ -144,7 +197,7 @@ export default function PostRaceSummary({ liveRace, onExit }) {
 
         {/* Drama & Major Incident Highlights */}
         {dramaHighlights.length > 0 && (
-          <div className="rm-drama-summary-box">
+          <div className="rm-drama-summary-box rm-outro-item" style={{ '--outro-delay': '1260ms' }}>
             <div className="rm-drama-summary-head">
               <span>SOROTAN DRAMA &amp; INSIDEN SERI</span>
               <span className="rm-tag rm-tag-purple">{dramaHighlights.length} Momen Kunci</span>
@@ -172,7 +225,7 @@ export default function PostRaceSummary({ liveRace, onExit }) {
 
         {/* Race Classification & Points Awarded Table */}
         {raceClassification.length > 0 && (
-          <div className="rm-postrace-class-box">
+          <div className="rm-postrace-class-box rm-outro-item" style={{ '--outro-delay': '1380ms' }}>
             <div className="rm-postrace-class-head">
               <span>{isTest ? 'CATATAN WAKTU & POSISI TEST SESSION' : 'KLASIFIKASI & PEROLEHAN POIN SERI'}</span>
               <span>
@@ -193,8 +246,12 @@ export default function PostRaceSummary({ liveRace, onExit }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {raceClassification.map((entry) => (
-                    <tr key={entry.driverId}>
+                  {raceClassification.map((entry, idx) => (
+                    <tr
+                      key={entry.driverId}
+                      className="rm-outro-row"
+                      style={{ '--row-idx': Math.min(idx, 16) }}
+                    >
                       <td>
                         <span className={`rm-standings-pos ${!entry.dnf && entry.position <= 3 ? `rm-standings-pos--p${entry.position}` : ''}`}>
                           {entry.dnf ? 'DNF' : `P${entry.position}`}
@@ -226,9 +283,41 @@ export default function PostRaceSummary({ liveRace, onExit }) {
           </div>
         )}
 
-        {/* Hadiah Pemasukan atau Penalti Refund Asosiasi (khusus Season Race) */}
-        {isSeason ? (
-          <div className={`rm-payout-panel ${isLoss ? 'rm-payout-panel--loss' : ''}`}>
+        {!isSprint && weekendRecap && (weekendRecap.poleSitter || weekendRecap.sprintWinner) && (
+          <div className="rm-weekend-recap-strip rm-outro-item" style={{ '--outro-delay': '1720ms' }}>
+            {weekendRecap.poleSitter && (
+              <div className="rm-weekend-recap-item">
+                <span className="rm-tag rm-tag-purple">POLE POSITION</span>
+                <span className="rm-livery-bar" style={{ background: weekendRecap.poleSitter.teamColor }} />
+                <strong>{weekendRecap.poleSitter.name}</strong>
+                <span className="rm-text-muted">
+                  ({weekendRecap.poleSitter.teamName} • {formatPreciseLapTime(weekendRecap.poleSitter.lapTimeSec)})
+                </span>
+              </div>
+            )}
+            {weekendRecap.sprintWinner && (
+              <div className="rm-weekend-recap-item">
+                <span className="rm-tag rm-tag-danger">JUARA SPRINT</span>
+                <span className="rm-livery-bar" style={{ background: weekendRecap.sprintWinner.teamColor }} />
+                <strong>{weekendRecap.sprintWinner.name}</strong>
+                <span className="rm-text-muted">({weekendRecap.sprintWinner.teamName})</span>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Hadiah Pemasukan atau Penalti Refund Asosiasi (khusus Grand Prix Season Race) */}
+        {isSprint ? (
+          <div className="rm-report-box rm-outro-item" style={{ marginBottom: '18px', '--outro-delay': '1840ms' }}>
+            {isSeason
+              ? 'Sprint Race selesai! Poin Top 8 sudah masuk klasemen. Lanjutkan ke Grand Prix utama untuk menyelesaikan pekan balap dan mencairkan pendapatan liga.'
+              : 'Sprint Race eksebisi selesai! Lanjutkan ke Grand Prix utama atau kembali ke Race Control HQ.'}
+          </div>
+        ) : isSeason ? (
+          <div
+            className={`rm-payout-panel rm-outro-item ${isLoss ? 'rm-payout-panel--loss' : ''}`}
+            style={{ '--outro-delay': '1840ms' }}
+          >
             <div>
               <div className="rm-payout-label">
                 {isLoss ? 'Beban Refund Penyelenggara' : 'Pendapatan Bersih Penyelenggara'}
@@ -256,19 +345,63 @@ export default function PostRaceSummary({ liveRace, onExit }) {
             </div>
           </div>
         ) : (
-          <div className="rm-report-box" style={{ marginBottom: '18px' }}>
+          <div className="rm-report-box rm-outro-item" style={{ marginBottom: '18px', '--outro-delay': '1840ms' }}>
             {isTest
               ? 'Mode Test Session: Sesi uji coba murni untuk validasi setup, performa ban, dan simulasi kondisi lintasan tanpa dampak ke klasemen maupun finansial.'
               : 'Mode Single Race: Klasemen kejuaraan musim dan neraca keuangan liga tidak berubah.'}
           </div>
         )}
 
-        <button type="button" className="rm-btn rm-btn-primary rm-hq-start-btn" onClick={onExit}>
-          <Icon name="check" size={16} />
-          <span>
-            {isSeason ? 'Selesaikan Seri & Kembali ke Race Control' : 'Kembali ke Race Control HQ'}
-          </span>
-        </button>
+        {isSprint ? (
+          <div
+            className="rm-outro-item"
+            style={{
+              display: 'flex',
+              gap: '10px',
+              flexWrap: 'wrap',
+              justifyContent: 'center',
+              '--outro-delay': '1960ms',
+            }}
+          >
+            <button
+              type="button"
+              className="rm-btn rm-btn-primary rm-hq-start-btn"
+              onClick={() => {
+                onExit?.();
+                onStartNextSession?.();
+              }}
+            >
+              <Icon name="play" size={16} />
+              <span>Lanjut ke Qualifying GP</span>
+            </button>
+            <button
+              type="button"
+              className="rm-btn rm-btn-outline"
+              onClick={() => {
+                onExit?.();
+                onSkipAllWeek?.();
+              }}
+            >
+              <Icon name="zap" size={15} />
+              <span>Skip All This Week</span>
+            </button>
+            <button type="button" className="rm-btn rm-btn-outline" onClick={onExit}>
+              <span>Kembali ke Race Control HQ</span>
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            className="rm-btn rm-btn-primary rm-hq-start-btn rm-outro-item"
+            style={{ '--outro-delay': '1960ms' }}
+            onClick={onExit}
+          >
+            <Icon name="check" size={16} />
+            <span>
+              {isSeason ? 'Selesaikan Seri & Kembali ke Race Control' : 'Kembali ke Race Control HQ'}
+            </span>
+          </button>
+        )}
       </div>
     </div>
   );

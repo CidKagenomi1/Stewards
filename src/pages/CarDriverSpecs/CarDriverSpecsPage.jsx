@@ -332,7 +332,7 @@ export default function CarDriverSpecsPage() {
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
             <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px', marginBottom: '6px' }}>
                 <label
                   htmlFor="specs-superlicense-threshold"
                   style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', fontWeight: 700 }}
@@ -356,7 +356,7 @@ export default function CarDriverSpecsPage() {
                 onChange={(e) => updateCharacteristic('driverSuperlicenseThreshold', Number(e.target.value))}
                 className="rm-range"
               />
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: 'var(--clr-text-muted)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px', fontSize: '11px', color: 'var(--clr-text-muted)' }}>
                 <span>20 Poin (Terbuka / Rookie)</span>
                 <span>40 Poin (Standar FIA)</span>
                 <span>50 Poin (Elit Dunia)</span>
@@ -367,7 +367,7 @@ export default function CarDriverSpecsPage() {
             </div>
 
             <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px', marginBottom: '6px' }}>
                 <label
                   htmlFor="specs-min-driver-age"
                   style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', fontWeight: 700 }}
@@ -391,7 +391,7 @@ export default function CarDriverSpecsPage() {
                 onChange={(e) => updateCharacteristic('minDriverAge', Number(e.target.value))}
                 className="rm-range"
               />
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: 'var(--clr-text-muted)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px', fontSize: '11px', color: 'var(--clr-text-muted)' }}>
                 <span>16 Tahun (Prodigy Muda)</span>
                 <span>18 Tahun (Standar)</span>
                 <span>21 Tahun (Dewasa)</span>
@@ -406,7 +406,7 @@ export default function CarDriverSpecsPage() {
                 padding: '12px',
               }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '6px', marginBottom: '8px' }}>
                 <span className="rm-tele-label" style={{ marginBottom: 0 }}>
                   Direktif Kokpit dari Studio Regulasi
                 </span>
@@ -464,9 +464,10 @@ export default function CarDriverSpecsPage() {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Cari nama, tim, trait..."
+              placeholder="Cari nama, tim, trait…"
+              aria-label="Cari pembalap berdasarkan nama, tim, atau trait"
               className="rm-pt-input"
-              style={{ width: '185px', padding: '6px 10px' }}
+              style={{ flex: '1 1 180px', minWidth: 0, padding: '6px 10px' }}
             />
 
             <select

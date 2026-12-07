@@ -186,7 +186,7 @@ export default function SportingTab({ regulations, updateRegulation, isAdvanced 
           )}
 
           <div className="rm-grid-2">
-            <div className="rm-toggle-row">
+            <label className="rm-toggle-row">
               <div>
                 <div style={{ fontWeight: 600, fontSize: '13px', color: 'var(--clr-heading)' }}>
                   Sprint Race Reverse Grid
@@ -201,9 +201,9 @@ export default function SportingTab({ regulations, updateRegulation, isAdvanced 
                 onChange={(e) => updateRegulation('reverseGridSprints', e.target.checked)}
                 className="rm-checkbox"
               />
-            </div>
+            </label>
 
-            <div className="rm-toggle-row">
+            <label className="rm-toggle-row">
               <div>
                 <div style={{ fontWeight: 600, fontSize: '13px', color: 'var(--clr-heading)' }}>
                   Bonus +1 Poin Fastest Lap
@@ -218,7 +218,7 @@ export default function SportingTab({ regulations, updateRegulation, isAdvanced 
                 onChange={(e) => updateRegulation('bonusFastestLapPoint', e.target.checked)}
                 className="rm-checkbox"
               />
-            </div>
+            </label>
           </div>
         </div>
       </div>
@@ -230,6 +230,8 @@ export default function SportingTab({ regulations, updateRegulation, isAdvanced 
               display: 'flex',
               justifyContent: 'space-between',
               alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: '8px',
               marginBottom: '14px',
               borderBottom: '1px solid var(--clr-border-subtle)',
               paddingBottom: '10px',
@@ -280,7 +282,7 @@ export default function SportingTab({ regulations, updateRegulation, isAdvanced 
             />
 
             <div className="rm-grid-3">
-              <div className="rm-toggle-row">
+              <label className="rm-toggle-row">
                 <div>
                   <div style={{ fontWeight: 600, fontSize: '13px', color: 'var(--clr-heading)' }}>
                     Bonus +1 Poin Pole Position
@@ -295,9 +297,9 @@ export default function SportingTab({ regulations, updateRegulation, isAdvanced 
                   onChange={(e) => updateRegulation('polePositionBonusPoint', e.target.checked)}
                   className="rm-checkbox"
                 />
-              </div>
+              </label>
 
-              <div className="rm-toggle-row">
+              <label className="rm-toggle-row">
                 <div>
                   <div style={{ fontWeight: 600, fontSize: '13px', color: 'var(--clr-heading)' }}>
                     Double Points Final Musim
@@ -312,9 +314,9 @@ export default function SportingTab({ regulations, updateRegulation, isAdvanced 
                   onChange={(e) => updateRegulation('doublePointsFinale', e.target.checked)}
                   className="rm-checkbox"
                 />
-              </div>
+              </label>
 
-              <div className="rm-toggle-row">
+              <label className="rm-toggle-row">
                 <div>
                   <div style={{ fontWeight: 700, fontSize: '13px', color: '#fcd34d' }}>
                     Track Sprinklers (Hujan Buatan)
@@ -329,7 +331,7 @@ export default function SportingTab({ regulations, updateRegulation, isAdvanced 
                   onChange={(e) => updateRegulation('artificialRainEnabled', e.target.checked)}
                   className="rm-checkbox"
                 />
-              </div>
+              </label>
             </div>
           </div>
         </div>

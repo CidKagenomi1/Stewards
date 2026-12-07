@@ -56,6 +56,8 @@ export default function LiveRaceControl({
   setSimSpeed,
   togglePauseRace,
   tickLiveRace,
+  skipCurrentSession,
+  skipAllThisWeek,
   exitRaceView,
   setSafetyCar,
   resumeFromRedFlag,
@@ -66,6 +68,7 @@ export default function LiveRaceControl({
   const [selectedSector, setSelectedSector] = useState(1);
   const [confirmAction, setConfirmAction] = useState(null); // 'abort' | 'red_flag_finish' | null
   const [rightLogTab, setRightLogTab] = useState('radio'); // 'radio' | 'pit' | 'stewards'
+  const [mobileSection, setMobileSection] = useState('timing'); // 'timing' | 'feed' | 'controls'
 
   const activeIncident = liveRace.incidentsQueue[0];
   const radioFeed = liveRace.radioFeed || [];
@@ -132,6 +135,8 @@ export default function LiveRaceControl({
               className={`rm-tag ${
                 sessionMode === 'test'
                   ? 'rm-tag-info'
+                  : liveRace.raceType === 'sprint'
+                  ? 'rm-tag-danger'
                   : sessionMode === 'single'
                   ? 'rm-tag-purple'
                   : 'rm-tag-warning'
@@ -139,6 +144,8 @@ export default function LiveRaceControl({
             >
               {sessionMode === 'test'
                 ? 'TEST SESSION'
+                : liveRace.raceType === 'sprint'
+                ? `SPRINT RACE${sessionMode === 'season' ? ` • R${liveRace.roundNumber || 1}` : ''}`
                 : sessionMode === 'single'
                 ? 'SINGLE RACE'
                 : `SEASON R${liveRace.roundNumber || 1}`}
@@ -229,6 +236,26 @@ export default function LiveRaceControl({
             <Icon name="fast-forward" size={14} />
             <span>+1 Lap</span>
           </button>
+          <button
+            type="button"
+            className="rm-btn rm-btn-outline"
+            onClick={skipCurrentSession}
+            title="Simulasikan cepat sesi ini sampai bendera finis"
+          >
+            <Icon name="fast-forward" size={14} />
+            <span>Skip Session</span>
+          </button>
+          {sessionMode !== 'test' && (
+            <button
+              type="button"
+              className="rm-btn rm-btn-outline"
+              onClick={skipAllThisWeek}
+              title="Simulasikan cepat seluruh sisa pekan balap minggu ini"
+            >
+              <Icon name="zap" size={14} />
+              <span>Skip All This Week</span>
+            </button>
+          )}
           <button type="button" className="rm-btn rm-btn-danger" onClick={() => setConfirmAction('abort')}>
             <Icon name="x" size={14} />
             <span>Abort</span>
@@ -314,7 +341,40 @@ export default function LiveRaceControl({
         </div>
       </div>
 
+      {/* Mobile Quick Section Switcher (<= 768px) */}
+      <div className="rm-live-mobile-tabs" role="tablist" aria-label="Tampilan cepat balapan mobile">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobileSection === 'timing'}
+          onClick={() => setMobileSection('timing')}
+          className={`rm-live-mobile-tab ${mobileSection === 'timing' ? 'active' : ''}`}
+        >
+          <span>Timing ({liveRace.drivers.length})</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobileSection === 'feed'}
+          onClick={() => setMobileSection('feed')}
+          className={`rm-live-mobile-tab ${mobileSection === 'feed' ? 'active' : ''}`}
+        >
+          <span>Radio &amp; Log ({radioFeed.length})</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobileSection === 'controls'}
+          onClick={() => setMobileSection('controls')}
+          className={`rm-live-mobile-tab ${mobileSection === 'controls' ? 'active' : ''}`}
+        >
+          <span>Bendera &amp; Info</span>
+          {debrisPct >= 20 && <span className="rm-live-tab-alert-dot" />}
+        </button>
+      </div>
+
       {/* Live Percentage Track Weather, Debris, Grip & Director Telemetry Strip */}
+      <div className={`rm-live-controls-group ${mobileSection === 'controls' ? 'is-mobile-visible' : ''}`}>
       <div className="rm-director-strip rm-director-strip--4col">
         <div className={`rm-director-cell rm-director-cell--wx-${trackCondition.toLowerCase()}`}>
           <div className="rm-director-cell-label">HUJAN &amp; GENANGAN AIR</div>
@@ -418,6 +478,7 @@ export default function LiveRaceControl({
           </span>
         </div>
       </div>
+      </div>
 
       {showBroadcastWarn && (
         <div className="rm-broadcast-warn" role="status">
@@ -483,6 +544,7 @@ export default function LiveRaceControl({
       )}
 
       {/* Action Panel Race Director: Assistant Consultation Mode & Flag Toggles */}
+      <div className={`rm-live-controls-group ${mobileSection === 'controls' ? 'is-mobile-visible' : ''}`}>
       <div className="rm-assist-bar">
         <div className="rm-assist-left">
           <div className="rm-assist-title">
@@ -613,11 +675,14 @@ export default function LiveRaceControl({
           </button>
         </div>
       </div>
+      </div>
 
       {/* 2 Kolom: Broadcast Timing Tower vs Evaluasi Insiden */}
-      <div className={`rm-grid-split-live ${activeIncident && activeBriefing ? 'has-active-incident' : ''}`.trim()}>
+      <div
+        className={`rm-grid-split-live ${activeIncident && activeBriefing ? 'has-active-incident' : ''} rm-live-tab-${mobileSection}`.trim()}
+      >
         {/* Kolom Kiri: Broadcast Timing Tower */}
-        <div className="rm-table-wrapper">
+        <div className="rm-table-wrapper rm-live-timing-col">
           <div className="rm-timing-header">
             <div className="rm-timing-title">
               TELEMETRI GRID ({liveRace.drivers.length} MOBIL)
@@ -633,13 +698,13 @@ export default function LiveRaceControl({
                 <tr>
                   <th style={{ width: '52px' }}>Pos</th>
                   <th>Pembalap</th>
-                  <th>Tim</th>
+                  <th className="rm-col-hide-mobile">Tim</th>
                   <th>Ban</th>
                   <th>Kondisi</th>
-                  <th>Last Lap</th>
-                  <th>Pit</th>
+                  <th className="rm-col-hide-xs">Last Lap</th>
+                  <th className="rm-col-hide-mobile">Pit</th>
                   <th>Gap</th>
-                  <th>Penalti</th>
+                  <th className="rm-col-hide-xs">Penalti</th>
                 </tr>
               </thead>
               <tbody>
@@ -684,8 +749,9 @@ export default function LiveRaceControl({
                       <td>
                         <div className="rm-driver-cell">
                           <span className="rm-driver-livery" style={{ background: d.teamColor }} />
-                          <div>
+                          <div style={{ minWidth: 0 }}>
                             <div className="rm-driver-name">{d.name}</div>
+                            <div className="rm-driver-mobile-team">{d.teamName}</div>
                             <div className="rm-driver-nat">
                               {d.nationality}
                               {d.trait && (
@@ -697,13 +763,13 @@ export default function LiveRaceControl({
                           </div>
                         </div>
                       </td>
-                      <td>
+                      <td className="rm-col-hide-mobile">
                         <span className="rm-team-name">{d.teamName}</span>
                       </td>
                       <td>
                         <span className={`rm-tyre-pill rm-tyre-pill--${tyre.modifier}`}>
                           <span className="rm-tyre-ring">{tyre.letter}</span>
-                          <span>{d.tyre}</span>
+                          <span className="rm-col-hide-xs">{d.tyre}</span>
                         </span>
                       </td>
                       <td>
@@ -719,10 +785,10 @@ export default function LiveRaceControl({
                           </span>
                         </div>
                       </td>
-                      <td className="rm-lap-time-cell">
+                      <td className="rm-lap-time-cell rm-col-hide-xs">
                         {d.dnf ? '-' : formatPreciseLapTime(d.lastLapTimeSec)}
                       </td>
-                      <td>
+                      <td className="rm-col-hide-mobile">
                         {d.justPitted ? (
                           <span className="rm-pit-pill rm-pit-pill--live">IN PIT</span>
                         ) : (d.pitStops || 0) > 0 ? (
@@ -742,7 +808,7 @@ export default function LiveRaceControl({
                           <span>+{Number(d.gapToLeader || 0).toFixed(1)}s</span>
                         )}
                       </td>
-                      <td>
+                      <td className="rm-col-hide-xs">
                         {d.penaltySeconds > 0 ? (
                           <span className="rm-tag rm-tag-danger">+{d.penaltySeconds}s</span>
                         ) : (
@@ -849,7 +915,7 @@ export default function LiveRaceControl({
           )}
 
           {/* Compact Tabbed Feed: Live Radio & Duel / Aktivitas Pit / Log Stewards */}
-          <div className="rm-card">
+          <div className="rm-card rm-live-feed-card">
             <div className="rm-right-tabs" role="tablist" aria-label="Panel log race control">
               <button
                 type="button"

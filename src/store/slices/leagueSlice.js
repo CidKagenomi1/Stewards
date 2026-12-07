@@ -7,6 +7,7 @@ import {
   INITIAL_REGULATIONS,
   INITIAL_CHARACTERISTICS,
   INITIAL_LIVE_RACE,
+  INITIAL_WEEKEND_STATE,
   INITIAL_NEWS_FEED,
   MAX_ACTIVE_GRID_TEAMS,
 } from '../initialState.js';
@@ -480,6 +481,13 @@ export const createLeagueSlice = (set, get) => ({
             }
           : {}),
       },
+      weekendState: {
+        ...INITIAL_WEEKEND_STATE,
+        sprintWeekend: Boolean(state.raceSetup?.sprintRace),
+        sessions: state.raceSetup?.sprintRace
+          ? ['sprint_qualifying', 'sprint_race', 'qualifying', 'race']
+          : ['qualifying', 'race'],
+      },
     });
     return true;
   },
@@ -527,6 +535,9 @@ export const createLeagueSlice = (set, get) => ({
               }),
             }
           : state.raceSetup,
+      ...(state.weekendState?.currentStepIndex === 0 || !state.weekendState
+        ? { weekendState: { ...INITIAL_WEEKEND_STATE, sprintWeekend: Boolean(state.raceSetup?.sprintRace), sessions: state.raceSetup?.sprintRace ? ['sprint_qualifying', 'sprint_race', 'qualifying', 'race'] : ['qualifying', 'race'] } }
+        : {}),
     });
     return true;
   },
@@ -566,6 +577,9 @@ export const createLeagueSlice = (set, get) => ({
               }),
             }
           : state.raceSetup,
+      ...(isCurrentRound && (state.weekendState?.currentStepIndex === 0 || !state.weekendState)
+        ? { weekendState: { ...INITIAL_WEEKEND_STATE, sprintWeekend: Boolean(state.raceSetup?.sprintRace), sessions: state.raceSetup?.sprintRace ? ['sprint_qualifying', 'sprint_race', 'qualifying', 'race'] : ['qualifying', 'race'] } }
+        : {}),
     });
     return true;
   },
@@ -638,6 +652,9 @@ export const createLeagueSlice = (set, get) => ({
               }),
             }
           : state.raceSetup,
+      ...(state.weekendState?.currentStepIndex === 0 || !state.weekendState
+        ? { weekendState: { ...INITIAL_WEEKEND_STATE, sprintWeekend: Boolean(state.raceSetup?.sprintRace), sessions: state.raceSetup?.sprintRace ? ['sprint_qualifying', 'sprint_race', 'qualifying', 'race'] : ['qualifying', 'race'] } }
+        : {}),
     });
     return true;
   },
@@ -680,6 +697,9 @@ export const createLeagueSlice = (set, get) => ({
               }),
             }
           : state.raceSetup,
+      ...(state.weekendState?.currentStepIndex === 0 || !state.weekendState
+        ? { weekendState: { ...INITIAL_WEEKEND_STATE, sprintWeekend: Boolean(state.raceSetup?.sprintRace), sessions: state.raceSetup?.sprintRace ? ['sprint_qualifying', 'sprint_race', 'qualifying', 'race'] : ['qualifying', 'race'] } }
+        : {}),
     });
     return true;
   },
@@ -762,6 +782,13 @@ export const createLeagueSlice = (set, get) => ({
         ...INITIAL_LIVE_RACE,
         seasonNumber: nextSeason,
         roundNumber: 1,
+      },
+      weekendState: {
+        ...INITIAL_WEEKEND_STATE,
+        sprintWeekend: Boolean(state.raceSetup?.sprintRace),
+        sessions: state.raceSetup?.sprintRace
+          ? ['sprint_qualifying', 'sprint_race', 'qualifying', 'race']
+          : ['qualifying', 'race'],
       },
       newsFeed: [
         {

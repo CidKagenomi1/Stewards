@@ -89,7 +89,7 @@ export default function FinanceBoPTab({ regulations, updateRegulation, isAdvance
           />
 
           <div className={isOpenSpending ? 'rm-section-disabled' : ''}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px', marginBottom: '6px' }}>
               <span style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', fontWeight: 700 }}>
                 Plafon Anggaran Operasional Tim:
               </span>
@@ -112,7 +112,7 @@ export default function FinanceBoPTab({ regulations, updateRegulation, isAdvance
               onChange={(e) => updateRegulation('budgetCapMillions', Number(e.target.value))}
               className="rm-range"
             />
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: 'var(--clr-text-muted)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px', fontSize: '11px', color: 'var(--clr-text-muted)' }}>
               <span>$80M (Hemat)</span>
               <span>$135M (Standar FIA)</span>
               <span>$280M (Konglomerat)</span>
@@ -136,6 +136,8 @@ export default function FinanceBoPTab({ regulations, updateRegulation, isAdvance
               display: 'flex',
               justifyContent: 'space-between',
               alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: '8px',
               marginBottom: '12px',
               borderBottom: '1px solid var(--clr-border-subtle)',
               paddingBottom: '10px',
@@ -150,7 +152,7 @@ export default function FinanceBoPTab({ regulations, updateRegulation, isAdvance
             <span className="rm-tag rm-tag-warning">Advanced Finance</span>
           </div>
 
-          <div className="rm-toggle-row" style={{ borderTop: 'none', paddingTop: 0 }}>
+          <label className="rm-toggle-row" style={{ borderTop: 'none', paddingTop: 0 }}>
             <div>
               <div style={{ fontWeight: 600, fontSize: '13px', color: 'var(--clr-heading)' }}>
                 Pengecualian Gaji Pembalap dari Cost Cap
@@ -165,9 +167,9 @@ export default function FinanceBoPTab({ regulations, updateRegulation, isAdvance
               onChange={(e) => updateRegulation('excludeDriverSalaries', e.target.checked)}
               className="rm-checkbox"
             />
-          </div>
+          </label>
 
-          <div className="rm-toggle-row">
+          <label className="rm-toggle-row">
             <div>
               <div style={{ fontWeight: 600, fontSize: '13px', color: 'var(--clr-heading)' }}>
                 Pengecualian R&amp;D Powertrain Mesin
@@ -182,7 +184,7 @@ export default function FinanceBoPTab({ regulations, updateRegulation, isAdvance
               onChange={(e) => updateRegulation('excludeEngineRnD', e.target.checked)}
               className="rm-checkbox"
             />
-          </div>
+          </label>
         </div>
       )}
     </div>

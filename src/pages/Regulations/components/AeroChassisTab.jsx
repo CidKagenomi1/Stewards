@@ -128,7 +128,7 @@ export default function AeroChassisTab({ regulations, updateRegulation, isAdvanc
           />
 
           <div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px', marginBottom: '6px' }}>
               <span style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', fontWeight: 700 }}>
                 Ambang Bobot Minimum Mobil (Termasuk Driver):
               </span>
@@ -148,7 +148,7 @@ export default function AeroChassisTab({ regulations, updateRegulation, isAdvanc
               onChange={(e) => updateRegulation('minCarWeightKg', Number(e.target.value))}
               className="rm-range"
             />
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: 'var(--clr-text-muted)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px', fontSize: '11px', color: 'var(--clr-text-muted)' }}>
               <span>580 kg (Ultra-Ringan)</span>
               <span>690 kg (Era V10)</span>
               <span>798 kg (Standar Halo)</span>
@@ -179,7 +179,7 @@ export default function AeroChassisTab({ regulations, updateRegulation, isAdvanc
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
               <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px', marginBottom: '6px' }}>
                   <span style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', fontWeight: 700 }}>
                     Toleransi Kelenturan Sayap (Flexi-Wing):
                   </span>
@@ -196,7 +196,7 @@ export default function AeroChassisTab({ regulations, updateRegulation, isAdvanc
                   onChange={(e) => updateRegulation('flexiWingToleranceMm', Number(e.target.value))}
                   className="rm-range"
                 />
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: 'var(--clr-text-muted)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px', fontSize: '11px', color: 'var(--clr-text-muted)' }}>
                   <span>2 mm (Ultra Ketat)</span>
                   <span>8 mm (Standar)</span>
                   <span>25 mm (Celah Fleksibel)</span>
@@ -211,7 +211,7 @@ export default function AeroChassisTab({ regulations, updateRegulation, isAdvanc
                 columns={3}
               />
 
-              <div className="rm-toggle-row">
+              <label className="rm-toggle-row">
                 <div>
                   <div style={{ fontWeight: 600, fontSize: '13px', color: 'var(--clr-heading)' }}>
                     Suspensi Aktif (Active Suspension)
@@ -226,9 +226,9 @@ export default function AeroChassisTab({ regulations, updateRegulation, isAdvanc
                   onChange={(e) => updateRegulation('activeSuspensionAllowed', e.target.checked)}
                   className="rm-checkbox"
                 />
-              </div>
+              </label>
 
-              <div className="rm-toggle-row">
+              <label className="rm-toggle-row">
                 <div>
                   <div style={{ fontWeight: 600, fontSize: '13px', color: 'var(--clr-heading)' }}>
                     Traction Control Elektronik
@@ -243,7 +243,7 @@ export default function AeroChassisTab({ regulations, updateRegulation, isAdvanc
                   onChange={(e) => updateRegulation('tractionControlAllowed', e.target.checked)}
                   className="rm-checkbox"
                 />
-              </div>
+              </label>
             </div>
           </div>
 
@@ -253,6 +253,8 @@ export default function AeroChassisTab({ regulations, updateRegulation, isAdvanc
                 display: 'flex',
                 justifyContent: 'space-between',
                 alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: '8px',
                 marginBottom: '14px',
                 borderBottom: '1px solid var(--clr-border-subtle)',
                 paddingBottom: '10px',
@@ -268,7 +270,7 @@ export default function AeroChassisTab({ regulations, updateRegulation, isAdvanc
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-              <div className="rm-toggle-row" style={{ borderTop: 'none', paddingTop: 0 }}>
+              <label className="rm-toggle-row" style={{ borderTop: 'none', paddingTop: 0 }}>
                 <div>
                   <div style={{ fontWeight: 700, fontSize: '13px', color: 'var(--clr-heading)' }}>
                     Manual Gearbox Wajib (H-Pattern &amp; Kopling)
@@ -283,9 +285,9 @@ export default function AeroChassisTab({ regulations, updateRegulation, isAdvanc
                   onChange={(e) => updateRegulation('manualGearboxRequired', e.target.checked)}
                   className="rm-checkbox"
                 />
-              </div>
+              </label>
 
-              <div className="rm-toggle-row">
+              <label className="rm-toggle-row">
                 <div>
                   <div style={{ fontWeight: 700, fontSize: '13px', color: 'var(--clr-heading)' }}>
                     Cockpit Manual Override (Boost &amp; Sayap Bebas)
@@ -300,9 +302,9 @@ export default function AeroChassisTab({ regulations, updateRegulation, isAdvanc
                   onChange={(e) => updateRegulation('cockpitManualOverride', e.target.checked)}
                   className="rm-checkbox"
                 />
-              </div>
+              </label>
 
-              <div className="rm-toggle-row">
+              <label className="rm-toggle-row">
                 <div>
                   <div style={{ fontWeight: 700, fontSize: '13px', color: 'var(--clr-heading)' }}>
                     Larangan Instruksi Radio (Total Radio Coaching Ban)
@@ -317,7 +319,7 @@ export default function AeroChassisTab({ regulations, updateRegulation, isAdvanc
                   onChange={(e) => updateRegulation('radioCoachingBan', e.target.checked)}
                   className="rm-checkbox"
                 />
-              </div>
+              </label>
             </div>
           </div>
         </div>

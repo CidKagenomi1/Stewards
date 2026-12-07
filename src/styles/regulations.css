@@ -31,7 +31,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  transition: all 0.18s ease;
+  transition: background-color 0.18s ease, color 0.18s ease;
 }
 
 .rm-mode-btn:hover {
@@ -115,9 +115,34 @@
   }
 }
 
+.rm-mobile-tele-summary-btn {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  background: transparent;
+  border: none;
+  color: var(--clr-text-primary);
+  font-family: var(--font-heading);
+  font-size: 12px;
+  font-weight: 700;
+  padding: 2px 0;
+  cursor: pointer;
+  text-align: left;
+  flex: 1 1 auto;
+}
+
+.rm-mobile-tele-jump {
+  color: var(--clr-status-blue);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-left: auto;
+}
+
 @media (max-width: 640px) {
   .rm-mobile-tele-strip {
-    top: 63px;
+    top: 61px;
     padding: 8px 10px;
     font-size: 11px;
   }
@@ -163,7 +188,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  transition: all 0.16s ease;
+  transition: border-color 0.16s ease, background-color 0.16s ease, color 0.16s ease;
 }
 
 .rm-preset-pill:hover {
@@ -212,7 +237,7 @@
   font-family: var(--font-heading);
   font-weight: 700;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
 }
 
 .rm-disp-chip:hover:not(:disabled) {
@@ -452,7 +477,7 @@
   border-radius: var(--rm-radius-control);
   padding: 10px 12px;
   cursor: pointer;
-  transition: all 0.16s ease;
+  transition: border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -585,13 +610,60 @@
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  padding: 11px 0;
+  padding: 12px 0;
   border-top: 1px solid var(--clr-border-subtle);
+  cursor: pointer;
 }
 
 .rm-adv-banner {
   border-color: rgba(245, 158, 11, 0.45);
   background: linear-gradient(180deg, rgba(245, 158, 11, 0.06) 0%, var(--clr-bg-card) 100%);
+}
+
+@media (max-width: 640px) {
+  .rm-preset-bar {
+    padding: 12px;
+  }
+
+  .rm-preset-list {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: 4px;
+  }
+
+  .rm-preset-list::-webkit-scrollbar {
+    display: none;
+  }
+
+  .rm-preset-pill {
+    flex-shrink: 0;
+    min-height: 38px;
+    padding: 7px 12px;
+  }
+
+  .rm-mode-toggle {
+    width: 100%;
+  }
+
+  .rm-mode-btn {
+    flex: 1;
+    justify-content: center;
+    min-height: 40px;
+    padding: 8px 10px;
+  }
+
+  .rm-disp-chip {
+    min-height: 36px;
+    padding: 6px 10px;
+  }
+
+  .rm-pt-input {
+    font-size: 16px;
+    min-height: 40px;
+    padding: 6px 8px;
+  }
 }
 
 /* ── Car & Driver Specs Synchronization & Roster ── */

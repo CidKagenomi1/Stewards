@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { NavLink } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { NavLink, useLocation } from 'react-router-dom';
 import { useShallow } from 'zustand/react/shallow';
 import { useRaceManagerStore } from '../../store/useRaceManagerStore.js';
 import RMLogo from '../common/RMLogo.jsx';
@@ -8,6 +8,7 @@ import { formatCurrency, formatCompactCurrency } from '../../utils/formatters.js
 
 export default function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const location = useLocation();
   const { funds, reputation, issues, isRacing, lap, totalLaps } = useRaceManagerStore(
     useShallow((state) => ({
       funds: state.funds,
@@ -21,95 +22,127 @@ export default function Navbar() {
 
   const activeIssuesCount = issues.filter(i => i.status === 'investigating').length;
 
+  useEffect(() => {
+    setMobileMenuOpen(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') setMobileMenuOpen(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [mobileMenuOpen]);
+
   const navLinks = [
-    { to: '/', label: 'Race Control HQ', iconName: 'race-control' },
-    { to: '/standings', label: 'Klasemen', iconName: 'trophy' },
-    { to: '/circuits', label: 'Lokasi Sirkuit', iconName: 'globe' },
-    { to: '/regulations', label: 'Buku Regulasi', iconName: 'book' },
-    { to: '/car-driver-specs', label: 'Karakteristik & Spek', iconName: 'car' },
-    { to: '/teams', label: 'Grid Tim & Bursa', iconName: 'teams' },
-    { to: '/investigations', label: 'Scrutineering', iconName: 'scrutineering', badge: activeIssuesCount > 0 ? activeIssuesCount : null },
-    { to: '/finance', label: 'Finansial Liga', iconName: 'finance' },
-    { to: '/settings', label: 'Pengaturan', iconName: 'settings' },
+    { to: '/', label: 'Race Control HQ', shortLabel: isRacing ? 'Live GP' : 'HQ', iconName: 'race-control' },
+    { to: '/standings', label: 'Klasemen', shortLabel: 'Klasemen', iconName: 'trophy' },
+    { to: '/circuits', label: 'Lokasi Sirkuit', shortLabel: 'Sirkuit', iconName: 'globe' },
+    { to: '/regulations', label: 'Buku Regulasi', shortLabel: 'Regulasi', iconName: 'book' },
+    { to: '/car-driver-specs', label: 'Karakteristik & Spek', shortLabel: 'Spek', iconName: 'car' },
+    { to: '/teams', label: 'Grid Tim & Bursa', shortLabel: 'Tim', iconName: 'teams' },
+    { to: '/investigations', label: 'Scrutineering', shortLabel: 'Sidang', iconName: 'scrutineering', badge: activeIssuesCount > 0 ? activeIssuesCount : null },
+    { to: '/finance', label: 'Finansial Liga', shortLabel: 'Finansial', iconName: 'finance' },
+    { to: '/settings', label: 'Pengaturan', shortLabel: 'Setelan', iconName: 'settings' },
   ];
 
+  const primaryBottomRoutes = ['/', '/standings', '/regulations', '/teams'];
+  const bottomNavItems = primaryBottomRoutes
+    .map((route) => navLinks.find((n) => n.to === route))
+    .filter(Boolean);
+  const secondaryRoutesActive = ['/circuits', '/car-driver-specs', '/investigations', '/finance', '/settings'].includes(
+    location.pathname
+  );
+
   return (
-    <header className="rm-header-topbar">
-      <div className="rm-topbar-inner">
-        {/* Logo & Brand (FIA-Inspired Crest) */}
-        <NavLink to="/" className="rm-topbar-brand">
-          <RMLogo size={42} />
-          <div className="rm-brand-text-block">
-            <span className="rm-brand-title">RACE MANAGER</span>
-            <span className="rm-brand-sub">World Motorsport Commission</span>
-          </div>
-        </NavLink>
+    <>
+      <header className="rm-header-topbar">
+        <div className="rm-topbar-inner">
+          {/* Logo & Brand (FIA-Inspired Crest) */}
+          <NavLink to="/" className="rm-topbar-brand">
+            <RMLogo size={42} />
+            <div className="rm-brand-text-block">
+              <span className="rm-brand-title">RACE MANAGER</span>
+              <span className="rm-brand-sub">World Motorsport Commission</span>
+            </div>
+          </NavLink>
 
-        {/* Horizontal Navigation Menu */}
-        <nav className="rm-top-nav" aria-label="Navigasi utama">
-          {navLinks.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.to === '/'}
-              className={({ isActive }) => `rm-top-navlink ${isActive ? 'active' : ''}`}
-              title={item.label}
+          {/* Horizontal Navigation Menu */}
+          <nav className="rm-top-nav" aria-label="Navigasi utama">
+            {navLinks.map((item) => (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.to === '/'}
+                className={({ isActive }) => `rm-top-navlink ${isActive ? 'active' : ''}`}
+                title={item.label}
+              >
+                <span className="rm-nav-icon-wrap">
+                  <Icon name={item.iconName} size={16} />
+                  {item.badge && <span className="rm-nav-badge">{item.badge}</span>}
+                </span>
+                <span className="rm-nav-label">{item.label}</span>
+              </NavLink>
+            ))}
+          </nav>
+
+          {/* Right League Metrics & Live Status */}
+          <div className="rm-topbar-stats">
+            {isRacing && (
+              <div className="rm-live-badge">
+                <span className="rm-live-dot" />
+                <span>
+                  <span className="rm-hide-mobile">LIVE GP: </span>LAP {lap}/{totalLaps}
+                </span>
+              </div>
+            )}
+
+            {/* Kas Asosiasi */}
+            <div className="rm-stat-chip">
+              <Icon name="dollar" size={15} style={{ color: 'var(--clr-status-green)' }} />
+              <div>
+                <div className="rm-stat-chip-label">Kas Asosiasi</div>
+                <div className="rm-stat-chip-val" style={{ color: 'var(--clr-status-green)' }}>
+                  <span className="rm-hide-mobile">{formatCurrency(funds)}</span>
+                  <span className="rm-show-mobile">{formatCompactCurrency(funds)}</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Integritas */}
+            <div className="rm-stat-chip">
+              <Icon name="shield" size={15} style={{ color: reputation >= 75 ? 'var(--clr-status-blue)' : 'var(--clr-status-red)' }} />
+              <div>
+                <div className="rm-stat-chip-label">Integritas</div>
+                <div className="rm-stat-chip-val" style={{ color: reputation >= 75 ? 'var(--clr-status-blue)' : 'var(--clr-status-red)' }}>
+                  {reputation}%
+                </div>
+              </div>
+            </div>
+
+            {/* Mobile Drawer Toggle (tablet 769px–960px; hidden <=768px where bottom nav Menu lives) */}
+            <button
+              type="button"
+              className="rm-mobile-menu-btn"
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              aria-expanded={mobileMenuOpen}
+              aria-label={mobileMenuOpen ? 'Tutup menu navigasi' : 'Buka menu navigasi'}
             >
-              <span className="rm-nav-icon-wrap">
-                <Icon name={item.iconName} size={16} />
-                {item.badge && <span className="rm-nav-badge">{item.badge}</span>}
-              </span>
-              <span className="rm-nav-label">{item.label}</span>
-            </NavLink>
-          ))}
-        </nav>
-
-        {/* Right League Metrics & Live Status */}
-        <div className="rm-topbar-stats">
-          {isRacing && (
-            <div className="rm-live-badge">
-              <span className="rm-live-dot" />
-              <span>
-                <span className="rm-hide-mobile">LIVE GP: </span>LAP {lap}/{totalLaps}
-              </span>
-            </div>
-          )}
-
-          {/* Kas Asosiasi */}
-          <div className="rm-stat-chip">
-            <Icon name="dollar" size={15} style={{ color: 'var(--clr-status-green)' }} />
-            <div>
-              <div className="rm-stat-chip-label">Kas Asosiasi</div>
-              <div className="rm-stat-chip-val" style={{ color: 'var(--clr-status-green)' }}>
-                <span className="rm-hide-mobile">{formatCurrency(funds)}</span>
-                <span className="rm-show-mobile">{formatCompactCurrency(funds)}</span>
-              </div>
-            </div>
+              <Icon name={mobileMenuOpen ? 'x' : 'menu'} size={20} />
+            </button>
           </div>
-
-          {/* Integritas */}
-          <div className="rm-stat-chip">
-            <Icon name="shield" size={15} style={{ color: reputation >= 75 ? 'var(--clr-status-blue)' : 'var(--clr-status-red)' }} />
-            <div>
-              <div className="rm-stat-chip-label">Integritas</div>
-              <div className="rm-stat-chip-val" style={{ color: reputation >= 75 ? 'var(--clr-status-blue)' : 'var(--clr-status-red)' }}>
-                {reputation}%
-              </div>
-            </div>
-          </div>
-
-          {/* Mobile Drawer Toggle */}
-          <button
-            type="button"
-            className="rm-mobile-menu-btn"
-            onClick={() => setMobileMenuOpen((prev) => !prev)}
-            aria-expanded={mobileMenuOpen}
-            aria-label={mobileMenuOpen ? 'Tutup menu navigasi' : 'Buka menu navigasi'}
-          >
-            <Icon name={mobileMenuOpen ? 'x' : 'menu'} size={20} />
-          </button>
         </div>
-      </div>
+      </header>
+
+      {/* Backdrop behind mobile drawer (outside header so backdrop-filter does not trap fixed positioning) */}
+      {mobileMenuOpen && (
+        <div
+          className="rm-mobile-drawer-backdrop"
+          onClick={() => setMobileMenuOpen(false)}
+          aria-hidden="true"
+        />
+      )}
 
       {/* Collapsible Mobile Navigation Drawer */}
       <nav
@@ -149,6 +182,40 @@ export default function Navbar() {
           </NavLink>
         ))}
       </nav>
-    </header>
+
+      {/* Thumb-Friendly Fixed Bottom Tab Bar (Mobile <= 768px) */}
+      <nav className="rm-mobile-bottom-nav" aria-label="Navigasi cepat mobile">
+        {bottomNavItems.map((item) => (
+          <NavLink
+            key={item.to}
+            to={item.to}
+            end={item.to === '/'}
+            className={({ isActive }) => `rm-bottom-nav-item ${isActive ? 'active' : ''}`}
+          >
+            <span className="rm-bottom-nav-icon">
+              <Icon name={item.iconName} size={18} />
+              {item.to === '/' && isRacing && <span className="rm-bottom-live-pip" />}
+            </span>
+            <span className="rm-bottom-nav-label">{item.shortLabel}</span>
+          </NavLink>
+        ))}
+
+        <button
+          type="button"
+          onClick={() => setMobileMenuOpen((prev) => !prev)}
+          className={`rm-bottom-nav-item ${mobileMenuOpen || secondaryRoutesActive ? 'active' : ''}`}
+          aria-expanded={mobileMenuOpen}
+          aria-label="Menu lainnya"
+        >
+          <span className="rm-bottom-nav-icon">
+            <Icon name={mobileMenuOpen ? 'x' : 'menu'} size={18} />
+            {activeIssuesCount > 0 && (
+              <span className="rm-bottom-nav-badge">{activeIssuesCount}</span>
+            )}
+          </span>
+          <span className="rm-bottom-nav-label">Menu</span>
+        </button>
+      </nav>
+    </>
   );
 }

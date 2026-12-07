@@ -454,7 +454,7 @@ export default function CircuitsPage() {
           <input
             type="text"
             aria-label="Cari sirkuit berdasarkan nama, negara, atau kota"
-            placeholder="Cari sirkuit berdasarkan nama, negara, atau kota (Monza, Spa, Silverstone, Suzuka)..."
+            placeholder="Cari sirkuit, negara, atau kota…"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="rm-input"
@@ -466,21 +466,21 @@ export default function CircuitsPage() {
           <button
             className={`rm-btn ${gradeFilter === 'ALL' ? 'rm-btn-primary' : 'rm-btn-outline'}`}
             onClick={() => setGradeFilter('ALL')}
-            style={{ padding: '7px 14px', fontSize: '13px' }}
+            style={{ flex: '1 1 auto', padding: '7px 14px', fontSize: '13px' }}
           >
             Semua ({circuits.length})
           </button>
           <button
             className={`rm-btn ${gradeFilter === 'Grade 1' ? 'rm-btn-primary' : 'rm-btn-outline'}`}
             onClick={() => setGradeFilter('Grade 1')}
-            style={{ padding: '7px 14px', fontSize: '13px' }}
+            style={{ flex: '1 1 auto', padding: '7px 14px', fontSize: '13px' }}
           >
             FIA Grade 1
           </button>
           <button
             className={`rm-btn ${gradeFilter === 'Grade 2' ? 'rm-btn-primary' : 'rm-btn-outline'}`}
             onClick={() => setGradeFilter('Grade 2')}
-            style={{ padding: '7px 14px', fontSize: '13px' }}
+            style={{ flex: '1 1 auto', padding: '7px 14px', fontSize: '13px' }}
           >
             FIA Grade 2
           </button>
@@ -580,14 +580,16 @@ export default function CircuitsPage() {
                           fontSize: '11px',
                           display: 'flex',
                           justifyContent: 'space-between',
-                          padding: '3px 6px',
+                          alignItems: 'center',
+                          gap: '8px',
+                          padding: '4px 8px',
                           background: 'var(--rm-carbon-deep)',
                           borderRadius: 'var(--rm-radius-sharp)',
                           fontFeatureSettings: "'tnum' 1"
                         }}
                       >
-                        <span style={{ color: 'var(--clr-text-primary)', fontWeight: 500 }}>• {l.name}</span>
-                        <span style={{ color: 'var(--clr-text-muted)' }}>{l.lengthKm} km</span>
+                        <span style={{ color: 'var(--clr-text-primary)', fontWeight: 500, minWidth: 0 }}>• {l.name}</span>
+                        <span style={{ color: 'var(--clr-text-muted)', flexShrink: 0 }}>{l.lengthKm} km</span>
                       </div>
                     ))}
                   </div>

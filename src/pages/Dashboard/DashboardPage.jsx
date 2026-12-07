@@ -3,6 +3,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useRaceManagerStore } from '../../store/useRaceManagerStore.js';
 import PostRaceSummary from './components/PostRaceSummary.jsx';
 import LiveRaceControl from './components/LiveRaceControl.jsx';
+import QualifyingPanel from './components/QualifyingPanel.jsx';
 import RaceControlHQ from './components/RaceControlHQ.jsx';
 import '../../styles/dashboard.css';
 
@@ -21,8 +22,10 @@ export default function DashboardPage() {
     selectedCircuitId,
     selectCircuit,
     raceSetup,
+    weekendState,
     setRaceSetup,
     setSessionMode,
+    toggleSprintWeekend,
     applyCalendarPreset,
     reorderCalendarRound,
     setCalendarRoundCircuit,
@@ -34,7 +37,10 @@ export default function DashboardPage() {
     autoPauseOnIncident,
     setAssistantMode,
     toggleAutoPauseOnIncident,
-    startGrandPrix,
+    startNextWeekendSession,
+    advanceQualifyingPhase,
+    skipCurrentSession,
+    skipAllThisWeek,
     tickLiveRace,
     setSimSpeed,
     setSafetyCar,
@@ -62,8 +68,10 @@ export default function DashboardPage() {
       selectedCircuitId: state.selectedCircuitId,
       selectCircuit: state.selectCircuit,
       raceSetup: state.raceSetup,
+      weekendState: state.weekendState,
       setRaceSetup: state.setRaceSetup,
       setSessionMode: state.setSessionMode,
+      toggleSprintWeekend: state.toggleSprintWeekend,
       applyCalendarPreset: state.applyCalendarPreset,
       reorderCalendarRound: state.reorderCalendarRound,
       setCalendarRoundCircuit: state.setCalendarRoundCircuit,
@@ -75,7 +83,10 @@ export default function DashboardPage() {
       autoPauseOnIncident: state.autoPauseOnIncident,
       setAssistantMode: state.setAssistantMode,
       toggleAutoPauseOnIncident: state.toggleAutoPauseOnIncident,
-      startGrandPrix: state.startGrandPrix,
+      startNextWeekendSession: state.startNextWeekendSession,
+      advanceQualifyingPhase: state.advanceQualifyingPhase,
+      skipCurrentSession: state.skipCurrentSession,
+      skipAllThisWeek: state.skipAllThisWeek,
       tickLiveRace: state.tickLiveRace,
       setSimSpeed: state.setSimSpeed,
       setSafetyCar: state.setSafetyCar,
@@ -95,7 +106,14 @@ export default function DashboardPage() {
   const activeTeamsCount = teams.filter(t => t.licenseActive).length;
 
   if (liveRace.isFinished && liveRace.podium) {
-    return <PostRaceSummary liveRace={liveRace} onExit={exitRaceView} />;
+    return (
+      <PostRaceSummary
+        liveRace={liveRace}
+        onExit={exitRaceView}
+        onStartNextSession={startNextWeekendSession}
+        onSkipAllWeek={skipAllThisWeek}
+      />
+    );
   }
 
   if (liveRace.isRacing) {
@@ -110,11 +128,25 @@ export default function DashboardPage() {
         setSimSpeed={setSimSpeed}
         togglePauseRace={togglePauseRace}
         tickLiveRace={tickLiveRace}
+        skipCurrentSession={skipCurrentSession}
+        skipAllThisWeek={skipAllThisWeek}
         exitRaceView={exitRaceView}
         setSafetyCar={setSafetyCar}
         resumeFromRedFlag={resumeFromRedFlag}
         callRedFlagFinish={callRedFlagFinish}
         resolveLiveIncident={resolveLiveIncident}
+      />
+    );
+  }
+
+  if (weekendState?.activeQualifying) {
+    return (
+      <QualifyingPanel
+        activeQualifying={weekendState.activeQualifying}
+        regulations={regulations}
+        onAdvancePhase={advanceQualifyingPhase}
+        onSkipSession={skipCurrentSession}
+        onSkipAllWeek={skipAllThisWeek}
       />
     );
   }
@@ -135,15 +167,19 @@ export default function DashboardPage() {
       circuitsCount={circuits.length}
       selectCircuit={selectCircuit}
       raceSetup={raceSetup}
+      weekendState={weekendState}
       setRaceSetup={setRaceSetup}
       setSessionMode={setSessionMode}
+      toggleSprintWeekend={toggleSprintWeekend}
       applyCalendarPreset={applyCalendarPreset}
       reorderCalendarRound={reorderCalendarRound}
       setCalendarRoundCircuit={setCalendarRoundCircuit}
       addCalendarRound={addCalendarRound}
       removeCalendarRound={removeCalendarRound}
       shuffleUpcomingCalendar={shuffleUpcomingCalendar}
-      startGrandPrix={startGrandPrix}
+      startNextWeekendSession={startNextWeekendSession}
+      skipCurrentSession={skipCurrentSession}
+      skipAllThisWeek={skipAllThisWeek}
       teams={teams}
       activeTeamsCount={activeTeamsCount}
       newsFeed={newsFeed}

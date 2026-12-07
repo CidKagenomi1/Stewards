@@ -855,3 +855,202 @@ export function formatRedFlagRestartGrid(
 
   return [...linedUpRunning, ...dnfs];
 }
+
+function computeQualifyingLapSec({
+  driver,
+  carScore,
+  mods,
+  trackCondition,
+  baseLapSec = 78,
+  segmentOffset = 0,
+}) {
+  const consistency = driver.consistency ?? 82;
+  const wetSkill = driver.wetSkill ?? 80;
+  const effectiveSkill =
+    trackCondition === 'Wet'
+      ? driver.skill * 0.55 + wetSkill * 0.45
+      : trackCondition === 'Damp'
+      ? driver.skill * 0.78 + wetSkill * 0.22
+      : driver.skill;
+
+  const varianceRange = Math.max(0.18, (105 - consistency) * 0.012);
+  const randomDelta = (Math.random() * 2 - 1) * varianceRange;
+  const paceScore =
+    effectiveSkill * (mods?.driverWeight ?? 0.38) +
+    carScore * (mods?.carWeight ?? 0.62);
+
+  // Higher paceScore => faster lap time
+  const skillDelta = (86 - paceScore) * 0.095;
+  const rawLap = (baseLapSec + segmentOffset + skillDelta + randomDelta) * (mods?.lapPaceMultiplier ?? 1);
+  return {
+    timeSec: Number(Math.max(58, rawLap).toFixed(3)),
+    paceScore,
+  };
+}
+
+/**
+ * Simulate a 3-stage Knockout Qualifying Session (Q1 -> Q2 -> Q3).
+ * Returns ordered starting grid + pole sitter + per-segment lap times.
+ */
+export function simulateQualifyingSession({
+  teams = [],
+  regulations = {},
+  _characteristics = {},
+  circuit = null,
+  weatherMode = 'Dry',
+  mods = null,
+} = {}) {
+  const activeTeams = teams.filter((t) => t.licenseActive);
+  const trackCondition =
+    weatherMode === 'Wet'
+      ? 'Wet'
+      : weatherMode === 'Dynamic' && Math.random() < 0.35
+      ? 'Damp'
+      : 'Dry';
+
+  const effectiveMods = mods || {
+    driverWeight: regulations?.engineFormula === 'Spec-Series (100% Sama)' ? 0.65 : 0.38,
+    carWeight: regulations?.engineFormula === 'Spec-Series (100% Sama)' ? 0.35 : 0.62,
+    bopCompression:
+      regulations?.balanceOfPerformance === 'Equalization'
+        ? 0.55
+        : regulations?.balanceOfPerformance?.includes('Success Ballast')
+        ? 0.22
+        : 0,
+    lapPaceMultiplier: trackCondition === 'Wet' ? 1.12 : trackCondition === 'Damp' ? 1.05 : 1,
+  };
+
+  const teamScores = activeTeams.map(
+    (t) => ((t.performance?.engine ?? 80) + (t.performance?.aero ?? 80) + (t.performance?.chassis ?? 80)) / 3
+  );
+  const avgCarScore =
+    teamScores.length > 0 ? teamScores.reduce((s, v) => s + v, 0) / teamScores.length : 82;
+
+  const lengthKm = circuit?.lengthKm || 5.5;
+  const baseLapSec = Math.max(66, Math.min(104, 62 + lengthKm * 3.1));
+
+  // Q1: All drivers set a time
+  const q1Entries = [];
+  activeTeams.forEach((team) => {
+    const rawCar =
+      ((team.performance?.engine ?? 80) + (team.performance?.aero ?? 80) + (team.performance?.chassis ?? 80)) / 3;
+    const carScore = rawCar + (avgCarScore - rawCar) * (effectiveMods.bopCompression ?? 0);
+
+    (team.drivers || []).forEach((driver) => {
+      const { timeSec, paceScore } = computeQualifyingLapSec({
+        driver,
+        carScore,
+        mods: effectiveMods,
+        trackCondition,
+        baseLapSec,
+        segmentOffset: 0.45,
+      });
+      q1Entries.push({
+        driverId: driver.id,
+        name: driver.name,
+        nationality: driver.nationality,
+        driver,
+        teamId: team.id,
+        teamName: team.name,
+        teamColor: team.color,
+        carScore,
+        paceScore,
+        q1TimeSec: timeSec,
+        q2TimeSec: null,
+        q3TimeSec: null,
+        bestQualiTimeSec: timeSec,
+        qualiSegment: 'Q1',
+      });
+    });
+  });
+
+  q1Entries.sort((a, b) => a.q1TimeSec - b.q1TimeSec);
+  const totalDrivers = q1Entries.length;
+  const q2CutCount = Math.min(16, Math.max(10, totalDrivers - 4));
+  const q3CutCount = Math.min(10, totalDrivers);
+
+  const q2Advancers = q1Entries.slice(0, q2CutCount);
+  const q1Eliminated = q1Entries.slice(q2CutCount);
+
+  // Q2: Top 16 (track rubbers in slightly, -0.25s faster)
+  const q2Results = q2Advancers.map((entry) => {
+    const { timeSec } = computeQualifyingLapSec({
+      driver: entry.driver,
+      carScore: entry.carScore,
+      mods: effectiveMods,
+      trackCondition,
+      baseLapSec,
+      segmentOffset: 0.15,
+    });
+    return {
+      ...entry,
+      q2TimeSec: timeSec,
+      bestQualiTimeSec: timeSec,
+      qualiSegment: 'Q2',
+    };
+  });
+  q2Results.sort((a, b) => a.q2TimeSec - b.q2TimeSec);
+
+  const q3Advancers = q2Results.slice(0, q3CutCount);
+  const q2Eliminated = q2Results.slice(q3CutCount);
+
+  // Q3: Top 10 Shootout (fresh softs + peak grip, -0.35s faster)
+  const q3Results = q3Advancers.map((entry) => {
+    const { timeSec } = computeQualifyingLapSec({
+      driver: entry.driver,
+      carScore: entry.carScore,
+      mods: effectiveMods,
+      trackCondition,
+      baseLapSec,
+      segmentOffset: -0.2,
+    });
+    return {
+      ...entry,
+      q3TimeSec: timeSec,
+      bestQualiTimeSec: timeSec,
+      qualiSegment: 'Q3',
+    };
+  });
+  q3Results.sort((a, b) => a.q3TimeSec - b.q3TimeSec);
+
+  const ordered = [...q3Results, ...q2Eliminated, ...q1Eliminated];
+  const poleTimeSec = ordered[0]?.bestQualiTimeSec || baseLapSec;
+
+  const grid = ordered.map((entry, idx) => {
+    const { driver: _drv, ...clean } = entry;
+    return {
+      ...clean,
+      gridPosition: idx + 1,
+      gapToPoleSec: idx === 0 ? 0 : Number((entry.bestQualiTimeSec - poleTimeSec).toFixed(3)),
+    };
+  });
+
+  return {
+    circuitId: circuit?.id || null,
+    circuitName: circuit?.name || 'Grand Prix',
+    trackCondition,
+    poleDriver: grid[0] || null,
+    q2CutoffTimeSec: q2Results[q3CutCount - 1]?.q2TimeSec ?? null,
+    q1CutoffTimeSec: q1Entries[q2CutCount - 1]?.q1TimeSec ?? null,
+    grid,
+  };
+}
+
+/**
+ * Build Sprint starting grid from Qualifying grid, optionally reversing Top 10.
+ */
+export function buildSprintStartingGrid(qualifyingGrid = [], reverseGridSprints = false) {
+  if (!Array.isArray(qualifyingGrid) || qualifyingGrid.length === 0) return [];
+  if (!reverseGridSprints) {
+    return qualifyingGrid.map((entry, idx) => ({
+      ...entry,
+      sprintGridPosition: idx + 1,
+    }));
+  }
+  const top10 = qualifyingGrid.slice(0, 10).reverse();
+  const rest = qualifyingGrid.slice(10);
+  return [...top10, ...rest].map((entry, idx) => ({
+    ...entry,
+    sprintGridPosition: idx + 1,
+  }));
+}

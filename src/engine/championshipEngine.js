@@ -83,6 +83,17 @@ export function getRealisticLapCount(
 }
 
 /**
+ * Compute realistic Sprint Race lap count (~30% of full GP distance, clamped 8-22 laps).
+ */
+export function getSprintLapCount(circuit, layoutName) {
+  const layouts = Array.isArray(circuit?.layouts) ? circuit.layouts : [];
+  const matchedLayout =
+    layouts.find((l) => l.name === layoutName) || layouts[0] || null;
+  const fullLaps = matchedLayout?.laps || 53;
+  return Math.max(8, Math.min(22, Math.round(fullLaps * 0.3)));
+}
+
+/**
  * Create a standardized calendar round entry for a given circuit and round number.
  */
 export function createCalendarRoundEntry(circuit, roundNumber = 1) {
@@ -414,12 +425,15 @@ export function calculateRaceClassificationPoints(
 
 /**
  * Merge a race result into current driver & constructor standings and return newly sorted standings.
+ * When `isSprint` is true, only Championship points (and optional sprintWins) are awarded;
+ * Grand Prix race/win/podium/FL/DNF counters remain untouched.
  */
 export function applyRaceResultToStandings(
   driverStandings = [],
   constructorStandings = [],
   raceResult,
-  teams = []
+  teams = [],
+  { isSprint = false } = {}
 ) {
   const driverMap = new Map();
   const constructorMap = new Map();
@@ -476,24 +490,121 @@ export function applyRaceResultToStandings(
     const drv = driverMap.get(entry.driverId);
     if (drv) {
       drv.points += entry.totalPoints;
-      drv.races += 1;
-      if (!entry.dnf && entry.position === 1) drv.wins += 1;
-      if (!entry.dnf && entry.position >= 1 && entry.position <= 3) drv.podiums += 1;
-      if (entry.isFastestLap) drv.fastestLaps += 1;
-      if (entry.dnf) drv.dnfs += 1;
+      if (isSprint) {
+        if (!entry.dnf && entry.position === 1) {
+          drv.sprintWins = (drv.sprintWins || 0) + 1;
+        }
+      } else {
+        drv.races += 1;
+        if (!entry.dnf && entry.position === 1) drv.wins += 1;
+        if (!entry.dnf && entry.position >= 1 && entry.position <= 3) drv.podiums += 1;
+        if (entry.isFastestLap) drv.fastestLaps += 1;
+        if (entry.dnf) drv.dnfs += 1;
+      }
     }
 
     const ctor = constructorMap.get(entry.teamId);
     if (ctor) {
       ctor.points += entry.totalPoints;
-      if (!teamsWithRaceEntry.has(entry.teamId)) {
-        ctor.races += 1;
-        teamsWithRaceEntry.add(entry.teamId);
+      if (isSprint) {
+        if (!entry.dnf && entry.position === 1) {
+          ctor.sprintWins = (ctor.sprintWins || 0) + 1;
+        }
+      } else {
+        if (!teamsWithRaceEntry.has(entry.teamId)) {
+          ctor.races += 1;
+          teamsWithRaceEntry.add(entry.teamId);
+        }
+        if (!entry.dnf && entry.position === 1) ctor.wins += 1;
+        if (!entry.dnf && entry.position >= 1 && entry.position <= 3) ctor.podiums += 1;
+        if (entry.isFastestLap) ctor.fastestLaps += 1;
+        if (entry.dnf) ctor.dnfs += 1;
       }
-      if (!entry.dnf && entry.position === 1) ctor.wins += 1;
-      if (!entry.dnf && entry.position >= 1 && entry.position <= 3) ctor.podiums += 1;
-      if (entry.isFastestLap) ctor.fastestLaps += 1;
-      if (entry.dnf) ctor.dnfs += 1;
+    }
+  });
+
+  return {
+    driverStandings: sortDriverStandings(Array.from(driverMap.values())),
+    constructorStandings: sortConstructorStandings(Array.from(constructorMap.values())),
+  };
+}
+
+const SPRINT_POINTS_TOP_8 = [8, 7, 6, 5, 4, 3, 2, 1];
+
+/**
+ * Calculate Sprint Race classification points (Top 8: 8-7-6-5-4-3-2-1).
+ */
+export function calculateSprintClassificationPoints(drivers = []) {
+  const classified = drivers
+    .filter((d) => !d.dnf)
+    .sort((a, b) => (a.position ?? 999) - (b.position ?? 999));
+  const dnfs = drivers.filter((d) => d.dnf);
+  const constructorPointsMap = {};
+
+  const classification = [...classified, ...dnfs].map((d, idx) => {
+    const pos = d.dnf ? null : d.position ?? idx + 1;
+    const totalPoints =
+      !d.dnf && pos !== null && pos <= SPRINT_POINTS_TOP_8.length
+        ? SPRINT_POINTS_TOP_8[pos - 1]
+        : 0;
+    constructorPointsMap[d.teamId] = (constructorPointsMap[d.teamId] || 0) + totalPoints;
+
+    return {
+      driverId: d.id,
+      name: d.name,
+      nationality: d.nationality,
+      teamId: d.teamId,
+      teamName: d.teamName,
+      teamColor: d.teamColor,
+      position: pos,
+      dnf: Boolean(d.dnf),
+      dnfReason: d.dnfReason || '',
+      basePoints: totalPoints,
+      fastestLapBonus: 0,
+      poleBonus: 0,
+      totalPoints,
+      isFastestLap: false,
+      bestLapTimeSec: d.bestLapTimeSec ?? null,
+    };
+  });
+
+  return {
+    classification,
+    fastestLap: null,
+    constructorPointsMap,
+  };
+}
+
+/**
+ * Merge Sprint Race points into current driver & constructor standings (points only; GP race counts unchanged).
+ */
+export function applySprintResultToStandings(
+  driverStandings = [],
+  constructorStandings = [],
+  sprintResult,
+  teams = []
+) {
+  const driverMap = new Map();
+  const constructorMap = new Map();
+
+  const baseDrivers =
+    driverStandings.length > 0 ? driverStandings : createInitialDriverStandings(teams);
+  const baseConstructors =
+    constructorStandings.length > 0
+      ? constructorStandings
+      : createInitialConstructorStandings(teams);
+
+  baseDrivers.forEach((d) => driverMap.set(d.driverId, { ...d }));
+  baseConstructors.forEach((c) => constructorMap.set(c.teamId, { ...c }));
+
+  (sprintResult?.classification || []).forEach((entry) => {
+    const drv = driverMap.get(entry.driverId);
+    if (drv && entry.totalPoints > 0) {
+      drv.points += entry.totalPoints;
+    }
+    const ctor = constructorMap.get(entry.teamId);
+    if (ctor && entry.totalPoints > 0) {
+      ctor.points += entry.totalPoints;
     }
   });
 
