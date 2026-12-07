@@ -43,12 +43,63 @@ export const createLeagueSlice = (set, get) => ({
   finances: INITIAL_FINANCES,
   regulations: INITIAL_REGULATIONS,
   customRegulationPresets: [],
+  unlockedCircuits: [],
   characteristics: INITIAL_CHARACTERISTICS,
   teams: INITIAL_TEAMS,
   issues: INITIAL_ISSUES,
   newsFeed: INITIAL_NEWS_FEED,
 
   // ── League Actions ──
+  acquireGeneratedCircuit: (circuit, proposal) => {
+    const state = get();
+    if (!circuit || !proposal) return { ok: false, reason: 'Proposal sirkuit tidak valid.' };
+    if ((state.circuits || []).some((c) => c.id === circuit.id)) {
+      return { ok: false, reason: 'Sirkuit sudah terdaftar di kejuaraan.' };
+    }
+    const cost = proposal.totalCost || 0;
+    if ((state.funds ?? 0) < cost) {
+      return { ok: false, reason: 'Kas liga tidak mencukupi untuk mendanai proyek ini.' };
+    }
+
+    const unlockedEntry = {
+      ...circuit,
+      grade: 'FIA Grade 1',
+      isGenerated: true,
+      projectType: proposal.projectType,
+      acquiredSeason: state.season,
+    };
+
+    const tx = {
+      id: 'tx_circuit_' + Date.now(),
+      label: `Proyek ${proposal.projectType} Sirkuit: ${circuit.name}`,
+      amount: cost,
+      type: 'expense',
+      week: (state.racesCompleted ?? 0) + 1,
+    };
+
+    const newsItem = {
+      id: 'news_circuit_' + Date.now(),
+      week: (state.racesCompleted ?? 0) + 1,
+      headline: `SIRKUIT BARU DISAHKAN: ${circuit.name.toUpperCase()} (${proposal.projectType.toUpperCase()})`,
+      category: 'Circuits',
+      content: `Penyelenggara mendanai proyek ${proposal.projectType} senilai $${(cost / 1_000_000).toFixed(1)}M di ${circuit.location}, ${circuit.country}. Sirkuit kini lolos homologasi FIA Grade 1 (+${proposal.reputationBonus} Reputasi).`,
+    };
+
+    set({
+      funds: state.funds - cost,
+      reputation: Math.min(100, (state.reputation ?? 80) + (proposal.reputationBonus || 2)),
+      fans: (state.fans ?? 2_450_000) + (proposal.fanHypeBonus || 50_000),
+      unlockedCircuits: [...(state.unlockedCircuits || []), unlockedEntry],
+      circuits: [...(state.circuits || []), unlockedEntry],
+      finances: {
+        ...state.finances,
+        recentTransactions: [tx, ...(state.finances?.recentTransactions || [])],
+      },
+      newsFeed: [newsItem, ...(state.newsFeed || [])],
+    });
+
+    return { ok: true };
+  },
   updateRegulation: (key, value) => {
     set((state) => ({ regulations: { ...state.regulations, [key]: value } }));
   },

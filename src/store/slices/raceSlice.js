@@ -6,7 +6,11 @@ import {
   MAX_ACTIVE_GRID_TEAMS,
 } from '../initialState.js';
 import { useRaceTimerStore } from '../useRaceTimerStore.js';
-import { getSimulationModifiers, calculateLuxuryTax } from '../../engine/regulationModifiers.js';
+import {
+  getSimulationModifiers,
+  calculateGrandPrixFinancials,
+} from '../../engine/regulationModifiers.js';
+import { generatePostRaceScrutineeringIssues } from '../../engine/scrutineeringEngine.js';
 import {
   calculateRaceClassificationPoints,
   applyRaceResultToStandings,
@@ -101,7 +105,6 @@ function buildRaceFinishUpdate(state, updatedDrivers, { isRedFlag = false } = {}
   const sessionMode = liveRace.sessionMode || 'season';
   const activeCondition = liveRace.trackCondition || liveRace.weather || 'Dry';
   const mods = getSimulationModifiers(state.regulations, state.characteristics, activeCondition);
-  const activeTeams = state.teams.filter((t) => t.licenseActive);
   const podium = updatedDrivers.filter((d) => !d.dnf).slice(0, 3);
 
   const rfRule = isRedFlag ? getRedFlagFinishRule(liveRace.lap, liveRace.totalLaps) : null;
@@ -142,35 +145,28 @@ function buildRaceFinishUpdate(state, updatedDrivers, { isRedFlag = false } = {}
 
   const raceExcitement = liveRace.raceExcitement ?? 78;
   const unnecessaryNeutralizationLaps = liveRace.unnecessaryNeutralizationLaps ?? 0;
-  const excitementFactor =
-    raceExcitement >= 85 ? 1.15 : raceExcitement <= 50 ? 0.78 : 1.0;
 
-  let sanctionFee = 4_500_000;
-  let ticketGate = 2_800_000;
-  let tvBonus = Math.round(3_200_000 * mods.tvBonusMultiplier * excitementFactor);
-  let luxuryTax = calculateLuxuryTax(state.regulations, activeTeams);
-  let refundPenalty = 0;
+  const gpFin = calculateGrandPrixFinancials({
+    regulations: state.regulations,
+    characteristics: state.characteristics,
+    teams: state.teams,
+    fans: state.fans,
+    reputation: state.reputation,
+    raceExcitement,
+    rfRule,
+    activeCondition,
+  });
 
-  if (rfRule) {
-    if (rfRule.tier === 'aborted_under_25') {
-      sanctionFee = 0;
-      ticketGate = 0;
-      tvBonus = 0;
-      luxuryTax = 0;
-      refundPenalty = rfRule.refundPenalty;
-    } else if (rfRule.tier === 'half_distance') {
-      sanctionFee = 2_000_000;
-      ticketGate = 1_250_000;
-      tvBonus = Math.round(1_250_000 * mods.tvBonusMultiplier * excitementFactor);
-      luxuryTax = Math.round(luxuryTax * 0.5);
-    } else {
-      sanctionFee = 4_000_000;
-      ticketGate = 2_500_000;
-      tvBonus = Math.round(2_500_000 * mods.tvBonusMultiplier * excitementFactor);
-    }
-  }
-
-  const totalReward = sanctionFee + ticketGate + tvBonus + luxuryTax - refundPenalty;
+  const {
+    sanctionFee,
+    ticketGate,
+    tvBonus,
+    franchiseFee,
+    luxuryTax,
+    operatingCost,
+    refundPenalty,
+    netProfit: totalReward,
+  } = gpFin;
   const baseFans = rfRule ? rfRule.fansDelta : 45_000;
   const fansGained =
     baseFans >= 0 ? Math.round(baseFans * mods.fanGrowthMultiplier) : baseFans;
@@ -278,6 +274,30 @@ function buildRaceFinishUpdate(state, updatedDrivers, { isRedFlag = false } = {}
       ]
     : [raceNews];
 
+  const postRaceIssues =
+    rfRule?.tier === 'aborted_under_25'
+      ? []
+      : generatePostRaceScrutineeringIssues({
+          regulations: state.regulations,
+          teams: state.teams,
+          existingIssues: state.issues,
+          circuitName: liveRace.circuit?.name || 'Grand Prix',
+          week: (state.racesCompleted ?? 0) + 1,
+        });
+
+  const scrutineeringNews =
+    postRaceIssues.length > 0
+      ? [
+          {
+            id: 'news_scrut_' + Date.now(),
+            week: state.racesCompleted + 1,
+            headline: `RAZIA SCRUTINEERING GP ${liveRace.circuit?.name.toUpperCase()}: ${postRaceIssues.length} TEMUAN BARU!`,
+            category: 'Scrutineering',
+            content: postRaceIssues.map((i) => i.title).join(' | '),
+          },
+        ]
+      : [];
+
   return {
     funds: state.funds + totalReward,
     racesCompleted: state.racesCompleted + 1,
@@ -308,7 +328,11 @@ function buildRaceFinishUpdate(state, updatedDrivers, { isRedFlag = false } = {}
       ...state.finances,
       recentTransactions: [finishTx, ...state.finances.recentTransactions],
     },
-    newsFeed: [...seasonNews, ...state.newsFeed],
+    issues:
+      postRaceIssues.length > 0
+        ? [...postRaceIssues, ...(state.issues || [])]
+        : state.issues,
+    newsFeed: [...scrutineeringNews, ...seasonNews, ...state.newsFeed],
     liveRace: {
       ...liveRace,
       lap: isRedFlag ? liveRace.lap : liveRace.totalLaps,
@@ -324,7 +348,15 @@ function buildRaceFinishUpdate(state, updatedDrivers, { isRedFlag = false } = {}
       redFlagRule: rfRule,
       reputationDelta: totalRepDelta,
       financialReward: totalReward,
-      rewardBreakdown: { sanctionFee, ticketGate, tvBonus, luxuryTax, refundPenalty },
+      rewardBreakdown: {
+        sanctionFee,
+        ticketGate,
+        tvBonus,
+        franchiseFee,
+        luxuryTax,
+        operatingCost,
+        refundPenalty,
+      },
       incidentsQueue: [],
     },
   };

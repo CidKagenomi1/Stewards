@@ -22,7 +22,7 @@ export const useRaceManagerStore = create(
     }),
     {
       name: 'race_manager_save',
-      version: 9,
+      version: 10,
       partialize: (state) => {
         const { circuits: _circuits, ...rest } = state;
         return rest;
@@ -297,7 +297,36 @@ export const useRaceManagerStore = create(
           };
         }
 
+        if (version < 10) {
+          nextState = {
+            ...nextState,
+            unlockedCircuits: Array.isArray(nextState.unlockedCircuits)
+              ? nextState.unlockedCircuits
+              : [],
+          };
+        }
+
         return nextState;
+      },
+      merge: (persistedState, currentState) => {
+        const unlocked = Array.isArray(persistedState?.unlockedCircuits)
+          ? persistedState.unlockedCircuits
+          : [];
+        const baseIds = new Set(worldCircuitsData.map((c) => c.id));
+        const seen = new Set(baseIds);
+        const dedupedUnlocked = [];
+        unlocked.forEach((c) => {
+          if (c && c.id && !seen.has(c.id)) {
+            seen.add(c.id);
+            dedupedUnlocked.push(c);
+          }
+        });
+        return {
+          ...currentState,
+          ...(persistedState || {}),
+          unlockedCircuits: dedupedUnlocked,
+          circuits: [...worldCircuitsData, ...dedupedUnlocked],
+        };
       },
     }
   )

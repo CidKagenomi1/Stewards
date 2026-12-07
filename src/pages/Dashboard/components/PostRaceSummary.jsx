@@ -238,11 +238,17 @@ export default function PostRaceSummary({ liveRace, onExit }) {
               </div>
             </div>
             <div className="rm-payout-breakdown">
-              <div>• Biaya Izin Tuan Rumah: {formatCurrency(rewardBreakdown?.sanctionFee ?? 0)}</div>
-              <div>• Bagi Hasil Tiket Penonton: {formatCurrency(rewardBreakdown?.ticketGate ?? 0)}</div>
-              <div>• Bonus Distribusi Hak Siar: {formatCurrency(rewardBreakdown?.tvBonus ?? 0)}</div>
+              <div>• Biaya Izin Tuan Rumah: +{formatCurrency(rewardBreakdown?.sanctionFee ?? 0)}</div>
+              <div>• Bagi Hasil Tiket Penonton: +{formatCurrency(rewardBreakdown?.ticketGate ?? 0)}</div>
+              <div>• Bonus Distribusi Hak Siar: +{formatCurrency(rewardBreakdown?.tvBonus ?? 0)}</div>
+              {(rewardBreakdown?.franchiseFee ?? 0) > 0 && (
+                <div>• Iuran Lisensi Grid Tim: +{formatCurrency(rewardBreakdown.franchiseFee)}</div>
+              )}
               {(rewardBreakdown?.luxuryTax ?? 0) > 0 && (
-                <div>• Pajak Kemewahan (Luxury Tax): {formatCurrency(rewardBreakdown.luxuryTax)}</div>
+                <div>• Pajak Kemewahan (Luxury Tax): +{formatCurrency(rewardBreakdown.luxuryTax)}</div>
+              )}
+              {(rewardBreakdown?.operatingCost ?? 0) > 0 && (
+                <div className="rm-text-red">• Beban Operasional Stewards &amp; SC: -{formatCurrency(rewardBreakdown.operatingCost)}</div>
               )}
               {(rewardBreakdown?.refundPenalty ?? 0) > 0 && (
                 <div className="rm-text-red">• Penalti Refund Tiket (&lt;25%): -{formatCurrency(rewardBreakdown.refundPenalty)}</div>

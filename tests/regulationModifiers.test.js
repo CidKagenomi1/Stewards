@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   getSimulationModifiers,
   calculateLuxuryTax,
+  calculateGrandPrixFinancials,
   evaluateRegulationTelemetry,
   evaluatePaddockReaction,
 } from '../src/engine/regulationModifiers.js';
@@ -218,5 +219,54 @@ describe('controversial rules, telemetry & paddock reaction', () => {
     assert.ok(typeof tel.safetyAlert === 'string' && tel.safetyAlert.length > 0);
     assert.equal(tel.driverWeightPct + tel.carWeightPct, 100);
     assert.ok(tel.driverWeightPct >= 90);
+  });
+});
+
+describe('calculateGrandPrixFinancials', () => {
+  it('synchronizes GP revenue and operating expenses with regulations, grid teams, fans, reputation, and Red Flag tiers', () => {
+    const base = calculateGrandPrixFinancials({
+      regulations: {
+        costCapModel: 'Soft Cost Cap + Luxury Tax (Fleksibel)',
+        budgetCapMillions: 135,
+        scrutineeringStrictness: 'Strict',
+      },
+      characteristics: { safetyStandard: 'FIA Grade 1 Halo & Titanium Cell' },
+      teams: INITIAL_TEAMS,
+      fans: 2_450_000,
+      reputation: 82,
+      raceExcitement: 78,
+    });
+
+    const highSpec = calculateGrandPrixFinancials({
+      regulations: {
+        engineFormula: 'Naturally Aspirated V12 Screamer (3.5L)',
+        fuelType: '100% Sustainable E-Fuel (Zero Net Fossil)',
+        costCapModel: 'Soft Cost Cap + Luxury Tax (Fleksibel)',
+        budgetCapMillions: 120,
+        scrutineeringStrictness: 'Hyper-Strict',
+      },
+      characteristics: { safetyStandard: 'FIA Grade 1 Halo & Titanium Cell' },
+      teams: INITIAL_TEAMS,
+      fans: 5_000_000,
+      reputation: 95,
+      raceExcitement: 90,
+    });
+
+    assert.equal(base.activeTeamsCount, 10);
+    assert.equal(base.franchiseFee, 3_000_000);
+    assert.ok(highSpec.tvBonus > base.tvBonus);
+    assert.ok(highSpec.ticketGate > base.ticketGate);
+    assert.ok(highSpec.luxuryTax > base.luxuryTax);
+    assert.ok(highSpec.stewardsCost > base.stewardsCost);
+
+    const aborted = calculateGrandPrixFinancials({
+      regulations: {},
+      characteristics: {},
+      teams: INITIAL_TEAMS,
+      rfRule: { tier: 'aborted_under_25', refundPenalty: 1_500_000 },
+    });
+    assert.equal(aborted.grossRevenue, 0);
+    assert.equal(aborted.refundPenalty, 1_500_000);
+    assert.ok(aborted.netProfit < 0);
   });
 });

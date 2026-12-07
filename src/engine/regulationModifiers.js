@@ -318,6 +318,104 @@ export function calculateLuxuryTax(regulations = {}, activeTeams = []) {
 }
 
 /**
+ * Compute synchronized Grand Prix revenue, regulatory taxes, and operating expenses
+ * driven by regulations, active grid size, fan base, league reputation, and Red Flag distance tiers.
+ */
+export function calculateGrandPrixFinancials({
+  regulations = {},
+  characteristics = {},
+  teams = [],
+  fans = 2_450_000,
+  reputation = 82,
+  raceExcitement = 78,
+  rfRule = null,
+  activeCondition = 'Dry',
+} = {}) {
+  const mods = getSimulationModifiers(regulations, characteristics, activeCondition);
+  const activeTeams = (teams || []).filter((t) => t.licenseActive);
+  const activeTeamsCount = activeTeams.length;
+
+  const excitementFactor =
+    raceExcitement >= 85 ? 1.15 : raceExcitement <= 50 ? 0.78 : 1.0;
+
+  const fanBonus = clamp(((fans - 2_450_000) / 5_000_000) * 0.25, -0.15, 0.4);
+  const repBonus = ((reputation - 80) / 100) * 0.25;
+  const audienceFactor = Number(clamp(1 + fanBonus + repBonus, 0.75, 1.55).toFixed(3));
+
+  let sanctionFee = 4_500_000;
+  let ticketGate = Math.round(2_800_000 * audienceFactor);
+  let tvBonus = Math.round(
+    3_200_000 * mods.tvBonusMultiplier * excitementFactor * audienceFactor
+  );
+  let franchiseFee = activeTeamsCount * 300_000;
+  let luxuryTax = calculateLuxuryTax(regulations, activeTeams);
+  let refundPenalty = 0;
+
+  if (rfRule) {
+    if (rfRule.tier === 'aborted_under_25') {
+      sanctionFee = 0;
+      ticketGate = 0;
+      tvBonus = 0;
+      franchiseFee = 0;
+      luxuryTax = 0;
+      refundPenalty = rfRule.refundPenalty ?? 1_500_000;
+    } else if (rfRule.tier === 'half_distance') {
+      sanctionFee = 2_000_000;
+      ticketGate = Math.round(ticketGate * 0.5);
+      tvBonus = Math.round(
+        1_250_000 * mods.tvBonusMultiplier * excitementFactor * audienceFactor
+      );
+      luxuryTax = Math.round(luxuryTax * 0.5);
+    } else {
+      sanctionFee = 4_000_000;
+      ticketGate = Math.round(ticketGate * 0.89);
+      tvBonus = Math.round(
+        2_500_000 * mods.tvBonusMultiplier * excitementFactor * audienceFactor
+      );
+    }
+  }
+
+  const strictness = regulations.scrutineeringStrictness || 'Strict';
+  const strictnessDelta =
+    strictness.includes('Hyper') || strictness.includes('Extreme')
+      ? 600_000
+      : strictness.includes('Lenient') || strictness.includes('Relaxed')
+      ? -400_000
+      : 0;
+  const trackLimitDelta =
+    (regulations.trackLimitsPolicy || '').includes('Zero Tolerance') ? 250_000 : 0;
+  const stewardsCost = 2_200_000 + strictnessDelta + trackLimitDelta;
+
+  const safetyDelta =
+    characteristics.safetyStandard === 'Classic Open Cockpit' ? -200_000 : 200_000;
+  const safetyLogisticsCost = 1_500_000 + activeTeamsCount * 80_000 + safetyDelta;
+  const operatingCost = stewardsCost + safetyLogisticsCost;
+
+  const grossRevenue = sanctionFee + ticketGate + tvBonus + franchiseFee + luxuryTax;
+  const totalExpenses = operatingCost + refundPenalty;
+  const netProfit = grossRevenue - totalExpenses;
+
+  return {
+    sanctionFee,
+    ticketGate,
+    tvBonus,
+    franchiseFee,
+    luxuryTax,
+    stewardsCost,
+    safetyLogisticsCost,
+    operatingCost,
+    refundPenalty,
+    grossRevenue,
+    totalExpenses,
+    netProfit,
+    tvBonusMultiplier: mods.tvBonusMultiplier,
+    audienceFactor,
+    excitementFactor,
+    activeTeamsCount,
+  };
+}
+
+/**
  * Evaluate live car performance telemetry, acoustics, safety alerts, and controversial directives.
  */
 export function evaluateRegulationTelemetry(regulations = {}, characteristics = {}) {

@@ -661,6 +661,86 @@
   z-index: 2;
 }
 
+.rm-sector-drivers-lane {
+  position: relative;
+  height: 26px;
+  margin-top: 2px;
+  background: rgba(10, 10, 16, 0.85);
+  border: 1px solid var(--clr-border-subtle);
+  border-radius: var(--rm-radius-sharp);
+  overflow: hidden;
+}
+
+.rm-sector-drivers-lane::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.08);
+  transform: translateY(-50%);
+}
+
+.rm-sector-lane-divider {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(255, 255, 255, 0.14);
+  pointer-events: none;
+}
+
+.rm-track-driver-marker {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  transition: left 0.9s linear, transform 0.15s ease;
+  cursor: pointer;
+}
+
+.rm-track-driver-marker:hover {
+  transform: translate(-50%, -50%) scale(1.18);
+  z-index: 60 !important;
+}
+
+.rm-track-driver-marker--top {
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: rgba(14, 14, 22, 0.96);
+  border: 1px solid var(--team-color, #ffffff);
+  border-left: 3px solid var(--team-color, #ffffff);
+  font-family: var(--font-heading);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #ffffff;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
+}
+
+.rm-track-driver-marker--dot {
+  width: 10px;
+  height: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.rm-track-driver-dot-inner {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--team-color, #38bdf8);
+  border: 1.5px solid rgba(255, 255, 255, 0.8);
+  box-shadow: 0 0 4px rgba(0, 0, 0, 0.7);
+}
+
+.rm-track-driver-marker.is-pit .rm-track-driver-dot-inner,
+.rm-track-driver-marker--top.is-pit {
+  box-shadow: 0 0 0 2px #facc15;
+}
+
 .rm-flag-status-col {
   display: flex;
   flex-direction: column;

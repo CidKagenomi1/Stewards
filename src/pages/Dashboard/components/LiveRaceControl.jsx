@@ -32,6 +32,18 @@ function getLiveSectorState(sectorNum, flagStatus) {
   return { cls: 'green', label: 'CLEAR' };
 }
 
+function getDriverTrackPct(progressPct, gapToLeader, lapDuration) {
+  const safeDur = Math.max(20, lapDuration || 72);
+  const raw = progressPct - ((gapToLeader || 0) / safeDur) * 100;
+  return ((raw % 100) + 100) % 100;
+}
+
+function getDriverShortCode(name) {
+  const parts = String(name || 'DRV').trim().split(/\s+/);
+  const last = parts[parts.length - 1] || 'DRV';
+  return last.replace(/[^a-zA-Z]/g, '').slice(0, 3).toUpperCase() || 'DRV';
+}
+
 export default function LiveRaceControl({
   liveRace,
   layoutName,
@@ -90,6 +102,9 @@ export default function LiveRaceControl({
     hazardLevel === 0 &&
     trackCondition !== 'Wet' &&
     unnecessaryNeutralizationLaps >= 1;
+
+  const runningDrivers = (liveRace.drivers || []).filter((d) => !d.dnf);
+  const leader = runningDrivers[0];
 
   const activeBriefing = activeIncident
     ? activeIncident.briefing ||
@@ -222,7 +237,9 @@ export default function LiveRaceControl({
       <div className="rm-sector-track-strip">
         <div className="rm-sector-track-head">
           <span>STATUS SEKTOR LINTASAN LIVE</span>
-          <span>POSISI LEADER DI LAP {Math.round(progressPct)}%</span>
+          <span>
+            LEADER: {leader ? leader.name : '-'} ({Math.round(progressPct)}%) • {runningDrivers.length} MOBIL
+          </span>
         </div>
         <div className="rm-sector-track-bar">
           {[1, 2, 3].map((secNum) => {
@@ -245,6 +262,50 @@ export default function LiveRaceControl({
             style={{ left: `calc(${progressPct}% - 1px)` }}
             title={`Lead telemetry position: ${Math.round(progressPct)}%`}
           />
+        </div>
+
+        <div
+          className="rm-sector-drivers-lane"
+          aria-label="Posisi pembalap di lintasan berdasarkan time gap"
+        >
+          <span className="rm-sector-lane-divider" style={{ left: '33.3333%' }} />
+          <span className="rm-sector-lane-divider" style={{ left: '66.6667%' }} />
+
+          {[...runningDrivers].reverse().map((d) => {
+            const trackPct = getDriverTrackPct(
+              progressPct,
+              d.gapToLeader,
+              liveRace.lapDuration
+            );
+            const sectorNum = trackPct < 33.34 ? 1 : trackPct < 66.67 ? 2 : 3;
+            const isTop3 = d.position <= 3;
+            const gapLabel =
+              d.position === 1 ? 'LEADER' : `+${Number(d.gapToLeader || 0).toFixed(1)}s`;
+            const tooltip = `P${d.position} ${d.name} (${d.teamName}) • ${gapLabel} • Sektor ${sectorNum}`;
+
+            return (
+              <div
+                key={d.id}
+                className={`rm-track-driver-marker ${
+                  isTop3 ? 'rm-track-driver-marker--top' : 'rm-track-driver-marker--dot'
+                } ${d.justPitted ? 'is-pit' : ''}`}
+                style={{
+                  left: `${trackPct.toFixed(2)}%`,
+                  '--team-color': d.teamColor || '#38BDF8',
+                  zIndex: Math.max(2, 40 - (d.position || 20)),
+                }}
+                title={tooltip}
+              >
+                {isTop3 ? (
+                  <span>
+                    P{d.position} {getDriverShortCode(d.name)}
+                  </span>
+                ) : (
+                  <span className="rm-track-driver-dot-inner" />
+                )}
+              </div>
+            );
+          })}
         </div>
       </div>
 

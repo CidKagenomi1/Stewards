@@ -1178,3 +1178,14 @@
     display: none;
   }
 }
+
+.rm-fin-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  background: var(--clr-bg-elevated);
+  border-radius: var(--rm-radius-sharp);
+  border: 1px solid var(--clr-border-subtle);
+}

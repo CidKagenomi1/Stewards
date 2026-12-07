@@ -1,20 +1,59 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useShallow } from 'zustand/react/shallow';
 import { useRaceManagerStore } from '../../store/useRaceManagerStore.js';
 import Icon from '../../components/common/Icon.jsx';
+import circuitExpansionPool from '../../data/circuitExpansionPool.json';
+import {
+  getAvailableExpansionCircuits,
+  rollRandomCircuitProposal,
+} from '../../engine/circuitGeneratorEngine.js';
+import { formatCurrency } from '../../utils/formatters.js';
+
+const CATEGORIES = [
+  { id: 'ALL', label: 'Semua Kategori' },
+  { id: 'Non-F1 Modern', label: 'Non-F1 Modern (Mandalika, Assen, dll.)' },
+  { id: 'Eks-F1 Klasik', label: 'Eks-F1 Klasik (Hockenheim, Istanbul, dll.)' },
+  { id: 'Sirkuit Heritage', label: 'Sirkuit Heritage' },
+];
+
+const REGIONS = ['ALL', 'Asia-Pacific', 'Europe', 'Americas', 'Middle East'];
 
 export default function CircuitsPage() {
   const navigate = useNavigate();
-  const { circuits, selectedCircuitId, selectCircuit } = useRaceManagerStore(
-    useShallow((state) => ({
-      circuits: state.circuits,
-      selectedCircuitId: state.selectedCircuitId,
-      selectCircuit: state.selectCircuit,
-    }))
-  );
+  const { circuits, selectedCircuitId, selectCircuit, funds, acquireGeneratedCircuit } =
+    useRaceManagerStore(
+      useShallow((state) => ({
+        circuits: state.circuits,
+        selectedCircuitId: state.selectedCircuitId,
+        selectCircuit: state.selectCircuit,
+        funds: state.funds,
+        acquireGeneratedCircuit: state.acquireGeneratedCircuit,
+      }))
+    );
+
   const [searchQuery, setSearchQuery] = useState('');
   const [gradeFilter, setGradeFilter] = useState('ALL');
+  const [generatorOpen, setGeneratorOpen] = useState(false);
+  const [genCategory, setGenCategory] = useState('ALL');
+  const [genRegion, setGenRegion] = useState('ALL');
+  const [activeProposal, setActiveProposal] = useState(null);
+  const [builtCircuitBanner, setBuiltCircuitBanner] = useState(null);
+  const [errorMsg, setErrorMsg] = useState('');
+
+  const availablePool = useMemo(
+    () =>
+      getAvailableExpansionCircuits(circuitExpansionPool, circuits, {
+        category: genCategory,
+        region: genRegion,
+      }),
+    [circuits, genCategory, genRegion]
+  );
+
+  const totalRemainingCount = useMemo(
+    () => getAvailableExpansionCircuits(circuitExpansionPool, circuits).length,
+    [circuits]
+  );
 
   const filteredCircuits = circuits.filter((c) => {
     const matchesSearch =
@@ -32,6 +71,41 @@ export default function CircuitsPage() {
     navigate('/');
   };
 
+  const handleRollProposal = () => {
+    setErrorMsg('');
+    setBuiltCircuitBanner(null);
+    const rolled = rollRandomCircuitProposal(circuitExpansionPool, circuits, {
+      category: genCategory,
+      region: genRegion,
+      excludeId: activeProposal?.circuit?.id || null,
+    });
+    if (!rolled) {
+      setActiveProposal(null);
+      setErrorMsg('Tidak ada kandidat tersisa untuk kombinasi kategori & wilayah ini.');
+      return;
+    }
+    setActiveProposal(rolled);
+  };
+
+  const handleAcquire = () => {
+    if (!activeProposal) return;
+    const result = acquireGeneratedCircuit(activeProposal.circuit, activeProposal.proposal);
+    if (!result?.ok) {
+      setErrorMsg(result?.reason || 'Gagal mendanai proyek sirkuit.');
+      return;
+    }
+    setBuiltCircuitBanner({
+      id: activeProposal.circuit.id,
+      name: activeProposal.circuit.name,
+      projectType: activeProposal.proposal.projectType,
+      cost: activeProposal.proposal.totalCost,
+    });
+    setActiveProposal(null);
+    setErrorMsg('');
+  };
+
+  const canAfford = activeProposal ? funds >= activeProposal.proposal.totalCost : false;
+
   return (
     <div className="animate-fadeIn">
       {/* Page Header */}
@@ -42,13 +116,334 @@ export default function CircuitsPage() {
             <span>LOKASI SIRKUIT DUNIA (WORLD RACE LOCATIONS)</span>
           </h1>
           <p className="rm-page-desc">
-            Pangkalan data resmi <strong>{circuits.length} sirkuit balap internasional</strong> berstandar FIA. Pilih sirkuit dan layout untuk menggelar seri kejuaraan.
+            Pangkalan data resmi <strong>{circuits.length} sirkuit balap internasional</strong> berstandar FIA. Tambah lokasi baru secara acak dari database sirkuit real-life melalui Generator Sirkuit.
           </p>
         </div>
-        <div>
-          <span className="rm-tag rm-tag-success">{circuits.length} Sirkuit Terakreditasi</span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          <span className="rm-tag rm-tag-success">{circuits.length} Sirkuit Aktif</span>
+          <button
+            type="button"
+            className={`rm-btn ${generatorOpen ? 'rm-btn-outline' : 'rm-btn-primary'}`}
+            style={{ fontSize: '13px', padding: '7px 14px' }}
+            onClick={() => setGeneratorOpen((prev) => !prev)}
+          >
+            <Icon name="zap" size={15} />
+            <span>
+              {generatorOpen
+                ? 'Tutup Generator Sirkuit'
+                : `Generator Sirkuit (${totalRemainingCount} Tersedia)`}
+            </span>
+          </button>
         </div>
       </div>
+
+      {/* Confirmation Banner after building */}
+      {builtCircuitBanner && (
+        <div
+          className="rm-card"
+          style={{
+            marginBottom: '16px',
+            padding: '12px 16px',
+            borderColor: 'var(--clr-status-green)',
+            background: 'rgba(0, 210, 106, 0.12)',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: '10px',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#6ee7b7', fontSize: '13px', fontWeight: 700 }}>
+            <Icon name="check" size={16} />
+            <span>
+              Proyek {builtCircuitBanner.projectType} {builtCircuitBanner.name} selesai (
+              {formatCurrency(builtCircuitBanner.cost)}) dan resmi masuk daftar FIA Grade 1!
+            </span>
+          </div>
+          <button
+            type="button"
+            className="rm-btn rm-btn-primary"
+            style={{ fontSize: '12px', padding: '6px 12px' }}
+            onClick={() => handleSelectAndRace(builtCircuitBanner.id)}
+          >
+            Pilih &amp; Balap di Sirkuit Ini
+          </button>
+        </div>
+      )}
+
+      {/* Circuit Generator Studio */}
+      {generatorOpen && (
+        <div
+          className="rm-card-featured"
+          style={{ marginBottom: '20px', padding: '18px' }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: '10px',
+              paddingBottom: '12px',
+              marginBottom: '14px',
+              borderBottom: '1px solid var(--clr-border-subtle)',
+            }}
+          >
+            <div>
+              <h2 style={{ fontSize: '17px', fontWeight: 800, color: 'var(--clr-heading)', fontFamily: 'var(--font-heading)' }}>
+                CIRCUIT GENERATOR &amp; EKSPANSI REAL-LIFE
+              </h2>
+              <div style={{ fontSize: '12px', color: 'var(--clr-text-secondary)' }}>
+                Acak sirkuit nyata di luar kalender utama (termasuk Mandalika, Sentul, dan trek eks-F1 legendaris). Setiap sirkuit membawa tagihan proyek Revitalisasi, Ekspansi, atau Rekonstruksi.
+              </div>
+            </div>
+            <div style={{ textAlign: 'right' }}>
+              <div style={{ fontSize: '10px', color: 'var(--clr-text-muted)', textTransform: 'uppercase', fontWeight: 700 }}>
+                Kas Liga Tersedia
+              </div>
+              <div className="rm-text-green" style={{ fontSize: '16px', fontWeight: 800, fontFamily: 'var(--font-heading)', fontFeatureSettings: "'tnum' 1" }}>
+                {formatCurrency(funds)}
+              </div>
+            </div>
+          </div>
+
+          {/* Generator Filters + Roll Button */}
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginBottom: '14px' }}>
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+              <select
+                value={genCategory}
+                onChange={(e) => {
+                  setGenCategory(e.target.value);
+                  setActiveProposal(null);
+                }}
+                className="rm-select"
+                style={{ width: 'auto', fontSize: '12px', padding: '7px 10px' }}
+                aria-label="Filter kategori sirkuit"
+              >
+                {CATEGORIES.map((cat) => (
+                  <option key={cat.id} value={cat.id}>
+                    {cat.label}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={genRegion}
+                onChange={(e) => {
+                  setGenRegion(e.target.value);
+                  setActiveProposal(null);
+                }}
+                className="rm-select"
+                style={{ width: 'auto', fontSize: '12px', padding: '7px 10px' }}
+                aria-label="Filter wilayah sirkuit"
+              >
+                {REGIONS.map((reg) => (
+                  <option key={reg} value={reg}>
+                    {reg === 'ALL' ? 'Semua Wilayah' : reg}
+                  </option>
+                ))}
+              </select>
+
+              <span className="rm-tag rm-tag-info">
+                {availablePool.length} Kandidat Tersedia
+              </span>
+            </div>
+
+            <button
+              type="button"
+              className="rm-btn rm-btn-primary"
+              disabled={availablePool.length === 0}
+              onClick={handleRollProposal}
+              style={{ fontSize: '13px', padding: '8px 16px' }}
+            >
+              <Icon name="zap" size={15} />
+              <span>{activeProposal ? 'Acak Ulang Kandidat' : 'Acak Sirkuit Real-Life'}</span>
+            </button>
+          </div>
+
+          {errorMsg && (
+            <div
+              style={{
+                padding: '10px 12px',
+                borderRadius: 'var(--rm-radius-control)',
+                background: 'var(--rm-red-tint)',
+                border: '1px solid rgba(255, 59, 48, 0.45)',
+                color: '#fecaca',
+                fontSize: '12px',
+                marginBottom: '10px',
+              }}
+            >
+              {errorMsg}
+            </div>
+          )}
+
+          {/* Rolled Proposal Card */}
+          {activeProposal ? (
+            <div className="rm-grid-2" style={{ gap: '16px' }}>
+              {/* Left: Circuit Dossier */}
+              <div
+                style={{
+                  background: 'var(--rm-carbon-deep)',
+                  border: '1px solid var(--clr-border-subtle)',
+                  borderRadius: 'var(--rm-radius-control)',
+                  padding: '14px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '10px',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    <span style={{ fontSize: '26px' }}>{activeProposal.circuit.flag}</span>
+                    <div>
+                      <h3 style={{ fontSize: '17px', fontWeight: 800, color: 'var(--clr-heading)', fontFamily: 'var(--font-heading)' }}>
+                        {activeProposal.circuit.name}
+                      </h3>
+                      <div style={{ fontSize: '12px', color: 'var(--clr-text-secondary)' }}>
+                        {activeProposal.circuit.location}, {activeProposal.circuit.country} ({activeProposal.circuit.region})
+                      </div>
+                    </div>
+                  </div>
+                  <span className="rm-tag rm-tag-warning">{activeProposal.circuit.eraStatus}</span>
+                </div>
+
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', fontSize: '11px' }}>
+                  <span className="rm-tag rm-tag-info">
+                    Status Awal: {activeProposal.circuit.currentGrade} → FIA Grade 1
+                  </span>
+                  <span className="rm-tag rm-tag-success">
+                    {activeProposal.circuit.lengthKm} km • {activeProposal.circuit.turns} Tikungan • {activeProposal.circuit.layouts.length} Layout
+                  </span>
+                </div>
+
+                <div style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', lineHeight: 1.45 }}>
+                  <strong style={{ color: 'var(--clr-heading)' }}>Karakteristik:</strong>{' '}
+                  {activeProposal.circuit.characteristics}
+                </div>
+
+                <div style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', lineHeight: 1.45 }}>
+                  <strong style={{ color: 'var(--clr-heading)' }}>Lingkup Proyek ({activeProposal.proposal.projectType}):</strong>{' '}
+                  {activeProposal.proposal.brief}
+                </div>
+
+                <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)', fontFeatureSettings: "'tnum' 1" }}>
+                  Rekor Referensi: {activeProposal.circuit.lapRecord}
+                </div>
+              </div>
+
+              {/* Right: Project Billing Breakdown */}
+              <div
+                style={{
+                  background: 'var(--rm-carbon-deep)',
+                  border: '1px solid var(--clr-border-strong)',
+                  borderRadius: 'var(--rm-radius-control)',
+                  padding: '14px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'space-between',
+                  gap: '12px',
+                }}
+              >
+                <div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', paddingBottom: '8px', borderBottom: '1px solid var(--clr-border-subtle)' }}>
+                    <span style={{ fontFamily: 'var(--font-heading)', fontWeight: 800, fontSize: '14px', color: 'var(--clr-heading)' }}>
+                      TAGIHAN PROYEK {activeProposal.proposal.projectType.toUpperCase()}
+                    </span>
+                    <span className="rm-tag rm-tag-danger">Rencana Anggaran</span>
+                  </div>
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '13px', fontFeatureSettings: "'tnum' 1" }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <span style={{ color: 'var(--clr-text-secondary)' }}>Aspal, Barrier &amp; Zona Run-Off</span>
+                      <strong style={{ color: 'var(--clr-heading)' }}>
+                        {formatCurrency(activeProposal.proposal.resurfacingAndSafetyCost)}
+                      </strong>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <span style={{ color: 'var(--clr-text-secondary)' }}>Ekspansi Pit Building &amp; Paddock</span>
+                      <strong style={{ color: 'var(--clr-heading)' }}>
+                        {formatCurrency(activeProposal.proposal.paddockAndPitCost)}
+                      </strong>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <span style={{ color: 'var(--clr-text-secondary)' }}>Inspeksi &amp; Homologasi FIA Grade 1</span>
+                      <strong style={{ color: 'var(--clr-heading)' }}>
+                        {formatCurrency(activeProposal.proposal.fiaHomologationFee)}
+                      </strong>
+                    </div>
+
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        paddingTop: '10px',
+                        marginTop: '4px',
+                        borderTop: '1px solid var(--clr-border-strong)',
+                      }}
+                    >
+                      <span style={{ fontWeight: 800, color: 'var(--clr-heading)', fontFamily: 'var(--font-heading)' }}>
+                        TOTAL TAGIHAN PROYEK
+                      </span>
+                      <span className="rm-text-yellow" style={{ fontSize: '19px', fontWeight: 800, fontFamily: 'var(--font-heading)' }}>
+                        {formatCurrency(activeProposal.proposal.totalCost)}
+                      </span>
+                    </div>
+
+                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '4px' }}>
+                      <span className="rm-tag rm-tag-success">
+                        +{activeProposal.proposal.reputationBonus} Reputasi Liga
+                      </span>
+                      <span className="rm-tag rm-tag-info">
+                        +{activeProposal.proposal.fanHypeBonus.toLocaleString('en-US')} Fans Baru
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="rm-btn rm-btn-outline"
+                    onClick={handleRollProposal}
+                    style={{ fontSize: '12px', padding: '8px 12px' }}
+                  >
+                    Acak Ulang
+                  </button>
+                  <button
+                    type="button"
+                    className="rm-btn rm-btn-primary"
+                    disabled={!canAfford}
+                    onClick={handleAcquire}
+                    style={{ flex: 1, fontSize: '13px', padding: '8px 14px', justifyContent: 'center' }}
+                  >
+                    <Icon name="finance" size={15} />
+                    <span>
+                      {canAfford
+                        ? `Danai ${activeProposal.proposal.projectType} & Buka Sirkuit`
+                        : 'Kas Liga Tidak Mencukupi'}
+                    </span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div
+              style={{
+                padding: '16px',
+                textAlign: 'center',
+                background: 'var(--rm-carbon-deep)',
+                border: '1px dashed var(--clr-border-default)',
+                borderRadius: 'var(--rm-radius-control)',
+                color: 'var(--clr-text-secondary)',
+                fontSize: '13px',
+              }}
+            >
+              Klik <strong>Acak Sirkuit Real-Life</strong> untuk menarik proposal sirkuit acak lengkap dengan rincian tagihan proyeknya.
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Filter & Search Bar */}
       <div className="rm-filter-bar">
@@ -110,7 +505,7 @@ export default function CircuitsPage() {
             >
               <div>
                 {/* Header Card */}
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '10px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '10px', gap: '8px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                     <span style={{ fontSize: '20px' }}>{circuit.flag}</span>
                     <div>
@@ -122,9 +517,16 @@ export default function CircuitsPage() {
                       </div>
                     </div>
                   </div>
-                  <span className="rm-tag rm-tag-info" style={{ fontSize: '10px' }}>
-                    {circuit.grade}
-                  </span>
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '4px', flexShrink: 0 }}>
+                    <span className="rm-tag rm-tag-info" style={{ fontSize: '10px' }}>
+                      {circuit.grade}
+                    </span>
+                    {circuit.isGenerated && (
+                      <span className="rm-tag rm-tag-warning" style={{ fontSize: '10px' }}>
+                        {circuit.projectType || 'Ekspansi Baru'}
+                      </span>
+                    )}
+                  </div>
                 </div>
 
                 {/* Specs Pill */}

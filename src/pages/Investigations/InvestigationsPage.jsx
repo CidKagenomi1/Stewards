@@ -1,14 +1,20 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useRaceManagerStore } from '../../store/useRaceManagerStore.js';
 import Icon from '../../components/common/Icon.jsx';
+import { getActiveScrutineeringTemplates } from '../../engine/scrutineeringEngine.js';
 
 export default function InvestigationsPage() {
-  const { issues, resolveIssue } = useRaceManagerStore(
+  const { issues, resolveIssue, regulations } = useRaceManagerStore(
     useShallow((state) => ({
       issues: state.issues,
       resolveIssue: state.resolveIssue,
+      regulations: state.regulations,
     }))
+  );
+  const { eligibleTemplates, legalizedRules } = useMemo(
+    () => getActiveScrutineeringTemplates(regulations),
+    [regulations]
   );
   const [selectedIssueId, setSelectedIssueId] = useState(issues[0]?.id);
   const listTopRef = useRef(null);
@@ -42,6 +48,37 @@ export default function InvestigationsPage() {
           <span className="rm-tag rm-tag-danger">
             {issues.filter(i => i.status === 'investigating').length} Kasus Aktif
           </span>
+        </div>
+      </div>
+
+      {/* Ringkasan Cakupan Razia Scrutineering */}
+      <div
+        className="rm-card"
+        style={{
+          marginBottom: '16px',
+          padding: '12px 16px',
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: '10px',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+          <span className="rm-tag rm-tag-info">
+            Ketegasan: {regulations?.scrutineeringStrictness || 'Strict'}
+          </span>
+          <span className="rm-tag rm-tag-warning">
+            {eligibleTemplates.length} Area Teknis Diawasi
+          </span>
+          <span className="rm-tag rm-tag-success">
+            {legalizedRules.length} Aturan Dibebaskan
+          </span>
+        </div>
+        <div style={{ fontSize: '12px', color: 'var(--clr-text-secondary)' }}>
+          {eligibleTemplates.length <= 3
+            ? 'Banyak kebebasan inovasi aktif — laporan pelanggaran teknis pasca-balap lebih jarang muncul.'
+            : 'Razia teknis pasca-Grand Prix otomatis memindai tim sesuai batas regulasi aktif.'}
         </div>
       </div>
 
