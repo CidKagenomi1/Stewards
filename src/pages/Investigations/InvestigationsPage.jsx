@@ -7,7 +7,7 @@ import { getActiveScrutineeringTemplates } from '../../engine/scrutineeringEngin
 import { getTeamRecentRaceHistory } from '../../engine/championshipEngine.js';
 
 export default function InvestigationsPage() {
-  const { issues, resolveIssue, regulations, season, calendar, championshipHistory } =
+  const { issues, resolveIssue, regulations, season, calendar, championshipHistory, managedTeamId } =
     useRaceManagerStore(
       useShallow((state) => ({
         issues: state.issues,
@@ -16,8 +16,10 @@ export default function InvestigationsPage() {
         season: state.season,
         calendar: state.calendar,
         championshipHistory: state.championshipHistory,
+        managedTeamId: state.managedTeamId,
       }))
     );
+  const isTeamPrincipal = Boolean(managedTeamId);
   const { eligibleTemplates, legalizedRules } = useMemo(
     () => getActiveScrutineeringTemplates(regulations),
     [regulations]
@@ -278,6 +280,23 @@ export default function InvestigationsPage() {
               <div className="rm-resolved-box">
                 <div style={{ fontWeight: 700, marginBottom: '2px' }}>Putusan Resmi Diberlakukan:</div>
                 <div>{selectedIssue.resolvedNotes}</div>
+              </div>
+            ) : isTeamPrincipal ? (
+              <div
+                className="rm-card"
+                style={{
+                  padding: '12px 14px',
+                  borderColor: 'var(--clr-status-blue)',
+                  background: 'rgba(56, 189, 248, 0.08)',
+                  fontSize: '12px',
+                  color: 'var(--clr-text-secondary)',
+                  lineHeight: 1.5,
+                }}
+              >
+                <div style={{ fontWeight: 700, color: 'var(--clr-heading)', marginBottom: '4px' }}>
+                  Mode Team Principal (Hanya Pantau)
+                </div>
+                Kasus sedang ditangani Dewan Pengawas FIA. Selama mengelola tim, Anda tidak memiliki wewenang menjatuhkan tindakan atau denda Scrutineering.
               </div>
             ) : (
               <div>

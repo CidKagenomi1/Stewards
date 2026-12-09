@@ -22,7 +22,7 @@ const REGIONS = ['ALL', 'Asia-Pacific', 'Europe', 'Americas', 'Middle East', 'Af
 
 export default function CircuitsPage() {
   const navigate = useNavigate();
-  const { circuits, selectedCircuitId, selectCircuit, funds, acquireGeneratedCircuit } =
+  const { circuits, selectedCircuitId, selectCircuit, funds, acquireGeneratedCircuit, managedTeamId } =
     useRaceManagerStore(
       useShallow((state) => ({
         circuits: state.circuits,
@@ -30,8 +30,10 @@ export default function CircuitsPage() {
         selectCircuit: state.selectCircuit,
         funds: state.funds,
         acquireGeneratedCircuit: state.acquireGeneratedCircuit,
+        managedTeamId: state.managedTeamId,
       }))
     );
+  const isTeamPrincipal = Boolean(managedTeamId);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [gradeFilter, setGradeFilter] = useState('ALL');
@@ -72,6 +74,7 @@ export default function CircuitsPage() {
   });
 
   const handleSelectAndRace = (circuitId) => {
+    if (isTeamPrincipal) return;
     selectCircuit(circuitId);
     navigate('/');
   };
@@ -126,21 +129,45 @@ export default function CircuitsPage() {
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
           <span className="rm-tag rm-tag-success">{circuits.length} Sirkuit Aktif</span>
-          <button
-            type="button"
-            className={`rm-btn ${generatorOpen ? 'rm-btn-outline' : 'rm-btn-primary'}`}
-            style={{ fontSize: '13px', padding: '7px 14px' }}
-            onClick={() => setGeneratorOpen((prev) => !prev)}
-          >
-            <Icon name="zap" size={15} />
-            <span>
-              {generatorOpen
-                ? 'Tutup Generator Sirkuit'
-                : `Generator Sirkuit (${totalRemainingCount} Tersedia)`}
-            </span>
-          </button>
+          {!isTeamPrincipal && (
+            <button
+              type="button"
+              className={`rm-btn ${generatorOpen ? 'rm-btn-outline' : 'rm-btn-primary'}`}
+              style={{ fontSize: '13px', padding: '7px 14px' }}
+              onClick={() => setGeneratorOpen((prev) => !prev)}
+            >
+              <Icon name="zap" size={15} />
+              <span>
+                {generatorOpen
+                  ? 'Tutup Generator Sirkuit'
+                  : `Generator Sirkuit (${totalRemainingCount} Tersedia)`}
+              </span>
+            </button>
+          )}
         </div>
       </div>
+
+      {isTeamPrincipal && (
+        <div
+          className="rm-card"
+          style={{
+            marginBottom: '14px',
+            padding: '10px 16px',
+            borderColor: 'var(--clr-status-blue)',
+            background: 'rgba(56, 189, 248, 0.1)',
+            color: 'var(--clr-text-primary)',
+            fontSize: '12px',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+          }}
+        >
+          <Icon name="shield" size={16} className="rm-text-blue" />
+          <span>
+            <strong>Kalender &amp; Tuan Rumah Ditentukan FIA (Mode Team Principal):</strong> Halaman ini bersifat referensi teknis. Pemilihan tuan rumah GP dan ekspansi sirkuit terkunci saat mengelola tim.
+          </span>
+        </div>
+      )}
 
       {/* Confirmation Banner after building */}
       {builtCircuitBanner && (
@@ -177,7 +204,7 @@ export default function CircuitsPage() {
       )}
 
       {/* Circuit Generator Studio */}
-      {generatorOpen && (
+      {!isTeamPrincipal && generatorOpen && (
         <div
           className="rm-card-featured"
           style={{ marginBottom: '20px', padding: '18px' }}
@@ -607,23 +634,30 @@ export default function CircuitsPage() {
                 )}
               </div>
 
-              {/* Tombol Pilih */}
-              <div>
-                <button
-                  className={`rm-btn ${isSelected ? 'rm-btn-primary' : 'rm-btn-outline'}`}
-                  onClick={() => handleSelectAndRace(circuit.id)}
-                  style={{ width: '100%', padding: '8px' }}
-                >
-                  {isSelected ? (
-                    <>
-                      <Icon name="check" size={14} />
-                      <span>Sirkuit Terpilih (Ke Race Control)</span>
-                    </>
-                  ) : (
-                    <span>Pilih Sebagai Tuan Rumah GP</span>
-                  )}
-                </button>
-              </div>
+              {/* Tombol Pilih (tersembunyi pada Mode Team Principal) */}
+              {!isTeamPrincipal ? (
+                <div>
+                  <button
+                    className={`rm-btn ${isSelected ? 'rm-btn-primary' : 'rm-btn-outline'}`}
+                    onClick={() => handleSelectAndRace(circuit.id)}
+                    style={{ width: '100%', padding: '8px' }}
+                  >
+                    {isSelected ? (
+                      <>
+                        <Icon name="check" size={14} />
+                        <span>Sirkuit Terpilih (Ke Race Control)</span>
+                      </>
+                    ) : (
+                      <span>Pilih Sebagai Tuan Rumah GP</span>
+                    )}
+                  </button>
+                </div>
+              ) : isSelected ? (
+                <div className="rm-tag rm-tag-info" style={{ justifyContent: 'center', width: '100%', padding: '7px' }}>
+                  <Icon name="flag" size={13} />
+                  <span>Tuan Rumah GP Berikutnya</span>
+                </div>
+              ) : null}
             </div>
           );
         })}

@@ -40,10 +40,10 @@ export default function CustomerPartsPanel({
         <div>
           <h2 className="rm-section-title">BURSA PEMASOK KOMPONEN PABRIKAN (CUSTOMER PARTS)</h2>
           <p style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', margin: '4px 0 0', lineHeight: 1.45 }}>
-            <strong>Mode Tim Privateer:</strong> Mesin (<em>Power Unit</em>) <strong>wajib beli dari Pabrikan</strong>, sedangkan Aero/Sayap, Sasis, dan Reliabilitas/Rem bebas memilih: <strong>beli part dari Pabrikan</strong> atau <strong>riset Paket Minor</strong> di bawah.
+            <strong>Mode Tim Privateer (Kontrak 1 Musim):</strong> Mesin (<em>Power Unit</em>) <strong>wajib kontrak dari Pabrikan</strong> per musim, sedangkan Aero/Sayap, Sasis, dan Reliabilitas bebas kontrak Pabrikan atau riset Minor in-house.
           </p>
         </div>
-        <span className="rm-tag rm-tag-warning">Privateer Spec</span>
+        <span className="rm-tag rm-tag-warning">Kontrak 1 Musim</span>
       </div>
 
       {/* Active Suppliers Summary */}
@@ -65,7 +65,9 @@ export default function CustomerPartsPanel({
                 {dept.shortLabel} ({activeTeam.performance?.[dept.id] ?? 0})
               </div>
               <div style={{ color: 'var(--clr-heading)', fontWeight: 600, marginTop: '2px' }}>
-                {sup ? `${sup.supplierName} (${sup.specStat})` : 'Bawaan / In-House Minor'}
+                {sup
+                  ? `${sup.supplierName} (${sup.specStat})${sup.contractSeason ? ` • Musim ${sup.contractSeason}` : ''}`
+                  : 'Bawaan / In-House Minor'}
               </div>
             </div>
           );
@@ -92,8 +94,9 @@ export default function CustomerPartsPanel({
         {catalog.map((offer) => {
           const delta = offer.customerSpecStat - currentStat;
           const isUpgrade = delta > 0;
+          const deptLocked = Boolean(partSuppliers[selectedDept]?.contractSeason);
           const canAfford = (activeTeam.budget ?? 0) >= offer.cost;
-          const disabled = !isUpgrade || !canAfford;
+          const disabled = deptLocked || !isUpgrade || !canAfford;
 
           return (
             <div
@@ -144,7 +147,9 @@ export default function CustomerPartsPanel({
                   opacity: disabled ? 0.5 : 1,
                 }}
               >
-                Beli ({formatCompactCurrency(offer.cost)})
+                {deptLocked
+                  ? 'Terkontrak Musim Ini'
+                  : `Kontrak 1 Musim (${formatCompactCurrency(offer.cost)})`}
               </button>
             </div>
           );

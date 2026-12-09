@@ -7,12 +7,15 @@ import TeamLogo from '../../components/common/TeamLogo.jsx';
 import { formatCurrency, formatCompactCurrency } from '../../utils/formatters.js';
 import { calculateGrandPrixFinancials } from '../../engine/regulationModifiers.js';
 import { getTeamResaleInfo } from '../../engine/raceSimulationEngine.js';
+import { RD_DEPARTMENTS } from '../../engine/teamPrincipalEngine.js';
 
 export default function FinancePage() {
   const {
     funds,
     finances,
     teams,
+    managedTeamId,
+    teamPrincipalState,
     regulations,
     characteristics,
     fans,
@@ -27,6 +30,8 @@ export default function FinancePage() {
       funds: state.funds,
       finances: state.finances,
       teams: state.teams,
+      managedTeamId: state.managedTeamId,
+      teamPrincipalState: state.teamPrincipalState || {},
       regulations: state.regulations,
       characteristics: state.characteristics,
       fans: state.fans,
@@ -40,6 +45,218 @@ export default function FinancePage() {
   );
 
   const [ledgerFilter, setLedgerFilter] = useState('all'); // 'all' | 'income' | 'expense'
+
+  const managedTeam =
+    (teams || []).find((t) => t.id === managedTeamId && t.isOwnedByPlayer) || null;
+
+  if (managedTeam) {
+    const resale = getTeamResaleInfo(managedTeam, racesCompleted, constructorStandings);
+    const activeSponsors = (teamPrincipalState.activeSponsors || []).filter(
+      (s) => s.teamId === managedTeam.id
+    );
+    const sponsorPerRaceTotal = activeSponsors.reduce(
+      (sum, s) => sum + (s.basePerRace || 0),
+      0
+    );
+    const sponsorMaxBonusTotal = activeSponsors.reduce(
+      (sum, s) => sum + (s.targetBonus || 0),
+      0
+    );
+    const driverSalariesTotal = (managedTeam.drivers || []).reduce(
+      (sum, d) => sum + (d.salary || 0),
+      0
+    );
+    const activeRdCount = (teamPrincipalState.rdQueue || []).length;
+    const partSuppliers = managedTeam.partSuppliers || {};
+    const teamTransactions = teamPrincipalState.teamTransactions || [];
+    const filteredTeamTxs = teamTransactions.filter((tx) =>
+      ledgerFilter === 'all' ? true : tx.type === ledgerFilter
+    );
+    const teamInflow = teamTransactions
+      .filter((tx) => tx.type === 'income')
+      .reduce((sum, tx) => sum + (tx.amount || 0), 0);
+    const teamOutflow = teamTransactions
+      .filter((tx) => tx.type === 'expense')
+      .reduce((sum, tx) => sum + (tx.amount || 0), 0);
+
+    return (
+      <div className="animate-fadeIn">
+        <div className="rm-page-header">
+          <div>
+            <h1 className="rm-page-title">
+              <Icon name="finance" size={22} className="rm-text-red" />
+              <span>KEUANGAN &amp; EKONOMI TIM — {managedTeam.name.toUpperCase()} (MUSIM {season})</span>
+            </h1>
+            <p className="rm-page-desc">
+              Laporan arus kas operasional tim, kontrak sponsor musiman, pemasok pabrikan, gaji pembalap, dan kepatuhan Cost Cap FIA.
+            </p>
+          </div>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            <span className="rm-tag rm-tag-success" style={{ fontFeatureSettings: "'tnum' 1" }}>
+              Kas Tim: {formatCurrency(managedTeam.budget ?? 0)}
+            </span>
+            <span className="rm-tag rm-tag-warning" style={{ fontFeatureSettings: "'tnum' 1" }}>
+              Valuasi Tim: {formatCurrency(resale.resalePrice || 0)}
+            </span>
+          </div>
+        </div>
+
+        <div className="rm-grid-4" style={{ marginBottom: '16px' }}>
+          <div className="rm-stat-card">
+            <div className="rm-stat-chip-label">Kas Operasional Tim</div>
+            <div className="rm-text-green" style={{ fontSize: '21px', fontWeight: 700, fontFamily: 'var(--font-heading)', fontFeatureSettings: "'tnum' 1" }}>
+              {formatCompactCurrency(managedTeam.budget ?? 0)}
+            </div>
+            <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)' }}>
+              Likuiditas siap R&amp;D &amp; kontrak
+            </div>
+          </div>
+
+          <div className="rm-stat-card">
+            <div className="rm-stat-chip-label">Sponsor Aktif / GP</div>
+            <div className="rm-text-yellow" style={{ fontSize: '21px', fontWeight: 700, fontFamily: 'var(--font-heading)', fontFeatureSettings: "'tnum' 1" }}>
+              +{formatCompactCurrency(sponsorPerRaceTotal)}
+            </div>
+            <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)' }}>
+              {activeSponsors.length} kontrak • Bonus maks +{formatCompactCurrency(sponsorMaxBonusTotal)}
+            </div>
+          </div>
+
+          <div className="rm-stat-card">
+            <div className="rm-stat-chip-label">Gaji Pembalap / Musim</div>
+            <div className="rm-text-red" style={{ fontSize: '21px', fontWeight: 700, fontFamily: 'var(--font-heading)', fontFeatureSettings: "'tnum' 1" }}>
+              -{formatCompactCurrency(driverSalariesTotal)}
+            </div>
+            <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)' }}>
+              Antrean R&amp;D aktif: {activeRdCount} proyek
+            </div>
+          </div>
+
+          <div className="rm-stat-card">
+            <div className="rm-stat-chip-label">Batas Cost Cap FIA</div>
+            <div className="rm-text-blue" style={{ fontSize: '21px', fontWeight: 700, fontFamily: 'var(--font-heading)', fontFeatureSettings: "'tnum' 1" }}>
+              ${regulations.budgetCapMillion}M
+            </div>
+            <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)' }}>
+              Tipe: {regulations.budgetCapType}
+            </div>
+          </div>
+        </div>
+
+        <div className="rm-grid-2">
+          <div className="rm-card">
+            <div className="rm-section-head">
+              <h2 className="rm-section-title">KONTRAK SPONSOR &amp; PEMASOK MUSIM {season}</h2>
+              <Link to="/" className="rm-inline-link">
+                <span>Kelola di Team HQ</span>
+                <Icon name="arrow-right" size={12} />
+              </Link>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '14px' }}>
+              {activeSponsors.length === 0 ? (
+                <div className="rm-fin-row" style={{ color: 'var(--clr-text-muted)', fontSize: '12px' }}>
+                  Belum ada sponsor tim yang dikontrak untuk musim ini.
+                </div>
+              ) : (
+                activeSponsors.map((sp) => (
+                  <div key={sp.id} className="rm-fin-row">
+                    <div>
+                      <div style={{ fontWeight: 700, fontSize: '13px', color: 'var(--clr-heading)' }}>{sp.name}</div>
+                      <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)' }}>
+                        {sp.contractUnit === 'season'
+                          ? `Sisa ${sp.seasonsRemaining ?? 1} Musim`
+                          : `Sisa ${sp.racesRemaining ?? 0} Seri`}{' '}
+                        • Target: {sp.targetLabel}
+                      </div>
+                    </div>
+                    <span className="rm-text-green" style={{ fontWeight: 700, fontFamily: 'var(--font-heading)' }}>
+                      +{formatCompactCurrency(sp.basePerRace)}/GP
+                    </span>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="rm-section-title" style={{ fontSize: '12px', marginBottom: '8px', color: 'var(--clr-text-secondary)' }}>
+              PEMASOK KOMPONEN PABRIKAN
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+              {RD_DEPARTMENTS.map((dept) => {
+                const sup = partSuppliers[dept.id];
+                return (
+                  <div key={dept.id} className="rm-fin-row">
+                    <span style={{ fontSize: '12px', color: 'var(--clr-text-secondary)' }}>{dept.shortLabel}</span>
+                    <span style={{ fontSize: '12px', fontWeight: 700, color: sup ? 'var(--clr-heading)' : 'var(--clr-text-muted)' }}>
+                      {sup
+                        ? `${sup.supplierName} (Spec ${sup.specStat} • Musim ${sup.contractSeason || season})`
+                        : 'In-House / Bawaan'}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="rm-card">
+            <div className="rm-section-head">
+              <h2 className="rm-section-title">BUKU BESAR TRANSAKSI TIM</h2>
+              <div style={{ display: 'flex', gap: '4px' }}>
+                {[
+                  { id: 'all', label: 'Semua' },
+                  { id: 'income', label: 'Masuk' },
+                  { id: 'expense', label: 'Keluar' },
+                ].map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setLedgerFilter(f.id)}
+                    className={`rm-btn ${ledgerFilter === f.id ? 'rm-btn-primary' : 'rm-btn-outline'}`}
+                    style={{ padding: '4px 10px', fontSize: '11px' }}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', gap: '12px', fontSize: '12px', marginBottom: '10px', color: 'var(--clr-text-secondary)' }}>
+              <span>
+                Total Masuk: <strong className="rm-text-green">{formatCompactCurrency(teamInflow)}</strong>
+              </span>
+              <span>
+                Total Keluar: <strong className="rm-text-red">{formatCompactCurrency(teamOutflow)}</strong>
+              </span>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '320px', overflowY: 'auto' }}>
+              {filteredTeamTxs.length === 0 ? (
+                <div className="rm-fin-row" style={{ color: 'var(--clr-text-muted)', fontSize: '12px' }}>
+                  Belum ada transaksi tim tercatat.
+                </div>
+              ) : (
+                filteredTeamTxs.map((tx) => (
+                  <div key={tx.id} className="rm-fin-row">
+                    <div>
+                      <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--clr-heading)' }}>{tx.label}</div>
+                      <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)' }}>Pekan {tx.week}</div>
+                    </div>
+                    <span
+                      className={tx.type === 'income' ? 'rm-text-green' : 'rm-text-red'}
+                      style={{ fontWeight: 700, fontFamily: 'var(--font-heading)', fontFeatureSettings: "'tnum' 1" }}
+                    >
+                      {tx.type === 'income' ? '+' : '-'}
+                      {formatCompactCurrency(tx.amount)}
+                    </span>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   const gpFin = calculateGrandPrixFinancials({
     regulations,

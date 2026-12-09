@@ -4871,3 +4871,44 @@
     padding: 8px;
   }
 }
+
+
+/* ============================================================
+   Team Principal Home Weekend Strip (di atas Team HQ pada '/')
+   ============================================================ */
+.rm-tp-weekend-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  padding: 12px 16px;
+  margin-bottom: 16px;
+}
+
+.rm-tp-weekend-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.rm-tp-weekend-title {
+  font-family: var(--font-heading);
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--clr-heading);
+  line-height: 1.15;
+}
+
+.rm-tp-weekend-meta {
+  font-size: 12px;
+  color: var(--clr-text-secondary);
+}
+
+.rm-tp-weekend-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}

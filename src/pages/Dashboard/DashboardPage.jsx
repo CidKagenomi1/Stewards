@@ -1,10 +1,13 @@
 import React from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useRaceManagerStore } from '../../store/useRaceManagerStore.js';
+import { MIN_ACTIVE_GRID_TEAMS, MAX_ACTIVE_GRID_TEAMS } from '../../store/initialState.js';
 import PostRaceSummary from './components/PostRaceSummary.jsx';
 import LiveRaceControl from './components/LiveRaceControl.jsx';
 import QualifyingPanel from './components/QualifyingPanel.jsx';
 import RaceControlHQ from './components/RaceControlHQ.jsx';
+import TeamWeekendStrip from './components/TeamWeekendStrip.jsx';
+import TeamHQPage from '../TeamHQ/TeamHQPage.jsx';
 import '../../styles/dashboard.css';
 
 export default function DashboardPage() {
@@ -174,6 +177,30 @@ export default function DashboardPage() {
         onSkipSession={skipCurrentSession}
         onSkipAllWeek={skipAllThisWeek}
       />
+    );
+  }
+
+  if (managedTeam) {
+    const isGridValid =
+      activeTeamsCount >= MIN_ACTIVE_GRID_TEAMS && activeTeamsCount <= MAX_ACTIVE_GRID_TEAMS;
+    return (
+      <div className="animate-fadeIn">
+        <TeamWeekendStrip
+          season={season}
+          calendar={calendar}
+          currentRoundIndex={currentRoundIndex}
+          seasonFinished={seasonFinished}
+          startNextSeason={startNextSeason}
+          selectedCircuit={selectedCircuit}
+          raceSetup={raceSetup}
+          weekendState={weekendState}
+          isGridValid={isGridValid}
+          startNextWeekendSession={startNextWeekendSession}
+          skipCurrentSession={skipCurrentSession}
+          skipAllThisWeek={skipAllThisWeek}
+        />
+        <TeamHQPage />
+      </div>
     );
   }
 

@@ -9,7 +9,17 @@ import { formatCurrency, formatCompactCurrency } from '../../utils/formatters.js
 export default function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const location = useLocation();
-  const { funds, reputation, issues, isRacing, lap, totalLaps, managedTeamId, rdQueueCount } = useRaceManagerStore(
+  const {
+    funds,
+    reputation,
+    issues,
+    isRacing,
+    lap,
+    totalLaps,
+    managedTeam,
+    boardConfidence,
+    rdQueueCount,
+  } = useRaceManagerStore(
     useShallow((state) => ({
       funds: state.funds,
       reputation: state.reputation,
@@ -17,10 +27,21 @@ export default function Navbar() {
       isRacing: state.liveRace.isRacing,
       lap: state.liveRace.lap,
       totalLaps: state.liveRace.totalLaps,
-      managedTeamId: state.managedTeamId,
+      managedTeam:
+        (state.teams || []).find(
+          (t) => t.id === state.managedTeamId && t.isOwnedByPlayer
+        ) || null,
+      boardConfidence: state.teamPrincipalState?.boardConfidence ?? 80,
       rdQueueCount: (state.teamPrincipalState?.rdQueue || []).length,
     }))
   );
+
+  const isTeamPrincipal = Boolean(managedTeam);
+  const topCashLabel = isTeamPrincipal ? 'Kas Tim' : 'Kas Asosiasi';
+  const topCashValue = isTeamPrincipal ? managedTeam.budget ?? 0 : funds;
+  const topTrustLabel = isTeamPrincipal ? 'Dewan Tim' : 'Integritas';
+  const topTrustValue = isTeamPrincipal ? boardConfidence : reputation;
+  const topTrustHealthy = isTeamPrincipal ? boardConfidence >= 70 : reputation >= 75;
 
   const activeIssuesCount = issues.filter(i => i.status === 'investigating').length;
 
@@ -38,15 +59,31 @@ export default function Navbar() {
   }, [mobileMenuOpen]);
 
   const navLinks = [
-    { to: '/', label: 'Race Control HQ', shortLabel: isRacing ? 'Live GP' : 'HQ', iconName: 'race-control' },
+    {
+      to: '/',
+      label: isTeamPrincipal ? 'Team HQ' : 'Race Control HQ',
+      shortLabel: isRacing ? 'Live GP' : isTeamPrincipal ? 'Team HQ' : 'HQ',
+      iconName: isTeamPrincipal ? 'sliders' : 'race-control',
+      badge: isTeamPrincipal && rdQueueCount > 0 ? rdQueueCount : null,
+    },
     { to: '/standings', label: 'Klasemen', shortLabel: 'Klasemen', iconName: 'trophy' },
     { to: '/circuits', label: 'Lokasi Sirkuit', shortLabel: 'Sirkuit', iconName: 'globe' },
     { to: '/regulations', label: 'Buku Regulasi', shortLabel: 'Regulasi', iconName: 'book' },
     { to: '/car-driver-specs', label: 'Karakteristik & Spek', shortLabel: 'Spek', iconName: 'car' },
     { to: '/teams', label: 'Grid Tim & Bursa', shortLabel: 'Tim', iconName: 'teams' },
-    { to: '/team-hq', label: 'Team HQ', shortLabel: 'Team HQ', iconName: 'sliders', badge: managedTeamId && rdQueueCount > 0 ? rdQueueCount : null },
+    ...(!isTeamPrincipal
+      ? [
+          {
+            to: '/team-hq',
+            label: 'Team HQ',
+            shortLabel: 'Team HQ',
+            iconName: 'sliders',
+            badge: null,
+          },
+        ]
+      : []),
     { to: '/investigations', label: 'Scrutineering', shortLabel: 'Sidang', iconName: 'scrutineering', badge: activeIssuesCount > 0 ? activeIssuesCount : null },
-    { to: '/finance', label: 'Finansial Liga', shortLabel: 'Finansial', iconName: 'finance' },
+    { to: '/finance', label: isTeamPrincipal ? 'Finansial Tim' : 'Finansial Liga', shortLabel: 'Finansial', iconName: 'finance' },
     { to: '/settings', label: 'Pengaturan', shortLabel: 'Setelan', iconName: 'settings' },
   ];
 
@@ -100,25 +137,25 @@ export default function Navbar() {
               </div>
             )}
 
-            {/* Kas Asosiasi */}
+            {/* Kas Asosiasi / Kas Tim */}
             <div className="rm-stat-chip">
               <Icon name="dollar" size={15} style={{ color: 'var(--clr-status-green)' }} />
               <div>
-                <div className="rm-stat-chip-label">Kas Asosiasi</div>
+                <div className="rm-stat-chip-label">{topCashLabel}</div>
                 <div className="rm-stat-chip-val" style={{ color: 'var(--clr-status-green)' }}>
-                  <span className="rm-hide-mobile">{formatCurrency(funds)}</span>
-                  <span className="rm-show-mobile">{formatCompactCurrency(funds)}</span>
+                  <span className="rm-hide-mobile">{formatCurrency(topCashValue)}</span>
+                  <span className="rm-show-mobile">{formatCompactCurrency(topCashValue)}</span>
                 </div>
               </div>
             </div>
 
-            {/* Integritas */}
+            {/* Integritas / Dewan Tim */}
             <div className="rm-stat-chip">
-              <Icon name="shield" size={15} style={{ color: reputation >= 75 ? 'var(--clr-status-blue)' : 'var(--clr-status-red)' }} />
+              <Icon name="shield" size={15} style={{ color: topTrustHealthy ? 'var(--clr-status-blue)' : 'var(--clr-status-red)' }} />
               <div>
-                <div className="rm-stat-chip-label">Integritas</div>
-                <div className="rm-stat-chip-val" style={{ color: reputation >= 75 ? 'var(--clr-status-blue)' : 'var(--clr-status-red)' }}>
-                  {reputation}%
+                <div className="rm-stat-chip-label">{topTrustLabel}</div>
+                <div className="rm-stat-chip-val" style={{ color: topTrustHealthy ? 'var(--clr-status-blue)' : 'var(--clr-status-red)' }}>
+                  {topTrustValue}%
                 </div>
               </div>
             </div>
@@ -153,18 +190,18 @@ export default function Navbar() {
       >
         <div className="rm-mobile-drawer-stats">
           <div className="rm-mobile-drawer-stat-box">
-            <div className="rm-stat-chip-label">Kas Asosiasi</div>
+            <div className="rm-stat-chip-label">{topCashLabel}</div>
             <div className="rm-stat-chip-val" style={{ color: 'var(--clr-status-green)' }}>
-              {formatCurrency(funds)}
+              {formatCurrency(topCashValue)}
             </div>
           </div>
           <div className="rm-mobile-drawer-stat-box">
-            <div className="rm-stat-chip-label">Integritas</div>
+            <div className="rm-stat-chip-label">{topTrustLabel}</div>
             <div
               className="rm-stat-chip-val"
-              style={{ color: reputation >= 75 ? 'var(--clr-status-blue)' : 'var(--clr-status-red)' }}
+              style={{ color: topTrustHealthy ? 'var(--clr-status-blue)' : 'var(--clr-status-red)' }}
             >
-              {reputation}%
+              {topTrustValue}%
             </div>
           </div>
         </div>

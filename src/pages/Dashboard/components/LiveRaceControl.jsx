@@ -82,6 +82,8 @@ export default function LiveRaceControl({
   const [rightLogTab, setRightLogTab] = useState('radio'); // 'radio' | 'pit' | 'stewards'
   const [mobileSection, setMobileSection] = useState('timing'); // 'timing' | 'feed' | 'controls'
 
+  const isTeamPrincipal = Boolean(managedTeam);
+
   useEffect(() => {
     if (!liveRace.pendingFlagProposal || !resolvePendingFlagProposal) return undefined;
     const timer = window.setTimeout(() => {
@@ -91,6 +93,14 @@ export default function LiveRaceControl({
   }, [liveRace.pendingFlagProposal, resolvePendingFlagProposal]);
 
   const activeIncident = liveRace.incidentsQueue[0];
+
+  useEffect(() => {
+    if (!isTeamPrincipal || !activeIncident || !resolveLiveIncident) return undefined;
+    const timer = window.setTimeout(() => {
+      resolveLiveIncident(activeIncident.id, 'delegate_assistant');
+    }, 600);
+    return () => window.clearTimeout(timer);
+  }, [isTeamPrincipal, activeIncident, resolveLiveIncident]);
   const radioFeed = liveRace.radioFeed || [];
   const timeRemainingSec = Math.max(0, Math.round((liveRace.lapDuration || 72) - (lapElapsed || 0)));
   const progressPct = Math.min(100, Math.max(0, ((lapElapsed || 0) / (liveRace.lapDuration || 72)) * 100));
@@ -556,45 +566,61 @@ export default function LiveRaceControl({
           </div>
 
           <div className="rm-redflag-actions">
-            <button
-              type="button"
-              className="rm-btn rm-btn-restart-green"
-              onClick={() => resumeFromRedFlag('Green Flag')}
-              title="Mulai kembali balapan dengan Standing Restart di trek bersih"
-            >
-              <Icon name="play" size={14} />
-              <span>Standing Restart (Green Flag)</span>
-            </button>
+            {isTeamPrincipal ? (
+              <button
+                type="button"
+                className="rm-btn rm-btn-restart-green"
+                onClick={() => resumeFromRedFlag('Green Flag')}
+                title="Lanjutkan balapan setelah restart disahkan FIA"
+              >
+                <Icon name="play" size={14} />
+                <span>Lanjutkan Balapan (Restart FIA)</span>
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="rm-btn rm-btn-restart-green"
+                  onClick={() => resumeFromRedFlag('Green Flag')}
+                  title="Mulai kembali balapan dengan Standing Restart di trek bersih"
+                >
+                  <Icon name="play" size={14} />
+                  <span>Standing Restart (Green Flag)</span>
+                </button>
 
-            <button
-              type="button"
-              className="rm-btn rm-btn-restart-sc"
-              onClick={() => resumeFromRedFlag('Safety Car')}
-              title="Mulai kembali balapan berbaris di belakang Safety Car"
-            >
-              <Icon name="flag" size={14} />
-              <span>Rolling Restart (Behind SC)</span>
-            </button>
+                <button
+                  type="button"
+                  className="rm-btn rm-btn-restart-sc"
+                  onClick={() => resumeFromRedFlag('Safety Car')}
+                  title="Mulai kembali balapan berbaris di belakang Safety Car"
+                >
+                  <Icon name="flag" size={14} />
+                  <span>Rolling Restart (Behind SC)</span>
+                </button>
 
-            <button
-              type="button"
-              className="rm-btn rm-btn-danger"
-              onClick={() => setConfirmAction('red_flag_finish')}
-              title={
-                sessionMode === 'season'
-                  ? 'Akhiri balapan permanen dan bagikan hadiah poin/keuangan'
-                  : 'Akhiri sesi dan tampilkan hasil akhir'
-              }
-            >
-              <Icon name="trophy" size={14} />
-              <span>{sessionMode === 'season' ? 'Sahkan Hasil & Akhiri GP' : 'Sahkan Hasil & Akhiri Sesi'}</span>
-            </button>
+                <button
+                  type="button"
+                  className="rm-btn rm-btn-danger"
+                  onClick={() => setConfirmAction('red_flag_finish')}
+                  title={
+                    sessionMode === 'season'
+                      ? 'Akhiri balapan permanen dan bagikan hadiah poin/keuangan'
+                      : 'Akhiri sesi dan tampilkan hasil akhir'
+                  }
+                >
+                  <Icon name="trophy" size={14} />
+                  <span>{sessionMode === 'season' ? 'Sahkan Hasil & Akhiri GP' : 'Sahkan Hasil & Akhiri Sesi'}</span>
+                </button>
+              </>
+            )}
           </div>
         </div>
       )}
 
-      {/* Action Panel Race Director: Assistant Consultation Mode & Flag Toggles */}
+      {/* Action Panel Race Director: Assistant Consultation Mode & Flag Toggles (disembunyikan di Mode Team Principal) */}
       <div className={`rm-live-controls-group ${mobileSection === 'controls' ? 'is-mobile-visible' : ''}`}>
+      {!isTeamPrincipal && (
+        <>
       <div className="rm-assist-bar">
         <div className="rm-assist-left">
           <div className="rm-assist-title">
@@ -729,6 +755,8 @@ export default function LiveRaceControl({
           </button>
         </div>
       </div>
+        </>
+      )}
 
       {(liveRace.pendingFlagProposal || liveRace.flagProposalNotice) && (
         <div
@@ -984,6 +1012,21 @@ export default function LiveRaceControl({
                 ))}
               </div>
 
+              {isTeamPrincipal ? (
+                <div
+                  className="rm-card"
+                  style={{
+                    padding: '10px 12px',
+                    borderColor: 'var(--clr-status-blue)',
+                    background: 'rgba(56, 189, 248, 0.08)',
+                    fontSize: '12px',
+                    color: 'var(--clr-text-secondary)',
+                  }}
+                >
+                  Pengawas FIA sedang meninjau insiden dan menjatuhkan putusan otomatis...
+                </div>
+              ) : (
+                <>
               <div className="rm-incident-prompt">ARAHAN CHIEF RACE DIRECTOR:</div>
 
               <div className="rm-steward-actions">
@@ -1024,17 +1067,23 @@ export default function LiveRaceControl({
                   </span>
                 </button>
               </div>
+                </>
+              )}
             </div>
           ) : (
             <div className="rm-card rm-track-clear-card">
               <Icon name="check" size={24} className="rm-track-clear-icon" />
               <div className="rm-track-clear-title">
-                {assistantMode === 'auto'
+                {isTeamPrincipal
+                  ? 'Balapan Dipantau FIA • Pit Wall Aktif'
+                  : assistantMode === 'auto'
                   ? 'Mode Santai Aktif — Asisten Mengawal'
                   : 'Lintasan Bersih • Radio Siaga'}
               </div>
               <div className="rm-track-clear-sub">
-                {assistantMode === 'auto'
+                {isTeamPrincipal
+                  ? 'Seluruh insiden dan bendera ditangani oleh FIA. Fokus atur Pace, ERS, Pit Stop, dan Team Order tim Anda.'
+                  : assistantMode === 'auto'
                   ? 'Deputy Elena menindak insiden rutin secara otomatis. Nikmati live timing dan aksi salip-menyalip!'
                   : 'Tidak ada laporan darurat. Deputy Elena siap membuka diskusi radio bila ada insiden atau cuaca ekstrem.'}
               </div>

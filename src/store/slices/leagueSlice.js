@@ -66,6 +66,9 @@ export const createLeagueSlice = (set, get) => ({
   // ── League Actions ──
   acquireGeneratedCircuit: (circuit, proposal) => {
     const state = get();
+    if (state.managedTeamId) {
+      return { ok: false, reason: 'Ekspansi sirkuit terkunci pada Mode Team Principal.' };
+    }
     if (!circuit || !proposal) return { ok: false, reason: 'Proposal sirkuit tidak valid.' };
     if ((state.circuits || []).some((c) => c.id === circuit.id)) {
       return { ok: false, reason: 'Sirkuit sudah terdaftar di kejuaraan.' };
@@ -115,10 +118,12 @@ export const createLeagueSlice = (set, get) => ({
     return { ok: true };
   },
   updateRegulation: (key, value) => {
+    if (get().managedTeamId) return;
     set((state) => ({ regulations: { ...state.regulations, [key]: value } }));
   },
 
   updateRegulations: (patch) => {
+    if (get().managedTeamId) return;
     set((state) => ({ regulations: { ...state.regulations, ...patch } }));
   },
 
@@ -209,6 +214,7 @@ export const createLeagueSlice = (set, get) => ({
 
   resolveIssue: (issueId, decisionType) => {
     const state = get();
+    if (state.managedTeamId) return;
     const issue = state.issues.find((i) => i.id === issueId);
     if (!issue) return;
 
@@ -926,13 +932,64 @@ export const createLeagueSlice = (set, get) => ({
           ]
         : [];
 
+    const contractNews = [];
+    const currentTp = state.teamPrincipalState;
+    const nextSponsors = (currentTp?.activeSponsors || []).reduce((acc, sp) => {
+      if (sp.contractUnit === 'season') {
+        const nextRem = (sp.seasonsRemaining ?? 1) - 1;
+        if (nextRem > 0) {
+          acc.push({ ...sp, seasonsRemaining: nextRem });
+        } else {
+          contractNews.push({
+            id: `news_sp_season_exp_${sp.id}_${Date.now()}`,
+            week: state.racesCompleted + 1,
+            headline: `KONTRAK SPONSOR MUSIM BERAKHIR: ${sp.name.toUpperCase()}`,
+            category: 'Teams',
+            content: `Kontrak musiman dengan ${sp.name} telah selesai di akhir Musim ${state.season} (total kontribusi $${(
+              (sp.totalEarned || 0) / 1_000_000
+            ).toFixed(1)}M).`,
+          });
+        }
+      } else {
+        acc.push(sp);
+      }
+      return acc;
+    }, []);
+
+    let expiredPartDepts = 0;
+    const nextSeasonTeams = marketResult.teams.map((team) => {
+      if (!team.partSuppliers) return team;
+      const keptSuppliers = {};
+      Object.entries(team.partSuppliers).forEach(([dept, sup]) => {
+        if (sup?.contractSeason && sup.contractSeason >= nextSeason) {
+          keptSuppliers[dept] = sup;
+        } else if (team.id === state.managedTeamId) {
+          expiredPartDepts += 1;
+        }
+      });
+      return { ...team, partSuppliers: keptSuppliers };
+    });
+
+    if (expiredPartDepts > 0) {
+      contractNews.push({
+        id: `news_part_season_exp_${Date.now()}`,
+        week: state.racesCompleted + 1,
+        headline: `KONTRAK PABRIKAN MUSIM ${state.season} SELESAI`,
+        category: 'Teams',
+        content: `${expiredPartDepts} kontrak komponen pabrikan telah berakhir dan siap diperbarui untuk Musim ${nextSeason}.`,
+      });
+    }
+
     set({
       season: nextSeason,
       calendar: nextCalendar,
       currentRoundIndex: 0,
       seasonFinished: false,
       regulations: nextSeasonRegs,
-      teams: marketResult.teams,
+      teams: nextSeasonTeams,
+      teamPrincipalState: currentTp
+        ? { ...currentTp, activeSponsors: nextSponsors }
+        : currentTp,
       freeAgents: marketResult.freeAgents,
       transferHistory: [...marketResult.transfers, ...(state.transferHistory || [])].slice(0, 40),
       seasonCivilWars: {},
@@ -970,6 +1027,7 @@ export const createLeagueSlice = (set, get) => ({
           content: `Setelah penobatan ${topDriver?.name || 'Juara Dunia'} & ${topConstructor?.teamName || 'Juara Konstruktor'} di Musim ${state.season}, kalender Musim ${nextSeason} akan dibuka di ${firstCircuit?.name || 'sirkuit pembuka'}.`,
         },
         ...fiaRegNews,
+        ...contractNews,
         ...marketResult.newsItems,
         ...state.newsFeed,
       ],

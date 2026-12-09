@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, Navigate, useLocation } from 'react-router-dom';
 import { useShallow } from 'zustand/react/shallow';
 import { useRaceManagerStore } from '../../store/useRaceManagerStore.js';
 import Icon from '../../components/common/Icon.jsx';
@@ -30,6 +30,7 @@ import {
 const PACKAGE_ORDER = ['minor', 'major', 'radical'];
 
 export default function TeamHQPage() {
+  const location = useLocation();
   const {
     teams,
     freeAgents,
@@ -95,6 +96,10 @@ export default function TeamHQPage() {
   const ownedTeams = teams.filter((t) => t.isOwnedByPlayer);
   const activeTeam =
     ownedTeams.find((t) => t.id === managedTeamId) || ownedTeams[0] || null;
+
+  if (activeTeam && location.pathname === '/team-hq') {
+    return <Navigate to="/" replace />;
+  }
 
   if (!activeTeam) {
     return (

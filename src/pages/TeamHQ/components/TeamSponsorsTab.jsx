@@ -28,9 +28,10 @@ export default function TeamSponsorsTab({
   const handleSign = (sp) => {
     const res = signTeamSponsor(sp.id);
     if (res.ok) {
+      const seasons = (sp.durationRaces || 0) >= 12 ? 2 : 1;
       onFeedback({
         ok: true,
-        text: `Kontrak sponsor ${sp.name} resmi ditandatangani (${sp.durationRaces} seri).`,
+        text: `Kontrak sponsor ${sp.name} resmi ditandatangani (${seasons} musim).`,
       });
     } else {
       onFeedback({ ok: false, text: res.reason });
@@ -85,7 +86,11 @@ export default function TeamSponsorsTab({
                       Tier {sp.tier} • {sp.industry}
                     </div>
                   </div>
-                  <span className="rm-tag rm-tag-warning">Sisa {sp.racesRemaining} Seri</span>
+                  <span className="rm-tag rm-tag-warning">
+                    {sp.contractUnit === 'season'
+                      ? `Sisa ${sp.seasonsRemaining ?? 1} Musim`
+                      : `Sisa ${sp.racesRemaining} Seri`}
+                  </span>
                 </div>
 
                 <div style={{ fontSize: '12px', color: 'var(--clr-text-secondary)' }}>
@@ -183,7 +188,7 @@ export default function TeamSponsorsTab({
                     </span>
                   </div>
                   <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)', marginBottom: '6px' }}>
-                    {sp.industry} • {sp.durationRaces} Seri Balapan
+                    {sp.industry} • Kontrak {(sp.durationRaces || 0) >= 12 ? 2 : 1} Musim
                   </div>
                   <p style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', margin: '0 0 8px', lineHeight: 1.45 }}>
                     {sp.description}

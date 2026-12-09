@@ -79,11 +79,15 @@ export default function RegulationsPage() {
     setDraft({ ...regulations });
   }, [regulations]);
 
+  const isTpControlMode = Boolean(managedTeamId);
+
   const updateDraftField = (key, value) => {
+    if (isTpControlMode) return;
     setDraft((prev) => ({ ...prev, [key]: value }));
   };
 
   const applyDraftPatch = (patch) => {
+    if (isTpControlMode) return;
     setDraft((prev) => ({ ...prev, ...patch }));
   };
 
@@ -110,15 +114,15 @@ export default function RegulationsPage() {
     [regulations, teams]
   );
 
-  const isTpControlMode = Boolean(managedTeamId);
   const hasControversialDraft = telemetry.controversialFlags.length > 0;
-  const ratifyBlockedReason =
-    isTpControlMode && hasControversialDraft
+  const ratifyBlockedReason = isTpControlMode
+    ? 'Buku regulasi terkunci oleh FIA selama Mode Team Principal.'
+    : isTpControlMode && hasControversialDraft
       ? 'FIA bermain aman saat memegang kendali: aturan kontroversial tidak dapat disahkan.'
       : '';
 
   const handleRatify = (forceVeto = false) => {
-    if (!isDirty) return;
+    if (isTpControlMode || !isDirty) return;
     if (ratifyBlockedReason) {
       setRatifyNotice(ratifyBlockedReason);
       window.setTimeout(() => setRatifyNotice(''), 4000);
@@ -210,7 +214,7 @@ export default function RegulationsPage() {
         >
           <Icon name="shield" size={16} className="rm-text-blue" />
           <span>
-            <strong>FIA Memegang Kendali Regulasi (Mode Aman):</strong> Selama Anda menjabat Team Principal, FIA tidak membuat atau mengesahkan regulasi yang kontroversial.
+            <strong>Buku Regulasi Terkunci (Mode Team Principal):</strong> Seluruh regulasi teknis &amp; finansial dikendalikan penuh oleh FIA (hanya-baca). Untuk mengusulkan perubahan aturan, gunakan fitur <strong>Lobi Regulasi</strong> di Team HQ.
           </span>
         </div>
       )}
@@ -236,7 +240,8 @@ export default function RegulationsPage() {
         </div>
       )}
 
-      {/* Preset Bar & Chaos / Save */}
+      {/* Preset Bar & Chaos / Save (disembunyikan saat regulasi terkunci di Mode Team Principal) */}
+      {!isTpControlMode && (
       <div className="rm-preset-bar">
         <div className="rm-preset-top">
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -376,6 +381,7 @@ export default function RegulationsPage() {
           </form>
         )}
       </div>
+      )}
 
       {/* Compact sticky strip on narrow/mobile screens */}
       <div className="rm-mobile-tele-strip">
@@ -391,7 +397,7 @@ export default function RegulationsPage() {
           <span>Konsensus {paddock.overallConsensus}%</span>
           <span className="rm-mobile-tele-jump">Detail ↓</span>
         </button>
-        {isDirty && (
+        {!isTpControlMode && isDirty && (
           <button
             type="button"
             className={`rm-btn ${paddock.needsVeto ? 'rm-btn-danger' : 'rm-btn-primary'}`}
@@ -434,7 +440,13 @@ export default function RegulationsPage() {
             ))}
           </div>
 
-          <div role="tabpanel" id={`reg-panel-${activeTab}`} aria-labelledby={`reg-tab-${activeTab}`}>
+          <div
+            role="tabpanel"
+            id={`reg-panel-${activeTab}`}
+            aria-labelledby={`reg-tab-${activeTab}`}
+            aria-disabled={isTpControlMode || undefined}
+            style={isTpControlMode ? { pointerEvents: 'none', opacity: 0.72 } : undefined}
+          >
             {activeTab === 'powertrain' && (
               <PowertrainTab
                 regulations={draft}
@@ -475,8 +487,8 @@ export default function RegulationsPage() {
             paddock={paddock}
             baselinePaddock={baselinePaddock}
             regulations={draft}
-            isDirty={isDirty}
-            changedCount={changedKeys.length}
+            isDirty={isTpControlMode ? false : isDirty}
+            changedCount={isTpControlMode ? 0 : changedKeys.length}
             onRatify={handleRatify}
             onResetDraft={() => setDraft({ ...regulations })}
             ratifyBlockedReason={ratifyBlockedReason}

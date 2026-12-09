@@ -936,6 +936,56 @@ function buildRaceFinishUpdate(state, updatedDrivers, { isRedFlag = false, wkOve
     };
   }
 
+  // Simulasi R&D tim rival AI agar hasil upgrade seluruh tim ikut masuk berita paddock
+  const rivalCandidates = (updatedTeams || []).filter(
+    (t) =>
+      t.licenseActive &&
+      t.id !== state.managedTeamId &&
+      (t.budget || 0) >= 4_000_000 &&
+      ['engine', 'aero', 'chassis'].some((dept) => (t.performance?.[dept] ?? 0) < 99)
+  );
+  if (rivalCandidates.length > 0) {
+    const shuffledRivals = [...rivalCandidates].sort(() => Math.random() - 0.5);
+    const pickCount = Math.min(2, shuffledRivals.length);
+    const raceWeek = state.racesCompleted + 1;
+    const upgradedMap = new Map();
+
+    for (let i = 0; i < pickCount; i++) {
+      const rival = shuffledRivals[i];
+      const upgradableDepts = RD_DEPARTMENTS.filter(
+        (d) => (rival.performance?.[d.id] ?? 0) < 99
+      );
+      if (upgradableDepts.length === 0) continue;
+      const chosenDept =
+        upgradableDepts[Math.floor(Math.random() * upgradableDepts.length)];
+      const prevStat = rival.performance?.[chosenDept.id] ?? 70;
+      const gain = prevStat < 95 && Math.random() < 0.35 ? 2 : 1;
+      const nextStat = Math.min(99, prevStat + gain);
+      const upgradeCost = gain === 2 ? 5_000_000 : 3_000_000;
+      if ((rival.budget || 0) < upgradeCost) continue;
+
+      upgradedMap.set(rival.id, {
+        ...rival,
+        budget: (rival.budget || 0) - upgradeCost,
+        performance: {
+          ...(rival.performance || {}),
+          [chosenDept.id]: nextStat,
+        },
+      });
+      tpNews.push({
+        id: nextUid(`news_ai_rd_${rival.id}`),
+        week: raceWeek,
+        headline: `UPGRADE RIVAL: ${rival.name.toUpperCase()} +${nextStat - prevStat} ${chosenDept.shortLabel.toUpperCase()}!`,
+        category: 'Teams',
+        content: `${rival.name} merilis paket pengembangan ${chosenDept.shortLabel} terbaru (indeks naik ${prevStat} → ${nextStat}).`,
+      });
+    }
+
+    if (upgradedMap.size > 0) {
+      updatedTeams = (updatedTeams || []).map((t) => upgradedMap.get(t.id) || t);
+    }
+  }
+
   const combinedIssues =
     tpIssues.length > 0 || postRaceIssues.length > 0
       ? [...tpIssues, ...postRaceIssues, ...(state.issues || [])]
@@ -1251,6 +1301,7 @@ export const createRaceSlice = (set, get) => ({
   },
 
   selectCircuit: (circuitId) => {
+    if (get().managedTeamId) return;
     const c = get().circuits.find((item) => item.id === circuitId);
     if (!c) return;
     set((state) => {

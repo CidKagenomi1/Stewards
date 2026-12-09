@@ -830,7 +830,10 @@ export function evaluateSponsorRacePayouts(
     const raceEarned = (sp.basePerRace || 0) + (targetMet ? sp.targetBonus || 0 : 0);
     totalPayout += raceEarned;
 
-    const nextRacesRemaining = (sp.racesRemaining ?? 1) - 1;
+    const isSeasonal = sp.contractUnit === 'season';
+    const nextRacesRemaining = isSeasonal
+      ? sp.racesRemaining ?? 0
+      : (sp.racesRemaining ?? 1) - 1;
     const nextMissedStreak = targetMet ? 0 : (sp.missedStreak ?? 0) + 1;
     const nextTotalEarned = (sp.totalEarned || 0) + raceEarned;
 
@@ -852,7 +855,7 @@ export function evaluateSponsorRacePayouts(
         missedStreak: nextMissedStreak,
         totalEarned: nextTotalEarned,
       });
-    } else if (nextRacesRemaining <= 0) {
+    } else if (!isSeasonal && nextRacesRemaining <= 0) {
       report.status = 'expired';
       expiredSponsors.push({
         ...sp,

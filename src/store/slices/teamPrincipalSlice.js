@@ -696,9 +696,13 @@ export const createTeamPrincipalSlice = (set, get) => ({
       };
     }
 
+    const durationSeasons = (sponsor.durationRaces || 0) >= 12 ? 2 : 1;
     const contract = {
       ...sponsor,
       teamId: team.id,
+      contractUnit: 'season',
+      seasonsRemaining: durationSeasons,
+      signedSeason: state.season || 1,
       racesRemaining: sponsor.durationRaces,
       missedStreak: 0,
       totalEarned: 0,
@@ -710,7 +714,7 @@ export const createTeamPrincipalSlice = (set, get) => ({
       week,
       headline: `SPONSOR RESMI: ${sponsor.name.toUpperCase()} BERGABUNG DENGAN ${team.name.toUpperCase()}!`,
       category: 'Teams',
-      content: `${team.name} meneken kontrak ${sponsor.durationRaces} seri dengan ${sponsor.name} ($${(
+      content: `${team.name} meneken kontrak ${durationSeasons} musim dengan ${sponsor.name} ($${(
         sponsor.basePerRace / 1_000_000
       ).toFixed(1)}M/GP + bonus target $${(sponsor.targetBonus / 1_000_000).toFixed(1)}M).`,
     };
@@ -1131,11 +1135,20 @@ export const createTeamPrincipalSlice = (set, get) => ({
       return offer;
     }
 
+    const deptLabel = getDeptLabel(department);
+    const currentSeason = state.season || 1;
+    if (team.partSuppliers?.[department]?.contractSeason === currentSeason) {
+      return {
+        ok: false,
+        reason: `Kontrak pemasok ${deptLabel} untuk Musim ${currentSeason} sudah aktif hingga akhir musim.`,
+      };
+    }
+
     const currentStat = Number(team.performance?.[department] ?? 0);
     if (offer.customerSpecStat <= currentStat) {
       return {
         ok: false,
-        reason: `Performa ${getDeptLabel(department)} Anda (${currentStat}) sudah setara atau lebih tinggi dari spek pabrikan ini (${offer.customerSpecStat}).`,
+        reason: `Performa ${deptLabel} Anda (${currentStat}) sudah setara atau lebih tinggi dari spek pabrikan ini (${offer.customerSpecStat}).`,
       };
     }
     if ((team.budget || 0) < offer.cost) {
@@ -1144,11 +1157,10 @@ export const createTeamPrincipalSlice = (set, get) => ({
 
     const week = (state.racesCompleted || 0) + 1;
     const tp = state.teamPrincipalState || INITIAL_TEAM_PRINCIPAL_STATE;
-    const deptLabel = getDeptLabel(department);
 
     const tx = {
       id: `tx_part_${Date.now()}`,
-      label: `Beli ${deptLabel} (${offer.customerSpecStat}) dari ${supplier.name}`,
+      label: `Kontrak ${deptLabel} Musim ${currentSeason} (${offer.customerSpecStat}) — ${supplier.name}`,
       amount: offer.cost,
       type: 'expense',
       week,
@@ -1157,9 +1169,9 @@ export const createTeamPrincipalSlice = (set, get) => ({
     const newsItem = {
       id: `news_part_${Date.now()}`,
       week,
-      headline: `KONTRAK PEMASOK PART: ${team.name.toUpperCase()} BELI ${deptLabel.toUpperCase()} DARI ${supplier.name.toUpperCase()}!`,
+      headline: `KONTRAK PABRIKAN MUSIM ${currentSeason}: ${team.name.toUpperCase()} PAKAI ${deptLabel.toUpperCase()} ${supplier.name.toUpperCase()}!`,
       category: 'Teams',
-      content: `${team.name} memasang paket ${deptLabel} Customer Spec (${offer.customerSpecStat}/99) dari ${supplier.name} senilai $${(
+      content: `${team.name} meneken kontrak 1 musim (Musim ${currentSeason}) untuk ${deptLabel} Customer Spec (${offer.customerSpecStat}/99) dari ${supplier.name} senilai $${(
         offer.cost / 1_000_000
       ).toFixed(1)}M.`,
     };
@@ -1180,6 +1192,8 @@ export const createTeamPrincipalSlice = (set, get) => ({
                 supplierId: supplier.id,
                 supplierName: supplier.name,
                 specStat: offer.customerSpecStat,
+                contractSeason: currentSeason,
+                seasonsRemaining: 1,
               },
             },
           };
