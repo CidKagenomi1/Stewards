@@ -214,7 +214,7 @@ export default function CircuitsPage() {
 
           {/* Generator Filters + Roll Button */}
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginBottom: '14px' }}>
-            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center', flex: '1 1 260px', minWidth: 0 }}>
               <select
                 value={genCategory}
                 onChange={(e) => {
@@ -222,7 +222,7 @@ export default function CircuitsPage() {
                   setActiveProposal(null);
                 }}
                 className="rm-select"
-                style={{ width: 'auto', fontSize: '12px', padding: '7px 10px' }}
+                style={{ flex: '1 1 220px', minWidth: 0 }}
                 aria-label="Filter kategori sirkuit"
               >
                 {CATEGORIES.map((cat) => (
@@ -239,7 +239,7 @@ export default function CircuitsPage() {
                   setActiveProposal(null);
                 }}
                 className="rm-select"
-                style={{ width: 'auto', fontSize: '12px', padding: '7px 10px' }}
+                style={{ flex: '1 1 150px', minWidth: 0 }}
                 aria-label="Filter wilayah sirkuit"
               >
                 {REGIONS.map((reg) => (
@@ -259,7 +259,7 @@ export default function CircuitsPage() {
               className="rm-btn rm-btn-primary"
               disabled={availablePool.length === 0}
               onClick={handleRollProposal}
-              style={{ fontSize: '13px', padding: '8px 16px' }}
+              style={{ flex: '1 1 200px', fontSize: '13px', padding: '9px 16px' }}
             >
               <Icon name="zap" size={15} />
               <span>{activeProposal ? 'Acak Ulang Kandidat' : 'Acak Sirkuit Real-Life'}</span>
@@ -297,7 +297,7 @@ export default function CircuitsPage() {
                   gap: '10px',
                 }}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '8px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                     <span style={{ fontSize: '26px' }}>{activeProposal.circuit.flag}</span>
                     <div>
@@ -350,7 +350,7 @@ export default function CircuitsPage() {
                 }}
               >
                 <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', paddingBottom: '8px', borderBottom: '1px solid var(--clr-border-subtle)' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '10px', paddingBottom: '8px', borderBottom: '1px solid var(--clr-border-subtle)' }}>
                     <span style={{ fontFamily: 'var(--font-heading)', fontWeight: 800, fontSize: '14px', color: 'var(--clr-heading)' }}>
                       TAGIHAN PROYEK {activeProposal.proposal.projectType.toUpperCase()}
                     </span>

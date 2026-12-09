@@ -1643,7 +1643,11 @@
 
   .rm-race-banner {
     padding: 12px 14px;
-    gap: 10px;
+    gap: 8px;
+  }
+
+  .rm-live-circuit-title {
+    font-size: 15px;
   }
 
   .rm-lap-clock-block {
@@ -1652,13 +1656,21 @@
     align-items: stretch;
   }
 
+  .rm-lap-counter-num {
+    font-size: 20px;
+  }
+
   .rm-lap-counter-row,
   .rm-lap-timer-row {
     justify-content: space-between;
   }
 
   .rm-flag-status-col {
-    align-items: flex-start;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
     width: 100%;
   }
 

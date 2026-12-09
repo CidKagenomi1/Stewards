@@ -1544,19 +1544,25 @@
 
   .rm-standings-table th,
   .rm-standings-table td {
-    padding: 8px 6px;
+    padding: 6px 5px;
+  }
+
+  .rm-standings-name-cell {
+    gap: 7px;
   }
 
   .rm-standings-primary {
     white-space: nowrap;
     font-size: 13px;
+    line-height: 1.25;
   }
 
   .rm-standings-secondary {
     white-space: nowrap;
-    max-width: 175px;
+    max-width: 145px;
     overflow: hidden;
     text-overflow: ellipsis;
+    line-height: 1.2;
   }
 }
 
