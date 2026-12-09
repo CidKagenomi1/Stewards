@@ -231,7 +231,7 @@ export default function PitWallPanel({
       )}
 
       {/* 2 Driver Strategy Cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))', gap: '10px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 290px), 1fr))', gap: '10px' }}>
         {teamDrivers.map((d) => {
           const ersCharge = Math.round(d.ersCharge ?? 80);
           const paceMode = d.paceMode || 'balanced';
@@ -278,19 +278,15 @@ export default function PitWallPanel({
               ) : (
                 <>
                   {/* Pace Mode */}
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
-                    <span style={{ fontSize: '11px', color: 'var(--clr-text-secondary)', fontWeight: 600 }}>
-                      Pace:
-                    </span>
-                    <div style={{ display: 'flex', gap: '4px' }}>
+                  <div className="rm-pitwall-row">
+                    <span className="rm-pitwall-label">Pace:</span>
+                    <div className="rm-pitwall-btn-group">
                       {PACE_OPTIONS.map((opt) => (
                         <button
                           key={opt.key}
                           type="button"
-                          className={`rm-btn ${paceMode === opt.key ? opt.activeCls : 'rm-btn-ghost'}`}
+                          className={`rm-btn rm-pitwall-btn ${paceMode === opt.key ? opt.activeCls : 'rm-btn-ghost'}`}
                           style={{
-                            padding: '4px 8px',
-                            fontSize: '11px',
                             border: paceMode === opt.key ? undefined : '1px solid var(--clr-border-subtle)',
                           }}
                           onClick={() => handlePaceChange(d.id, opt.key)}
@@ -304,19 +300,15 @@ export default function PitWallPanel({
                   {/* ERS / KERS / EV (Regulasi-dinamis) */}
                   {caps.ersEnabled ? (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
-                        <span style={{ fontSize: '11px', color: 'var(--clr-text-secondary)', fontWeight: 600 }}>
-                          ERS ({ersCharge}%):
-                        </span>
-                        <div style={{ display: 'flex', gap: '4px' }}>
+                      <div className="rm-pitwall-row">
+                        <span className="rm-pitwall-label">ERS ({ersCharge}%):</span>
+                        <div className="rm-pitwall-btn-group">
                           {ERS_OPTIONS.map((opt) => (
                             <button
                               key={opt.key}
                               type="button"
-                              className={`rm-btn ${ersMode === opt.key ? 'rm-btn-primary' : 'rm-btn-ghost'}`}
+                              className={`rm-btn rm-pitwall-btn ${ersMode === opt.key ? 'rm-btn-primary' : 'rm-btn-ghost'}`}
                               style={{
-                                padding: '4px 8px',
-                                fontSize: '11px',
                                 border: ersMode === opt.key ? undefined : '1px solid var(--clr-border-subtle)',
                               }}
                               onClick={() => handleErsChange(d.id, opt.key)}
@@ -362,19 +354,16 @@ export default function PitWallPanel({
                   )}
 
                   {/* Box Now / Manual Pit Stop */}
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', flexWrap: 'wrap' }}>
-                    <span style={{ fontSize: '11px', color: 'var(--clr-text-secondary)', fontWeight: 600 }}>
-                      Box Now:
-                    </span>
-                    <div style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
+                  <div className="rm-pitwall-row">
+                    <span className="rm-pitwall-label">Box Now:</span>
+                    <div className="rm-pitwall-compounds">
                       {COMPOUND_OPTIONS.map((c) => {
                         const isQueued = d.pitRequest === c.key;
                         return (
                           <button
                             key={c.key}
                             type="button"
-                            className={`rm-btn ${isQueued ? 'rm-btn-primary' : 'rm-btn-outline'}`}
-                            style={{ padding: '4px 9px', fontSize: '11px', minWidth: '30px' }}
+                            className={`rm-btn rm-pitwall-btn ${isQueued ? 'rm-btn-primary' : 'rm-btn-outline'}`}
                             title={`Panggil masuk pit ganti ke ban ${c.key}`}
                             onClick={() => handlePitRequest(d.id, c.key)}
                           >
@@ -385,8 +374,7 @@ export default function PitWallPanel({
                       {d.pitRequest && (
                         <button
                           type="button"
-                          className="rm-btn rm-btn-ghost"
-                          style={{ padding: '4px 7px', fontSize: '10px', color: 'var(--clr-status-red)' }}
+                          className="rm-btn rm-btn-ghost rm-pitwall-cancel"
                           onClick={() => handlePitRequest(d.id, null)}
                         >
                           Batal

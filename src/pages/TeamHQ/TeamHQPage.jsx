@@ -275,7 +275,7 @@ export default function TeamHQPage() {
                 setManagedTeam(e.target.value);
                 setFeedback(null);
               }}
-              style={{ minWidth: '200px' }}
+              style={{ flex: '1 1 200px', minWidth: 0, maxWidth: '100%' }}
             >
               {ownedTeams.map((t) => (
                 <option key={t.id} value={t.id}>
@@ -392,7 +392,7 @@ export default function TeamHQPage() {
 
       {/* TAB 1: OVERVIEW & INTEGRITAS */}
       {activeTab === 'overview' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: '16px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))', gap: '16px' }}>
           {/* Technical Specs Gauges */}
           <div className="rm-card">
             <div className="rm-section-head">
@@ -723,7 +723,7 @@ export default function TeamHQPage() {
                 Tidak ada proyek R&amp;D berjalan. Pilih paket pengembangan di bawah untuk meningkatkan performa mobil.
               </p>
             ) : (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '10px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: '10px' }}>
                 {rdQueue.map((proj) => {
                   const deptInfo = RD_DEPARTMENTS.find((d) => d.id === proj.department);
                   const pctDone = Math.round(((proj.totalRaces - proj.racesRemaining) / proj.totalRaces) * 100);
@@ -768,7 +768,7 @@ export default function TeamHQPage() {
           </div>
 
           {/* 4 Department Cards */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '16px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))', gap: '16px' }}>
             {RD_DEPARTMENTS.map((dept) => {
               const currentStat = Number(perf[dept.id] ?? 0);
               const isDeptBusy = rdQueue.some((p) => p.department === dept.id);
@@ -912,7 +912,7 @@ export default function TeamHQPage() {
       {/* TAB 3: KAS & MUTASI TIM */}
       {activeTab === 'finance' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '16px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: '16px' }}>
             <div className="rm-card-featured">
               <div className="rm-section-head">
                 <h2 className="rm-section-title">KAS OPERASIONAL TIM</h2>

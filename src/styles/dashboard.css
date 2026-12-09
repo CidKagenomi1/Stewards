@@ -4128,3 +4128,124 @@
     transform: none !important;
   }
 }
+
+/* ── Pit Wall Panel Mobile Controls ── */
+.rm-pitwall-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.rm-pitwall-label {
+  font-size: 11px;
+  color: var(--clr-text-secondary);
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.rm-pitwall-btn-group,
+.rm-pitwall-compounds {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.rm-pitwall-btn {
+  padding: 4px 8px;
+  font-size: 11px;
+  min-width: 32px;
+}
+
+.rm-pitwall-cancel {
+  padding: 4px 7px;
+  font-size: 10px;
+  color: var(--clr-status-red);
+}
+
+@media (max-width: 640px) {
+  .rm-pitwall-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 5px;
+  }
+
+  .rm-pitwall-btn-group {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    width: 100%;
+  }
+
+  .rm-pitwall-compounds {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+    width: 100%;
+  }
+
+  .rm-pitwall-btn {
+    min-height: 38px;
+    padding: 6px 4px;
+    font-size: 12px;
+    width: 100%;
+  }
+
+  .rm-pitwall-cancel {
+    grid-column: 1 / -1;
+    min-height: 34px;
+    font-size: 11px;
+  }
+
+  /* ── Fase 2 & 3: Archive Modal, PostRace & RaceControl Mobile Polish ── */
+  .rm-archive-podium-strip,
+  .rm-archive-champs-strip {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .rm-archive-podium-chip,
+  .rm-archive-champ-pill {
+    padding: 8px 10px;
+  }
+
+  .rm-drama-summary-item,
+  .rm-archive-scrut-item {
+    flex-wrap: wrap;
+    gap: 4px 8px;
+  }
+
+  .rm-postrace-actions {
+    flex-direction: column;
+    width: 100%;
+  }
+
+  .rm-postrace-actions .rm-btn {
+    width: 100%;
+  }
+}
+
+@media (max-width: 768px) {
+  .rm-team-roster-row--collapsed-mobile {
+    display: none;
+  }
+
+  .rm-team-roster-toggle {
+    display: inline-flex;
+    width: 100%;
+    margin-top: 10px;
+    justify-content: center;
+  }
+}
+
+@media (min-width: 769px) {
+  .rm-team-roster-toggle {
+    display: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .rm-driver-trait-chip {
+    display: none;
+  }
+}

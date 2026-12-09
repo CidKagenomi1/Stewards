@@ -251,7 +251,7 @@ export default function PostRaceSummary({
                   <tr>
                     <th>POS</th>
                     <th>PEMBALAP</th>
-                    <th>TIM</th>
+                    <th className="rm-col-hide-mobile">TIM</th>
                     <th className="rm-col-num">BEST LAP</th>
                     {!isTest && <th className="rm-col-num">POIN</th>}
                   </tr>
@@ -271,13 +271,22 @@ export default function PostRaceSummary({
                       <td>
                         <div className="rm-standings-name-cell">
                           <TeamLogo teamId={entry.teamId} teamName={entry.teamName} color={entry.teamColor} size={22} />
-                          <span className="rm-standings-primary">{entry.name}</span>
-                          {entry.isFastestLap && (
-                            <span className="rm-fl-pill">FL{entry.fastestLapBonus > 0 ? ' +1' : ''}</span>
-                          )}
+                          <div>
+                            <div className="rm-standings-primary">
+                              {entry.name}
+                              {entry.isFastestLap && (
+                                <span className="rm-fl-pill" style={{ marginLeft: '6px' }}>
+                                  FL{entry.fastestLapBonus > 0 ? ' +1' : ''}
+                                </span>
+                              )}
+                            </div>
+                            <div className="rm-standings-secondary rm-standings-mobile-team">
+                              {entry.teamName}
+                            </div>
+                          </div>
                         </div>
                       </td>
-                      <td className="rm-standings-team">{entry.teamName}</td>
+                      <td className="rm-standings-team rm-col-hide-mobile">{entry.teamName}</td>
                       <td className="rm-col-num rm-lap-time-cell">
                         {entry.dnf ? 'DNF' : formatPreciseLapTime(entry.bestLapTimeSec)}
                       </td>
@@ -445,7 +454,7 @@ export default function PostRaceSummary({
 
         {isSprint ? (
           <div
-            className="rm-outro-item"
+            className="rm-outro-item rm-postrace-actions"
             style={{
               display: 'flex',
               gap: '10px',

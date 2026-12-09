@@ -47,7 +47,7 @@ export default function CustomerPartsPanel({
       </div>
 
       {/* Active Suppliers Summary */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '8px', marginBottom: '12px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 150px), 1fr))', gap: '8px', marginBottom: '12px' }}>
         {RD_DEPARTMENTS.map((dept) => {
           const sup = partSuppliers[dept.id];
           return (
@@ -88,7 +88,7 @@ export default function CustomerPartsPanel({
       </div>
 
       {/* Manufacturer Offers */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(270px, 1fr))', gap: '10px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 270px), 1fr))', gap: '10px' }}>
         {catalog.map((offer) => {
           const delta = offer.customerSpecStat - currentStat;
           const isUpgrade = delta > 0;
@@ -106,10 +106,11 @@ export default function CustomerPartsPanel({
                 display: 'flex',
                 justifyContent: 'space-between',
                 alignItems: 'center',
+                flexWrap: 'wrap',
                 gap: '10px',
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, flex: '1 1 160px' }}>
                 <TeamLogo
                   teamId={offer.supplierId}
                   teamName={offer.supplierName}

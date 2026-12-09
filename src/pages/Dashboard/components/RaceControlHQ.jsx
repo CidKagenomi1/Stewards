@@ -93,6 +93,7 @@ export default function RaceControlHQ({
   characteristics,
 }) {
   const [showScheduleEditor, setShowScheduleEditor] = useState(false);
+  const [showAllTeamsMobile, setShowAllTeamsMobile] = useState(false);
 
   const sessionMode = raceSetup?.sessionMode || 'season';
   const isSeasonMode = sessionMode === 'season';
@@ -860,12 +861,16 @@ export default function RaceControlHQ({
           </div>
 
           <div className="rm-team-roster-list">
-            {teams.map((team) => {
+            {teams.map((team, idx) => {
               const perfIndex = Math.round(
                 (team.performance.engine + team.performance.aero + team.performance.chassis) / 3
               );
+              const isCollapsedMobile = !showAllTeamsMobile && idx >= 6;
               return (
-                <div key={team.id} className="rm-team-roster-row">
+                <div
+                  key={team.id}
+                  className={`rm-team-roster-row ${isCollapsedMobile ? 'rm-team-roster-row--collapsed-mobile' : ''}`}
+                >
                   <div className="rm-team-roster-left">
                     <TeamLogo teamId={team.id} teamName={team.name} color={team.color} size={30} />
                     <div>
@@ -891,6 +896,20 @@ export default function RaceControlHQ({
               );
             })}
           </div>
+          {teams.length > 6 && (
+            <button
+              type="button"
+              className="rm-btn rm-btn-ghost rm-btn-sm rm-team-roster-toggle"
+              onClick={() => setShowAllTeamsMobile((v) => !v)}
+            >
+              <Icon name={showAllTeamsMobile ? 'chevron-up' : 'chevron-down'} size={14} />
+              <span>
+                {showAllTeamsMobile
+                  ? 'Sembunyikan Sebagian Tim'
+                  : `Tampilkan Semua ${teams.length} Tim`}
+              </span>
+            </button>
+          )}
         </div>
 
         <div className="rm-card">

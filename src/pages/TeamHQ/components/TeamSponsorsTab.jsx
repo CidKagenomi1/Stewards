@@ -62,7 +62,7 @@ export default function TeamSponsorsTab({
             Belum ada sponsor tim aktif. Pilih hingga {MAX_ACTIVE_TEAM_SPONSORS} sponsor dari katalog di bawah untuk mendapatkan pemasukan rutin &amp; bonus target per GP.
           </p>
         ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '12px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))', gap: '12px' }}>
             {teamSponsors.map((sp) => (
               <div
                 key={sp.id}
@@ -145,7 +145,7 @@ export default function TeamSponsorsTab({
           </div>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: '12px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 300px), 1fr))', gap: '12px' }}>
           {filteredCatalog.map((sp) => {
             const alreadySigned = teamSponsors.some((s) => s.id === sp.id);
             const eligible = isSponsorEligibleForTeam(sp, activeTeam, constructorStandings);

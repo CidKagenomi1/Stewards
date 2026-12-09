@@ -1420,15 +1420,24 @@
 
   .rm-modal-dialog--wide {
     padding: 0;
-    max-height: calc(100dvh - 92px);
+    max-height: calc(100dvh - 84px);
   }
 
   .rm-modal-header {
-    padding: 16px 16px 12px;
+    padding: 12px 14px 10px;
+  }
+
+  .rm-modal-title {
+    font-size: 16px;
+  }
+
+  .rm-modal-close-btn {
+    width: 40px;
+    height: 40px;
   }
 
   .rm-modal-body {
-    padding: 14px 16px 18px;
+    padding: 12px 14px 16px;
   }
 
   .rm-modal-actions {

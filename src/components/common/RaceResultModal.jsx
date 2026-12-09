@@ -238,7 +238,7 @@ export default function RaceResultModal({
                   <thead>
                     <tr>
                       <th>POS</th>
-                      {showGridColumn && <th className="rm-col-num">GRID</th>}
+                      {showGridColumn && <th className="rm-col-num rm-col-hide-xs">GRID</th>}
                       <th>PEMBALAP</th>
                       <th className="rm-col-hide-mobile">TIM</th>
                       <th>GAP / STATUS</th>
@@ -274,7 +274,7 @@ export default function RaceResultModal({
                             </span>
                           </td>
                           {showGridColumn && (
-                            <td className="rm-col-num">
+                            <td className="rm-col-num rm-col-hide-xs">
                               <div className="rm-grid-cell">
                                 <span className="rm-grid-start">
                                   {entry.gridPosition != null ? `P${entry.gridPosition}` : '—'}

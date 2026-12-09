@@ -105,7 +105,7 @@ export default function PoliticsGreyAreaTab({
           Inovasi abu-abu memberikan lonjakan performa instan, tetapi tetap <strong>aktif permanen</strong> di mobil hingga terciduk razia Scrutineering FIA (denda &amp; pencabutan paksa) atau Anda bongkar secara manual ke spek legal ({formatCompactCurrency(GREY_AREA_DECOMMISSION_COST)}).
         </p>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '12px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))', gap: '12px' }}>
           {GREY_AREA_CATALOG.map((item) => {
             const isInstalled = activeGreyIds.includes(item.id);
             const canAffordInstall = (activeTeam.budget ?? 0) >= item.cost;
@@ -171,7 +171,7 @@ export default function PoliticsGreyAreaTab({
       </div>
 
       {/* Two-Column Politics: Rival Protest vs Regulation Lobby */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: '16px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))', gap: '16px' }}>
         {/* Rival Protest */}
         <div className="rm-card">
           <div className="rm-section-head">
@@ -260,10 +260,11 @@ export default function PoliticsGreyAreaTab({
                     display: 'flex',
                     justifyContent: 'space-between',
                     alignItems: 'center',
+                    flexWrap: 'wrap',
                     gap: '10px',
                   }}
                 >
-                  <div>
+                  <div style={{ flex: '1 1 180px', minWidth: 0 }}>
                     <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--clr-heading)' }}>
                       {topic.label}
                     </div>

@@ -120,7 +120,7 @@ export default function DriversContractTab({
             Belum ada pembalap di garasi. Rekrut Free Agent di bawah untuk mengisi kursi.
           </p>
         ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '12px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))', gap: '12px' }}>
             {teamDrivers.map((d, idx) => {
               const morale = typeof d.morale === 'number' ? d.morale : 75;
               const roleStatus = d.roleStatus || 'equal';
@@ -230,7 +230,7 @@ export default function DriversContractTab({
                             style={{ width: '100%', marginTop: '4px' }}
                           />
                         </label>
-                        <label style={{ fontSize: '11px', color: 'var(--clr-text-secondary)', flex: '0 0 100px' }}>
+                        <label style={{ fontSize: '11px', color: 'var(--clr-text-secondary)', flex: '1 1 110px' }}>
                           Durasi:
                           <select
                             className="rm-input"
@@ -300,7 +300,7 @@ export default function DriversContractTab({
       </div>
 
       {/* Two-Column Market: Free Agents vs Rival Buyout */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: '16px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))', gap: '16px' }}>
         {/* Free Agents */}
         <div className="rm-card">
           <div className="rm-section-head">
@@ -327,10 +327,11 @@ export default function DriversContractTab({
                       display: 'flex',
                       justifyContent: 'space-between',
                       alignItems: 'center',
+                      flexWrap: 'wrap',
                       gap: '8px',
                     }}
                   >
-                    <div>
+                    <div style={{ minWidth: 0, flex: '1 1 180px' }}>
                       <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--clr-heading)' }}>
                         {fa.name} ({fa.nationality}) — Skill {fa.skill}
                       </div>
@@ -376,10 +377,11 @@ export default function DriversContractTab({
                     display: 'flex',
                     justifyContent: 'space-between',
                     alignItems: 'center',
+                    flexWrap: 'wrap',
                     gap: '8px',
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, flex: '1 1 180px' }}>
                     <TeamLogo teamId={rTeam.id} teamName={rTeam.name} color={rTeam.color} size={22} />
                     <div style={{ minWidth: 0 }}>
                       <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--clr-heading)' }}>
