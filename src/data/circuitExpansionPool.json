@@ -887,26 +887,27 @@
     "projectBrief": "Penyelesaian struktur elevasi ikonik The Blade, instalasi pencahayaan balap malam penuh, dan homologasi FIA Grade 1 kompleks Qiddiya."
   },
   {
-    "id": "madring",
-    "name": "Madring (IFEMA Madrid Circuit)",
-    "country": "Spain",
-    "region": "Europe",
-    "location": "IFEMA, Madrid",
-    "flag": "🇪🇸",
-    "lengthKm": 5.414,
-    "turns": 22,
-    "currentGrade": "Dalam Konstruksi (Kontrak GP 2026–2035)",
+    "id": "fuji",
+    "name": "Fuji Speedway",
+    "country": "Japan",
+    "region": "Asia-Pacific",
+    "location": "Oyama, Shizuoka",
+    "flag": "🇯🇵",
+    "lengthKm": 4.563,
+    "turns": 16,
+    "currentGrade": "FIA Grade 1",
     "grade": "FIA Grade 1",
-    "type": "Urban Hybrid Street-Permanent",
-    "eraStatus": "Proyek & Rencana Baru",
-    "characteristics": "Perpaduan sektor jalan raya perkotaan IFEMA dengan tikungan miring (banked) 30 derajat berkecepatan tinggi",
+    "type": "Mount Fuji View Track",
+    "eraStatus": "Eks-F1 Klasik",
+    "characteristics": "Colossal 1.475km Main Straight, Tight Technical Final Sector 3",
     "layouts": [
-      { "name": "Madring Hybrid GP Circuit", "lengthKm": 5.414, "laps": 57 }
+      { "name": "Grand Prix Circuit (Full)", "lengthKm": 4.563, "laps": 67 },
+      { "name": "Short Layout", "lengthKm": 3.600, "laps": 75 }
     ],
-    "lapRecord": "Belum Ada Rekor Resmi (Debut Terjadwal)",
-    "projectType": "Ekspansi",
-    "baseCostMillions": 34,
-    "projectBrief": "Pembangunan sektor permanen dan tikungan miring 30°, pemasangan dinding pembatas modular kota, serta fasilitas paddock terintegrasi IFEMA."
+    "lapRecord": "1:18.426 (Felipe Massa, 2008)",
+    "projectType": "Revitalisasi",
+    "baseCostMillions": 28,
+    "projectBrief": "Modernisasi fasilitas paddock, pembaruan aspal lintasan lurus 1.475km, dan integrasi sistem keselamatan FIA Grade 1 di kaki Gunung Fuji."
   },
   {
     "id": "hanoi",

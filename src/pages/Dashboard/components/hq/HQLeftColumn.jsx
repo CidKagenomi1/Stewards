@@ -96,7 +96,7 @@ export default function HQLeftColumn({
             </div>
           )}
 
-          <div className="rm-hq-field">
+          <div className={`rm-hq-field ${isTestMode ? 'rm-hq-field--full' : ''}`}>
             <label htmlFor="hq-weather-select" className="rm-field-label">
               Cuaca
             </label>
@@ -175,6 +175,13 @@ export default function HQLeftColumn({
 
         {/* Regulasi aktif */}
         <Link to="/regulations" className="rm-reg-summary-bar rm-hq-reg-strip">
+          <div className="rm-hq-reg-strip-top">
+            <span className="rm-hq-reg-label">Regulasi Aktif</span>
+            <span className="rm-reg-summary-cta">
+              <span>Ubah</span>
+              <Icon name="arrow-right" size={12} />
+            </span>
+          </div>
           <div className="rm-reg-summary-items">
             <span>
               Mesin: <strong>{regulations?.engineFormula}</strong>
@@ -186,10 +193,6 @@ export default function HQLeftColumn({
               BoP: <strong>{regulations?.balanceOfPerformance}</strong>
             </span>
           </div>
-          <span className="rm-reg-summary-cta">
-            <span>Regulasi</span>
-            <Icon name="arrow-right" size={13} />
-          </span>
         </Link>
       </section>
 

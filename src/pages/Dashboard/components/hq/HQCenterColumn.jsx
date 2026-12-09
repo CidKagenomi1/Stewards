@@ -2,7 +2,6 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import Icon from '../../../../components/common/Icon.jsx';
 import TeamLogo from '../../../../components/common/TeamLogo.jsx';
-import TrackTelemetryGraphic from '../../../../components/common/TrackTelemetryGraphic.jsx';
 import { MIN_ACTIVE_GRID_TEAMS, MAX_ACTIVE_GRID_TEAMS } from '../../../../store/initialState.js';
 import { formatPreciseLapTime } from '../../../../utils/formatters.js';
 
@@ -146,7 +145,6 @@ export default function HQCenterColumn({
                 {selectedCircuit.location}, {selectedCircuit.country}
               </div>
             </div>
-            <TrackTelemetryGraphic />
           </div>
 
           {/* Telemetri mikro 1 baris */}
@@ -172,7 +170,7 @@ export default function HQCenterColumn({
           </div>
 
           {/* Action bar */}
-          <div className="rm-hq-hero-actions rm-hq-action-bar">
+          <div className="rm-hq-action-bar">
             <button
               type="button"
               className="rm-btn rm-btn-primary rm-hq-start-btn"
@@ -188,35 +186,37 @@ export default function HQCenterColumn({
               <span>{primaryCtaLabel}</span>
             </button>
 
-            {!isTestMode && (
-              <>
-                <button
-                  type="button"
-                  className="rm-btn rm-btn-outline"
-                  onClick={skipCurrentSession}
-                  disabled={!isGridValid}
-                  title="Simulasikan cepat sesi aktif tanpa masuk layar live"
-                >
-                  <Icon name="fast-forward" size={14} />
-                  <span>Skip Session</span>
-                </button>
-                <button
-                  type="button"
-                  className="rm-btn rm-btn-outline"
-                  onClick={skipAllThisWeek}
-                  disabled={!isGridValid}
-                  title="Simulasikan cepat seluruh sisa sesi pekan ini sampai GP finis"
-                >
-                  <Icon name="zap" size={14} />
-                  <span>Skip Week</span>
-                </button>
-              </>
-            )}
+            <div className="rm-hq-secondary-actions">
+              {!isTestMode && (
+                <>
+                  <button
+                    type="button"
+                    className="rm-btn rm-btn-outline"
+                    onClick={skipCurrentSession}
+                    disabled={!isGridValid}
+                    title="Simulasikan cepat sesi aktif tanpa masuk layar live"
+                  >
+                    <Icon name="fast-forward" size={14} />
+                    <span>Skip Session</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="rm-btn rm-btn-outline"
+                    onClick={skipAllThisWeek}
+                    disabled={!isGridValid}
+                    title="Simulasikan cepat seluruh sisa sesi pekan ini sampai GP finis"
+                  >
+                    <Icon name="zap" size={14} />
+                    <span>Skip Week</span>
+                  </button>
+                </>
+              )}
 
-            <Link to="/circuits" className="rm-btn rm-btn-outline">
-              <Icon name="globe" size={15} />
-              <span>Ganti Sirkuit ({circuitsCount})</span>
-            </Link>
+              <Link to="/circuits" className="rm-btn rm-btn-outline">
+                <Icon name="globe" size={14} />
+                <span>Ganti Sirkuit ({circuitsCount})</span>
+              </Link>
+            </div>
           </div>
         </section>
       )}

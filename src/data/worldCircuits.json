@@ -352,21 +352,20 @@
     "lapRecord": "1:28.139 (Max Verstappen, 2020)"
   },
   {
-    "id": "fuji",
-    "name": "Fuji Speedway",
-    "country": "Japan",
-    "location": "Oyama, Shizuoka",
-    "flag": "🇯🇵",
-    "lengthKm": 4.563,
-    "turns": 16,
+    "id": "madring",
+    "name": "Madring (IFEMA Madrid Circuit)",
+    "country": "Spain",
+    "location": "IFEMA, Madrid",
+    "flag": "🇪🇸",
+    "lengthKm": 5.474,
+    "turns": 22,
     "grade": "FIA Grade 1",
-    "type": "Mount Fuji View Track",
-    "characteristics": "Colossal 1.475km Main Straight, Tight Technical Final Sector 3",
+    "type": "Urban Hybrid Street-Permanent",
+    "characteristics": "Perpaduan sektor jalan raya perkotaan IFEMA dengan tikungan miring (banked) 30 derajat berkecepatan tinggi",
     "layouts": [
-      { "name": "Grand Prix Circuit (Full)", "lengthKm": 4.563, "laps": 67 },
-      { "name": "Short Layout", "lengthKm": 3.600, "laps": 75 }
+      { "name": "Madring Hybrid GP Circuit", "lengthKm": 5.474, "laps": 57 }
     ],
-    "lapRecord": "1:18.426 (Felipe Massa, 2008)"
+    "lapRecord": "Belum Ada Rekor Resmi (Debut 2026)"
   },
   {
     "id": "portimao",

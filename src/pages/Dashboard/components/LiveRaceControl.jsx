@@ -4,6 +4,7 @@ import Icon from '../../../components/common/Icon.jsx';
 import TeamLogo from '../../../components/common/TeamLogo.jsx';
 import ConfirmModal from '../../../components/common/ConfirmModal.jsx';
 import PitWallPanel from './PitWallPanel.jsx';
+import RaceCircuitVisual from '../../../components/common/RaceCircuitVisual.jsx';
 import { formatLapTime, formatPreciseLapTime, formatTimeGap } from '../../../utils/formatters.js';
 import { getRedFlagFinishRule } from '../../../engine/raceSimulationEngine.js';
 import { buildIncidentBriefing } from '../../../engine/raceAssistantEngine.js';
@@ -281,6 +282,19 @@ export default function LiveRaceControl({
           </button>
         </div>
       </div>
+
+      {/* Full-Width Live Race Telemetry Map (hanya untuk sirkuit resmi yang memiliki aset SVG) */}
+      <RaceCircuitVisual
+        circuit={liveRace.circuit}
+        activeFlag={liveRace.safetyCar}
+        drivers={runningDrivers}
+        lap={liveRace.lap}
+        progressPct={progressPct}
+        lapDuration={liveRace.lapDuration}
+        leader={leader}
+        debrisPct={debrisPct}
+        debrisSector={debrisSector}
+      />
 
       {/* Live 3-Sector Track Telemetry Strip */}
       <div className="rm-sector-track-strip">

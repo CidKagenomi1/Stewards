@@ -32,7 +32,7 @@ describe('circuitGeneratorEngine', () => {
     assert.ok(poolIds.has('bathurst'));
     assert.ok(poolIds.has('kyalami'));
     assert.ok(poolIds.has('qiddiya'));
-    assert.ok(poolIds.has('madring'));
+    assert.ok(poolIds.has('fuji'));
     assert.ok(poolIds.has('bintan_green'));
     assert.ok(poolIds.has('kigali_bugesera'));
   });
@@ -46,7 +46,7 @@ describe('circuitGeneratorEngine', () => {
     const plannedProjects = getAvailableExpansionCircuits(circuitExpansionPool, worldCircuitsData, {
       category: 'Proyek & Rencana Baru',
     });
-    assert.equal(plannedProjects.length, 12);
+    assert.equal(plannedProjects.length, 11);
 
     const asiaClassic = getAvailableExpansionCircuits(circuitExpansionPool, worldCircuitsData, {
       category: 'Eks-F1 Klasik',
