@@ -9,7 +9,7 @@ import { formatCurrency, formatCompactCurrency } from '../../utils/formatters.js
 export default function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const location = useLocation();
-  const { funds, reputation, issues, isRacing, lap, totalLaps } = useRaceManagerStore(
+  const { funds, reputation, issues, isRacing, lap, totalLaps, managedTeamId, rdQueueCount } = useRaceManagerStore(
     useShallow((state) => ({
       funds: state.funds,
       reputation: state.reputation,
@@ -17,6 +17,8 @@ export default function Navbar() {
       isRacing: state.liveRace.isRacing,
       lap: state.liveRace.lap,
       totalLaps: state.liveRace.totalLaps,
+      managedTeamId: state.managedTeamId,
+      rdQueueCount: (state.teamPrincipalState?.rdQueue || []).length,
     }))
   );
 
@@ -42,6 +44,7 @@ export default function Navbar() {
     { to: '/regulations', label: 'Buku Regulasi', shortLabel: 'Regulasi', iconName: 'book' },
     { to: '/car-driver-specs', label: 'Karakteristik & Spek', shortLabel: 'Spek', iconName: 'car' },
     { to: '/teams', label: 'Grid Tim & Bursa', shortLabel: 'Tim', iconName: 'teams' },
+    { to: '/team-hq', label: 'Team HQ', shortLabel: 'Team HQ', iconName: 'sliders', badge: managedTeamId && rdQueueCount > 0 ? rdQueueCount : null },
     { to: '/investigations', label: 'Scrutineering', shortLabel: 'Sidang', iconName: 'scrutineering', badge: activeIssuesCount > 0 ? activeIssuesCount : null },
     { to: '/finance', label: 'Finansial Liga', shortLabel: 'Finansial', iconName: 'finance' },
     { to: '/settings', label: 'Pengaturan', shortLabel: 'Setelan', iconName: 'settings' },
@@ -51,7 +54,7 @@ export default function Navbar() {
   const bottomNavItems = primaryBottomRoutes
     .map((route) => navLinks.find((n) => n.to === route))
     .filter(Boolean);
-  const secondaryRoutesActive = ['/circuits', '/car-driver-specs', '/investigations', '/finance', '/settings'].includes(
+  const secondaryRoutesActive = ['/circuits', '/car-driver-specs', '/team-hq', '/investigations', '/finance', '/settings'].includes(
     location.pathname
   );
 

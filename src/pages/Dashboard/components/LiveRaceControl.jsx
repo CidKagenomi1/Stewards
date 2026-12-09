@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useRaceTimerStore } from '../../../store/useRaceTimerStore.js';
 import Icon from '../../../components/common/Icon.jsx';
 import TeamLogo from '../../../components/common/TeamLogo.jsx';
 import ConfirmModal from '../../../components/common/ConfirmModal.jsx';
+import PitWallPanel from './PitWallPanel.jsx';
 import { formatLapTime, formatPreciseLapTime, formatTimeGap } from '../../../utils/formatters.js';
 import { getRedFlagFinishRule } from '../../../engine/raceSimulationEngine.js';
 import { buildIncidentBriefing } from '../../../engine/raceAssistantEngine.js';
@@ -64,12 +65,29 @@ export default function LiveRaceControl({
   resumeFromRedFlag,
   callRedFlagFinish,
   resolveLiveIncident,
+  managedTeam = null,
+  regulations = {},
+  setDriverPaceMode,
+  setDriverErsMode,
+  triggerDriverPushToPass,
+  requestDriverPitStop,
+  issueTeamOrder,
+  resolvePendingFlagProposal,
+  dismissFlagProposalNotice,
 }) {
   const lapElapsed = useRaceTimerStore((state) => state.lapElapsed);
   const [selectedSector, setSelectedSector] = useState(1);
   const [confirmAction, setConfirmAction] = useState(null); // 'abort' | 'red_flag_finish' | null
   const [rightLogTab, setRightLogTab] = useState('radio'); // 'radio' | 'pit' | 'stewards'
   const [mobileSection, setMobileSection] = useState('timing'); // 'timing' | 'feed' | 'controls'
+
+  useEffect(() => {
+    if (!liveRace.pendingFlagProposal || !resolvePendingFlagProposal) return undefined;
+    const timer = window.setTimeout(() => {
+      resolvePendingFlagProposal();
+    }, 1800);
+    return () => window.clearTimeout(timer);
+  }, [liveRace.pendingFlagProposal, resolvePendingFlagProposal]);
 
   const activeIncident = liveRace.incidentsQueue[0];
   const radioFeed = liveRace.radioFeed || [];
@@ -606,12 +624,16 @@ export default function LiveRaceControl({
         </div>
       </div>
 
-      {/* Action Panel Race Director: Flag Toggles */}
+      {/* Action Panel Race Director: Flag Toggles (atau Usulan Bendera di Mode Team Principal) */}
       <div className="rm-flag-control-bar">
         <div className="rm-flag-bar-left">
           <div className="rm-flag-bar-title">
             <Icon name="flag" size={16} />
-            <span>KONTROL BENDERA RACE DIRECTOR:</span>
+            <span>
+              {managedTeam && (liveRace.drivers || []).some((d) => d.teamId === managedTeam.id)
+                ? 'USULAN BENDERA KE RACE CONTROL (TP):'
+                : 'KONTROL BENDERA RACE DIRECTOR:'}
+            </span>
           </div>
 
           <div
@@ -693,7 +715,70 @@ export default function LiveRaceControl({
           </button>
         </div>
       </div>
+
+      {(liveRace.pendingFlagProposal || liveRace.flagProposalNotice) && (
+        <div
+          style={{
+            marginTop: '8px',
+            marginBottom: '8px',
+            padding: '8px 12px',
+            borderRadius: 'var(--rm-radius-sharp)',
+            background: 'var(--clr-bg-elevated)',
+            border: `1px solid ${
+              liveRace.pendingFlagProposal
+                ? 'var(--clr-status-yellow)'
+                : liveRace.flagProposalNotice?.approved
+                ? 'var(--clr-status-green)'
+                : 'var(--clr-status-red)'
+            }`,
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: '10px',
+            fontSize: '12px',
+            fontWeight: 600,
+          }}
+        >
+          {liveRace.pendingFlagProposal ? (
+            <span style={{ color: 'var(--clr-status-yellow)' }}>
+              Mengajukan usulan <strong>{liveRace.pendingFlagProposal.status}</strong> ke Race Control... menunggu evaluasi kondisi lintasan.
+            </span>
+          ) : (
+            <>
+              <span
+                style={{
+                  color: liveRace.flagProposalNotice.approved
+                    ? 'var(--clr-status-green)'
+                    : 'var(--clr-status-red)',
+                }}
+              >
+                {liveRace.flagProposalNotice.text}
+              </span>
+              <button
+                type="button"
+                className="rm-btn rm-btn-ghost"
+                style={{ padding: '2px 8px', fontSize: '11px' }}
+                onClick={() => dismissFlagProposalNotice?.()}
+              >
+                Tutup
+              </button>
+            </>
+          )}
+        </div>
+      )}
       </div>
+
+      {/* Pit Wall Console (hanya tampil jika pemain memiliki tim di grid balap ini) */}
+      <PitWallPanel
+        liveRace={liveRace}
+        managedTeam={managedTeam}
+        regulations={regulations}
+        setDriverPaceMode={setDriverPaceMode}
+        setDriverErsMode={setDriverErsMode}
+        triggerDriverPushToPass={triggerDriverPushToPass}
+        requestDriverPitStop={requestDriverPitStop}
+        issueTeamOrder={issueTeamOrder}
+      />
 
       {/* 2 Kolom: Broadcast Timing Tower vs Evaluasi Insiden */}
       <div
@@ -738,10 +823,20 @@ export default function LiveRaceControl({
                       ? 'rm-pos-badge--p3'
                       : '';
 
+                  const isManagedRow = managedTeam && d.teamId === managedTeam.id;
+
                   return (
                     <tr
                       key={d.id}
                       className={`${d.dnf ? 'rm-dnf-row' : ''} ${!d.dnf && d.position === 1 ? 'rm-leader-row' : ''} ${!d.dnf && d.position === 10 ? 'rm-points-cutoff-row' : ''}`.trim()}
+                      style={
+                        isManagedRow
+                          ? {
+                              boxShadow: `inset 3px 0 0 ${managedTeam.color || 'var(--rm-red)'}`,
+                              background: 'rgba(225, 6, 0, 0.06)',
+                            }
+                          : undefined
+                      }
                     >
                       <td>
                         <div className="rm-pos-cell-wrap">

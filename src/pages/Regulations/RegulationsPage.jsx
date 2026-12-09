@@ -48,6 +48,7 @@ export default function RegulationsPage() {
     characteristics,
     teams,
     season,
+    managedTeamId,
     customRegulationPresets,
     ratifyRegulations,
     saveCustomRegulationPreset,
@@ -58,6 +59,7 @@ export default function RegulationsPage() {
       characteristics: state.characteristics,
       teams: state.teams,
       season: state.season,
+      managedTeamId: state.managedTeamId,
       customRegulationPresets: state.customRegulationPresets || [],
       ratifyRegulations: state.ratifyRegulations,
       saveCustomRegulationPreset: state.saveCustomRegulationPreset,
@@ -108,15 +110,32 @@ export default function RegulationsPage() {
     [regulations, teams]
   );
 
+  const isTpControlMode = Boolean(managedTeamId);
+  const hasControversialDraft = telemetry.controversialFlags.length > 0;
+  const ratifyBlockedReason =
+    isTpControlMode && hasControversialDraft
+      ? 'FIA bermain aman saat memegang kendali: aturan kontroversial tidak dapat disahkan.'
+      : '';
+
   const handleRatify = (forceVeto = false) => {
     if (!isDirty) return;
+    if (ratifyBlockedReason) {
+      setRatifyNotice(ratifyBlockedReason);
+      window.setTimeout(() => setRatifyNotice(''), 4000);
+      return;
+    }
     const controversyCount = telemetry.controversialFlags.length;
     const vetoUsed = Boolean(forceVeto && paddock.needsVeto);
-    ratifyRegulations(draft, {
+    const ok = ratifyRegulations(draft, {
       vetoUsed,
       changedCount: changedKeys.length,
       controversyCount,
     });
+    if (!ok) {
+      setRatifyNotice('FIA menolak pengesahan regulasi kontroversial.');
+      window.setTimeout(() => setRatifyNotice(''), 4000);
+      return;
+    }
     setRatifyNotice(
       vetoUsed
         ? 'Executive Veto disahkan! Regulasi dipaksakan ke grid (-4 Reputasi).'
@@ -174,6 +193,28 @@ export default function RegulationsPage() {
         </div>
       </div>
 
+      {isTpControlMode && (
+        <div
+          className="rm-card"
+          style={{
+            marginBottom: '14px',
+            padding: '10px 16px',
+            borderColor: 'var(--clr-status-blue)',
+            background: 'rgba(56, 189, 248, 0.1)',
+            color: 'var(--clr-text-primary)',
+            fontSize: '12px',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+          }}
+        >
+          <Icon name="shield" size={16} className="rm-text-blue" />
+          <span>
+            <strong>FIA Memegang Kendali Regulasi (Mode Aman):</strong> Selama Anda menjabat Team Principal, FIA tidak membuat atau mengesahkan regulasi yang kontroversial.
+          </span>
+        </div>
+      )}
+
       {ratifyNotice && (
         <div
           className="rm-card"
@@ -216,12 +257,17 @@ export default function RegulationsPage() {
             <button
               type="button"
               className="rm-btn rm-btn-outline"
-              style={{ fontSize: '12px', padding: '5px 10px' }}
+              disabled={isTpControlMode}
+              style={{ fontSize: '12px', padding: '5px 10px', opacity: isTpControlMode ? 0.45 : 1 }}
               onClick={() => {
                 setMode('advanced');
                 applyDraftPatch(generateChaosRegulations());
               }}
-              title="Acak parameter teknis & kontroversial secara otomatis"
+              title={
+                isTpControlMode
+                  ? 'Dinonaktifkan saat FIA bermain aman di Mode Team Principal'
+                  : 'Acak parameter teknis & kontroversial secara otomatis'
+              }
             >
               <Icon name="zap" size={13} />
               <span>Acak Chaos</span>
@@ -349,10 +395,20 @@ export default function RegulationsPage() {
           <button
             type="button"
             className={`rm-btn ${paddock.needsVeto ? 'rm-btn-danger' : 'rm-btn-primary'}`}
-            style={{ fontSize: '12px', padding: '6px 12px', minHeight: '36px' }}
+            disabled={Boolean(ratifyBlockedReason)}
+            style={{
+              fontSize: '12px',
+              padding: '6px 12px',
+              minHeight: '36px',
+              opacity: ratifyBlockedReason ? 0.5 : 1,
+            }}
             onClick={() => handleRatify(paddock.needsVeto)}
           >
-            {paddock.needsVeto ? 'Executive Veto' : `Sahkan (${changedKeys.length})`}
+            {ratifyBlockedReason
+              ? 'Kontroversi Diblokir'
+              : paddock.needsVeto
+              ? 'Executive Veto'
+              : `Sahkan (${changedKeys.length})`}
           </button>
         )}
       </div>
@@ -423,6 +479,7 @@ export default function RegulationsPage() {
             changedCount={changedKeys.length}
             onRatify={handleRatify}
             onResetDraft={() => setDraft({ ...regulations })}
+            ratifyBlockedReason={ratifyBlockedReason}
           />
         </div>
       </div>

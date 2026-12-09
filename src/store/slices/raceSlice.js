@@ -44,6 +44,21 @@ import {
   buildDramaRadioEntries,
   buildStewardsReactionRadio,
 } from '../../engine/raceAssistantEngine.js';
+import {
+  advanceTeamRdProjects,
+  calculateTeamCrashBill,
+  calculateTeamRacePrize,
+  evaluateSuspicionDecay,
+  evaluateSponsorRacePayouts,
+  updateManagedDriversMorale,
+  evaluateGreyAreaDetection,
+  evaluateBoardConfidenceDelta,
+  evaluateRaceControlFlagProposal,
+  RD_DEPARTMENTS,
+  PUSH_TO_PASS_QUOTA,
+  getRegulationPitWallCapabilities,
+  evaluateTeamOrderCompliance,
+} from '../../engine/teamPrincipalEngine.js';
 
 let raceUidCounter = 0;
 function nextUid(prefix = 'id') {
@@ -110,6 +125,95 @@ function sortDriversByCumulativeTime(drivers) {
   });
 
   return [...ranked, ...dnfs];
+}
+
+function applySafetyCarTransition(state, status) {
+  const { liveRace } = state;
+  if (liveRace.safetyCar === status) return state;
+
+  const isRed = status === 'Red Flag';
+  const isCautionOrRed = status !== 'Green Flag';
+  const currentDebrisPct = liveRace.debrisPct ?? 0;
+  const hadDebris = currentDebrisPct >= 20 || (liveRace.trackHazardLevel ?? 0) > 0;
+
+  let nextDebrisPct = currentDebrisPct;
+  let nextDebrisSector = liveRace.debrisSector ?? null;
+  if (isRed) {
+    nextDebrisPct = 0;
+    nextDebrisSector = null;
+  } else if (isCautionOrRed && currentDebrisPct > 0) {
+    const clearAmt =
+      status === 'Safety Car'
+        ? 70
+        : status === 'Virtual Safety Car'
+        ? 45
+        : 30;
+    nextDebrisPct = Math.max(0, currentDebrisPct - clearAmt);
+    if (nextDebrisPct < 20) nextDebrisSector = null;
+  }
+  const nextHazardLevel = isRed ? 0 : debrisPctToHazardLevel(nextDebrisPct);
+  const clearedDebris = isCautionOrRed && hadDebris && nextHazardLevel === 0;
+
+  const activeCondition = liveRace.trackCondition || liveRace.weather || 'Dry';
+  const mods = getSimulationModifiers(state.regulations, state.characteristics, activeCondition);
+  const currentElapsed = useRaceTimerStore.getState().lapElapsed || 0;
+  const currentProgress = liveRace.lapDuration > 0 ? currentElapsed / liveRace.lapDuration : 0;
+  const newDuration = calcLapDuration(status, mods.lapPaceMultiplier);
+  const newElapsed = Math.min(newDuration - 2, Math.round(currentProgress * newDuration));
+  useRaceTimerStore.getState().setLapElapsed(Math.max(0, newElapsed));
+
+  const extraLogs = [];
+  if (isRed) {
+    extraLogs.push({
+      id: 'rf_' + Date.now(),
+      lap: liveRace.lap,
+      title: 'RED FLAG: Sesi Balapan Ditangguhkan!',
+      decisionLog:
+        'RACE DIRECTOR: Red Flag resmi dikibarkan. Seluruh mobil masuk pit-lane. Waktu penundaan terus berjalan hingga Restart diinstruksikan.',
+    });
+  } else if (clearedDebris) {
+    extraLogs.push({
+      id: 'clr_' + Date.now(),
+      lap: liveRace.lap,
+      title: 'MARSHAL CLEARANCE: Puing Lintasan Dibersihkan',
+      decisionLog: `RACE DIRECTOR: ${status} diterjunkan tepat waktu untuk membersihkan puing lintasan (+1% Integritas).`,
+    });
+  }
+
+  const nextRep = clearedDebris ? Math.min(100, state.reputation + 1) : state.reputation;
+  const nextRepDelta = clearedDebris
+    ? (liveRace.reputationDelta || 0) + 1
+    : liveRace.reputationDelta || 0;
+  const nextTrackGripPct = getTrackGripPct({
+    lap: liveRace.lap || 1,
+    totalLaps: liveRace.totalLaps || 53,
+    trackWetnessPct: liveRace.trackWetnessPct ?? 0,
+    debrisPct: nextDebrisPct,
+  });
+
+  const isSeasonSession =
+    (liveRace.sessionMode || state.raceSetup?.sessionMode || 'season') === 'season';
+
+  return {
+    reputation: isSeasonSession ? nextRep : state.reputation,
+    liveRace: {
+      ...liveRace,
+      safetyCar: status,
+      redFlagElapsedSec: 0,
+      isPaused: isRed && liveRace.autoPausedByIncident ? false : liveRace.isPaused,
+      autoPausedByIncident: isRed ? false : liveRace.autoPausedByIncident,
+      lapDuration: newDuration,
+      debrisPct: nextDebrisPct,
+      debrisSector: nextDebrisSector,
+      trackGripPct: nextTrackGripPct,
+      trackHazardLevel: nextHazardLevel,
+      reputationDelta: isSeasonSession ? nextRepDelta : liveRace.reputationDelta || 0,
+      incidentHistory:
+        extraLogs.length > 0
+          ? [...extraLogs, ...liveRace.incidentHistory]
+          : liveRace.incidentHistory,
+    },
+  };
 }
 
 function makeRoundKey(state) {
@@ -237,6 +341,13 @@ function buildStartingDriversFromGrid(state, customGrid, initialTrackCondition, 
     penaltySeconds: 0,
     dnf: false,
     dnfReason: '',
+    paceMode: 'balanced',
+    ersMode: 'balanced',
+    ersCharge: 80,
+    p2pRemaining: PUSH_TO_PASS_QUOTA,
+    p2pActive: false,
+    pitRequest: null,
+    lastStrategyLap: 0,
   }));
 
   if (gridOrderMap.size > 0) {
@@ -589,6 +700,247 @@ function buildRaceFinishUpdate(state, updatedDrivers, { isRedFlag = false, wkOve
         ]
       : [];
 
+  let updatedTeams = state.teams;
+  let nextTpState = state.teamPrincipalState;
+  const tpNews = [];
+  const tpIssues = [];
+
+  const managedTeam = (state.teams || []).find(
+    (t) => t.id === state.managedTeamId && t.isOwnedByPlayer
+  );
+  if (managedTeam) {
+    const raceWeek = state.racesCompleted + 1;
+    const raceLabel = liveRace.circuit?.name || 'Grand Prix';
+    const currentTp = state.teamPrincipalState || {
+      integritySuspicion: 0,
+      boardConfidence: 75,
+      raceControlSuspendedRaces: 0,
+      rdQueue: [],
+      rdHistory: [],
+      activeSponsors: [],
+      teamTransactions: [],
+      lastRaceSummary: null,
+      lastProtestRace: -10,
+      lastLobbyRace: -10,
+      lastPressRound: 0,
+    };
+
+    const crashBill = calculateTeamCrashBill(managedTeam.id, updatedDrivers);
+    const prize = calculateTeamRacePrize(
+      managedTeam.id,
+      raceResult.classification,
+      managedTeam.tier
+    );
+    const sponsorOutcome = evaluateSponsorRacePayouts(
+      managedTeam.id,
+      currentTp.activeSponsors || [],
+      raceResult.classification,
+      updatedDrivers
+    );
+    const rdOutcome = advanceTeamRdProjects(managedTeam, currentTp.rdQueue || []);
+    const updatedMoraleDrivers = updateManagedDriversMorale(
+      rdOutcome.updatedTeam,
+      raceResult.classification,
+      updatedDrivers
+    );
+    let nextTeamBudget = Math.max(
+      0,
+      (managedTeam.budget || 0) + prize.totalPrize + sponsorOutcome.totalPayout - crashBill.totalCost
+    );
+
+    let teamPerfAfterGrey = { ...(rdOutcome.updatedTeam.performance || {}) };
+    let teamGreyAreas = [...(managedTeam.activeGreyAreas || [])];
+    let teamLoopholes = [...(managedTeam.activeLoopholes || [])];
+    let teamCompliance = managedTeam.complianceRating ?? 85;
+    let caughtGreyReport = null;
+
+    const greyCheck = evaluateGreyAreaDetection(
+      { ...managedTeam, activeGreyAreas: teamGreyAreas, complianceRating: teamCompliance },
+      state.regulations
+    );
+    if (greyCheck.caught && greyCheck.item) {
+      const caughtItem = greyCheck.item;
+      Object.entries(caughtItem.statBoosts || {}).forEach(([statKey, boost]) => {
+        teamPerfAfterGrey[statKey] = Math.max(
+          40,
+          Number(teamPerfAfterGrey[statKey] ?? 70) - boost
+        );
+      });
+      teamGreyAreas = teamGreyAreas.filter((id) => id !== caughtItem.id);
+      teamLoopholes = teamLoopholes.filter((lbl) => lbl !== caughtItem.loopholeLabel);
+      teamCompliance = Math.min(95, teamCompliance + caughtItem.compliancePenalty);
+      nextTeamBudget = Math.max(0, nextTeamBudget - greyCheck.fineAmount);
+      caughtGreyReport = {
+        id: caughtItem.id,
+        name: caughtItem.name,
+        fineAmount: greyCheck.fineAmount,
+      };
+      tpIssues.push({
+        id: nextUid('issue_grey_caught'),
+        teamId: managedTeam.id,
+        teamName: managedTeam.name,
+        title: `TERCIDUK SCRUTINEERING: ${caughtItem.name} (${managedTeam.name})`,
+        category: 'Celah Regulasi Teknis',
+        severity: 'Critical',
+        discoveredWeek: raceWeek,
+        description: `Razia pasca-GP ${raceLabel} menemukan komponen terlarang ${caughtItem.name}. Komponen langsung dicabut paksa dan tim dijatuhi denda -$${(
+          greyCheck.fineAmount / 1_000_000
+        ).toFixed(1)}M!`,
+        status: 'investigating',
+        fineAmount: greyCheck.fineAmount,
+        reputationImpact: 6,
+      });
+      tpNews.push({
+        id: nextUid('news_grey_caught'),
+        week: raceWeek,
+        headline: `RAZIA FIA! ${managedTeam.name.toUpperCase()} TERCIDUK PAKAI ${caughtItem.name.toUpperCase()}!`,
+        category: 'Scrutineering',
+        content: `Pengawas teknis membongkar paksa ${caughtItem.name} milik ${managedTeam.name} pasca-GP ${raceLabel} dan menjatuhkan denda -$${(
+          greyCheck.fineAmount / 1_000_000
+        ).toFixed(1)}M.`,
+      });
+    }
+
+    updatedTeams = (state.teams || []).map((t) =>
+      t.id === managedTeam.id
+        ? {
+            ...rdOutcome.updatedTeam,
+            performance: teamPerfAfterGrey,
+            activeGreyAreas: teamGreyAreas,
+            activeLoopholes: teamLoopholes,
+            complianceRating: teamCompliance,
+            drivers: updatedMoraleDrivers,
+            budget: nextTeamBudget,
+          }
+        : t
+    );
+
+    const newTeamTxs = [
+      {
+        id: nextUid('tx_tp_prize'),
+        label: `Hadiah & Stipend GP ${raceLabel} (${prize.totalPoints} Poin)`,
+        amount: prize.totalPrize,
+        type: 'income',
+        week: raceWeek,
+      },
+    ];
+    if (sponsorOutcome.totalPayout > 0) {
+      newTeamTxs.unshift({
+        id: nextUid('tx_tp_sponsor'),
+        label: `Pencairan Sponsor GP ${raceLabel} (${sponsorOutcome.reports.length} kontrak)`,
+        amount: sponsorOutcome.totalPayout,
+        type: 'income',
+        week: raceWeek,
+      });
+    }
+    if (caughtGreyReport) {
+      newTeamTxs.unshift({
+        id: nextUid('tx_tp_grey_fine'),
+        label: `Denda Scrutineering Grey Area (${caughtGreyReport.name})`,
+        amount: caughtGreyReport.fineAmount,
+        type: 'expense',
+        week: raceWeek,
+      });
+    }
+    sponsorOutcome.terminatedSponsors.forEach((sp) => {
+      tpNews.push({
+        id: nextUid('news_tp_sp_term'),
+        week: raceWeek,
+        headline: `SPONSOR CABUT: ${sp.name.toUpperCase()} PUTUS KONTRAK DENGAN ${managedTeam.name.toUpperCase()}!`,
+        category: 'Teams',
+        content: `${sp.name} memutus kontrak secara sepihak setelah gagal memenuhi target (${sp.targetLabel}) 3 balapan beruntun.`,
+      });
+    });
+    sponsorOutcome.expiredSponsors.forEach((sp) => {
+      tpNews.push({
+        id: nextUid('news_tp_sp_exp'),
+        week: raceWeek,
+        headline: `KONTRAK SPONSOR SELESAI: ${sp.name.toUpperCase()} (${managedTeam.name.toUpperCase()})`,
+        category: 'Teams',
+        content: `Masa kerja sama dengan ${sp.name} telah berakhir (total kontribusi $${(
+          (sp.totalEarned || 0) / 1_000_000
+        ).toFixed(1)}M).`,
+      });
+    });
+    if (crashBill.totalCost > 0) {
+      newTeamTxs.unshift({
+        id: nextUid('tx_tp_crash'),
+        label: `Biaya Perbaikan Crash/DNF GP ${raceLabel} (${crashBill.incidents.length} insiden)`,
+        amount: crashBill.totalCost,
+        type: 'expense',
+        week: raceWeek,
+      });
+      tpNews.push({
+        id: nextUid('news_tp_crash'),
+        week: raceWeek,
+        headline: `TAGIHAN KERUSAKAN ${managedTeam.name.toUpperCase()}: $${(crashBill.totalCost / 1_000_000).toFixed(1)}M!`,
+        category: 'Teams',
+        content: `DNF di GP ${raceLabel} memakan biaya perbaikan dari kas tim (${crashBill.incidents.map((i) => `${i.driverName}: ${i.reason}`).join(', ')}).`,
+      });
+    }
+
+    rdOutcome.completedReports.forEach((report) => {
+      const deptLabel =
+        RD_DEPARTMENTS.find((d) => d.id === report.department)?.shortLabel || report.department;
+      if (report.failedCorrelation) {
+        tpNews.push({
+          id: nextUid('news_tp_rd_fail'),
+          week: raceWeek,
+          headline: `R&D GAGAL KORELASI: ${managedTeam.name.toUpperCase()} (${deptLabel})`,
+          category: 'Teams',
+          content: `Paket ${report.label} untuk ${deptLabel} tidak memberikan peningkatan performa di lintasan (+0 poin teknis).`,
+        });
+      } else {
+        tpNews.push({
+          id: nextUid('news_tp_rd_ok'),
+          week: raceWeek,
+          headline: `UPGRADE SUKSES: ${managedTeam.name.toUpperCase()} +${report.actualGain} ${deptLabel.toUpperCase()}!`,
+          category: 'Teams',
+          content: `Paket ${report.label} berhasil terpasang sempurna. Indeks ${deptLabel} naik dari ${report.previousStat} menjadi ${report.nextStat}.`,
+        });
+      }
+    });
+
+    const nextSuspicion = evaluateSuspicionDecay(currentTp.integritySuspicion || 0, false);
+    const boardOutcome = evaluateBoardConfidenceDelta(managedTeam, {
+      currentConfidence: currentTp.boardConfidence ?? 75,
+      classification: raceResult.classification,
+      raceDrivers: updatedDrivers,
+      teamBudget: nextTeamBudget,
+      suspicion: nextSuspicion,
+    });
+
+    nextTpState = {
+      ...currentTp,
+      integritySuspicion: nextSuspicion,
+      boardConfidence: boardOutcome.nextConfidence,
+      raceControlSuspendedRaces: Math.max(0, (currentTp.raceControlSuspendedRaces || 0) - 1),
+      rdQueue: rdOutcome.remainingQueue,
+      rdHistory: [
+        ...rdOutcome.completedReports.map((r) => ({ ...r, completedAtRace: raceWeek })),
+        ...(currentTp.rdHistory || []),
+      ].slice(0, 20),
+      activeSponsors: sponsorOutcome.updatedSponsors,
+      teamTransactions: [...newTeamTxs, ...(currentTp.teamTransactions || [])].slice(0, 40),
+      lastRaceSummary: {
+        raceName: raceLabel,
+        round: raceWeek,
+        prize,
+        sponsorPayout: sponsorOutcome.totalPayout,
+        sponsorReports: sponsorOutcome.reports,
+        crashBill,
+        completedRd: rdOutcome.completedReports,
+        caughtGreyReport,
+        boardDelta: boardOutcome.delta,
+      },
+    };
+  }
+
+  const combinedIssues =
+    tpIssues.length > 0 || postRaceIssues.length > 0
+      ? [...tpIssues, ...postRaceIssues, ...(state.issues || [])]
+      : state.issues;
+
   return {
     funds: state.funds + totalReward,
     racesCompleted: state.racesCompleted + 1,
@@ -599,6 +951,8 @@ function buildRaceFinishUpdate(state, updatedDrivers, { isRedFlag = false, wkOve
     seasonFinished: isSeasonComplete,
     driverStandings: standingsUpdate.driverStandings,
     constructorStandings: standingsUpdate.constructorStandings,
+    teams: updatedTeams,
+    teamPrincipalState: nextTpState,
     selectedCircuitId: nextCircuit ? nextCircuit.id : state.selectedCircuitId,
     raceSetup: nextCircuit
       ? {
@@ -619,11 +973,8 @@ function buildRaceFinishUpdate(state, updatedDrivers, { isRedFlag = false, wkOve
       ...state.finances,
       recentTransactions: [finishTx, ...state.finances.recentTransactions],
     },
-    issues:
-      postRaceIssues.length > 0
-        ? [...postRaceIssues, ...(state.issues || [])]
-        : state.issues,
-    newsFeed: [...scrutineeringNews, ...seasonNews, ...state.newsFeed],
+    issues: combinedIssues,
+    newsFeed: [...tpNews, ...scrutineeringNews, ...seasonNews, ...state.newsFeed],
     liveRace: {
       ...liveRace,
       raceType: 'gp',
@@ -767,6 +1118,11 @@ function launchLiveSession(state, set, { raceType = 'gp', customGrid = null } = 
       drivers: startingDrivers,
       incidentsQueue: [],
       incidentHistory: [],
+      teamOrder: 'free',
+      teamOrderSwapTargetId: null,
+      teamOrderRebellionCount: 0,
+      pendingFlagProposal: null,
+      flagProposalNotice: null,
       podium: null,
       raceClassification: [],
       fastestLap: null,
@@ -1232,6 +1588,8 @@ export const createRaceSlice = (set, get) => ({
       trackWetnessPct: activeTrackWetnessPct,
       rainIntensityPct: activeRainIntensityPct,
       sessionMode,
+      managedTeamId: state.managedTeamId || null,
+      teamOrder: liveRace.teamOrder || 'free',
     });
 
     const updatedDriversWithDelta = simStep.drivers.map((d) => {
@@ -1257,6 +1615,20 @@ export const createRaceSlice = (set, get) => ({
     let fineIncome = 0;
     let newTx = state.finances.recentTransactions;
     let extraRepDelta = 0;
+
+    let nextTeamOrder = liveRace.teamOrder || 'free';
+    let nextTeamOrderSwapTargetId = liveRace.teamOrderSwapTargetId ?? null;
+    if (simStep.swappedDrivers) {
+      nextTeamOrder = 'free';
+      nextTeamOrderSwapTargetId = null;
+      nextRadioFeed = appendRadioEntries(nextRadioFeed, [
+        {
+          lap: nextLap,
+          category: 'PIT_WALL',
+          text: 'Pit Wall: Swap posisi antar pembalap selesai dieksekusi di lintasan.',
+        },
+      ]);
+    }
 
     // Live overtake commentary
     const overtakeEntries = buildOvertakeCommentary(liveRace.drivers, activeDrivers, nextLap);
@@ -1386,7 +1758,7 @@ export const createRaceSlice = (set, get) => ({
         activeDrivers = sortDriversByCumulativeTime(
           activeDrivers.map((d) => {
             if (victimIds.has(d.id)) {
-              return { ...d, dnf: true, dnfReason: 'Lap 1 Collision' };
+              return { ...d, dnf: true, dnfReason: 'Lap 1 Collision', dnfLap: nextLap };
             }
             if (d.id === c3.id || (!twoOut && d.id === c2.id)) {
               return { ...d, totalRaceTimeSec: (d.totalRaceTimeSec || 0) + 4.5 };
@@ -1544,6 +1916,12 @@ export const createRaceSlice = (set, get) => ({
         let teammatePair = null;
         for (let i = 0; i < activeOnes.length - 1; i += 1) {
           if (activeOnes[i].teamId === activeOnes[i + 1].teamId) {
+            if (
+              activeOnes[i].teamId === state.managedTeamId &&
+              nextTeamOrder === 'hold'
+            ) {
+              continue;
+            }
             teammatePair = [activeOnes[i], activeOnes[i + 1]];
             break;
           }
@@ -1637,7 +2015,9 @@ export const createRaceSlice = (set, get) => ({
             const crashCar = activeOnes[crashIdx];
             activeDrivers = sortDriversByCumulativeTime(
               activeDrivers.map((d) =>
-                d.id === crashCar.id ? { ...d, dnf: true, dnfReason: 'Heavy Crash' } : d
+                d.id === crashCar.id
+                  ? { ...d, dnf: true, dnfReason: 'Heavy Crash', dnfLap: nextLap }
+                  : d
               )
             );
             nextDebrisPct = Math.min(100, nextDebrisPct + 75);
@@ -1862,6 +2242,8 @@ export const createRaceSlice = (set, get) => ({
         drivers: activeDrivers,
         incidentsQueue: newIncidents,
         incidentHistory: nextHistory,
+        teamOrder: nextTeamOrder,
+        teamOrderSwapTargetId: nextTeamOrderSwapTargetId,
       },
     };
 
@@ -1888,96 +2270,101 @@ export const createRaceSlice = (set, get) => ({
     });
   },
 
-  // 4. Pengendalian Bendera oleh Race Director
+  // 4. Pengendalian Bendera oleh Race Director (atau Usulan jika mode Team Principal)
   setSafetyCar: (status) => {
     set((state) => {
       const { liveRace } = state;
-      if (liveRace.safetyCar === status) return state;
+      if (!liveRace || liveRace.safetyCar === status) return state;
 
-      const isRed = status === 'Red Flag';
-      const isCautionOrRed = status !== 'Green Flag';
-      const currentDebrisPct = liveRace.debrisPct ?? 0;
-      const hadDebris = currentDebrisPct >= 20 || (liveRace.trackHazardLevel ?? 0) > 0;
+      const isTpRacing =
+        Boolean(state.managedTeamId) &&
+        (liveRace.drivers || []).some((d) => d.teamId === state.managedTeamId);
 
-      let nextDebrisPct = currentDebrisPct;
-      let nextDebrisSector = liveRace.debrisSector ?? null;
-      if (isRed) {
-        nextDebrisPct = 0;
-        nextDebrisSector = null;
-      } else if (isCautionOrRed && currentDebrisPct > 0) {
-        const clearAmt =
-          status === 'Safety Car'
-            ? 70
-            : status === 'Virtual Safety Car'
-            ? 45
-            : 30;
-        nextDebrisPct = Math.max(0, currentDebrisPct - clearAmt);
-        if (nextDebrisPct < 20) nextDebrisSector = null;
-      }
-      const nextHazardLevel = isRed ? 0 : debrisPctToHazardLevel(nextDebrisPct);
-      const clearedDebris = isCautionOrRed && hadDebris && nextHazardLevel === 0;
-
-      const activeCondition = liveRace.trackCondition || liveRace.weather || 'Dry';
-      const mods = getSimulationModifiers(state.regulations, state.characteristics, activeCondition);
-      const currentElapsed = useRaceTimerStore.getState().lapElapsed || 0;
-      const currentProgress = liveRace.lapDuration > 0 ? currentElapsed / liveRace.lapDuration : 0;
-      const newDuration = calcLapDuration(status, mods.lapPaceMultiplier);
-      const newElapsed = Math.min(newDuration - 2, Math.round(currentProgress * newDuration));
-      useRaceTimerStore.getState().setLapElapsed(Math.max(0, newElapsed));
-
-      const extraLogs = [];
-      if (isRed) {
-        extraLogs.push({
-          id: 'rf_' + Date.now(),
-          lap: liveRace.lap,
-          title: 'RED FLAG: Sesi Balapan Ditangguhkan!',
-          decisionLog:
-            'RACE DIRECTOR: Red Flag resmi dikibarkan. Seluruh mobil masuk pit-lane. Waktu penundaan terus berjalan hingga Restart diinstruksikan.',
-        });
-      } else if (clearedDebris) {
-        extraLogs.push({
-          id: 'clr_' + Date.now(),
-          lap: liveRace.lap,
-          title: 'MARSHAL CLEARANCE: Puing Lintasan Dibersihkan',
-          decisionLog: `RACE DIRECTOR: ${status} diterjunkan tepat waktu untuk membersihkan puing lintasan (+1% Integritas).`,
-        });
+      if (isTpRacing) {
+        if (liveRace.pendingFlagProposal) return state;
+        return {
+          liveRace: {
+            ...liveRace,
+            pendingFlagProposal: {
+              status,
+              requestedAtLap: liveRace.lap || 1,
+              createdAt: Date.now(),
+            },
+            flagProposalNotice: null,
+            radioFeed: appendRadioEntries(liveRace.radioFeed || [], [
+              {
+                lap: liveRace.lap || 1,
+                category: 'PIT_WALL',
+                text: `Pit Wall mengajukan usulan ${status} ke Race Control — menunggu keputusan...`,
+              },
+            ]),
+          },
+        };
       }
 
-      const nextRep = clearedDebris ? Math.min(100, state.reputation + 1) : state.reputation;
-      const nextRepDelta = clearedDebris
-        ? (liveRace.reputationDelta || 0) + 1
-        : liveRace.reputationDelta || 0;
-      const nextTrackGripPct = getTrackGripPct({
-        lap: liveRace.lap || 1,
-        totalLaps: liveRace.totalLaps || 53,
-        trackWetnessPct: liveRace.trackWetnessPct ?? 0,
-        debrisPct: nextDebrisPct,
-      });
+      return applySafetyCarTransition(state, status);
+    });
+  },
 
-      const isSeasonSession =
-        (liveRace.sessionMode || state.raceSetup?.sessionMode || 'season') === 'season';
+  resolvePendingFlagProposal: () => {
+    set((state) => {
+      const { liveRace } = state;
+      const proposal = liveRace?.pendingFlagProposal;
+      if (!proposal) return state;
+
+      const evalRes = evaluateRaceControlFlagProposal(proposal.status, liveRace);
+      if (evalRes.approved) {
+        const applied = applySafetyCarTransition(state, proposal.status);
+        const appliedLiveRace = applied.liveRace || liveRace;
+        return {
+          ...applied,
+          liveRace: {
+            ...appliedLiveRace,
+            pendingFlagProposal: null,
+            flagProposalNotice: {
+              approved: true,
+              status: proposal.status,
+              text: evalRes.reason,
+            },
+            radioFeed: appendRadioEntries(appliedLiveRace.radioFeed || [], [
+              {
+                lap: liveRace.lap || 1,
+                category: 'SAFETY',
+                text: evalRes.reason,
+              },
+            ]),
+          },
+        };
+      }
 
       return {
-        reputation: isSeasonSession ? nextRep : state.reputation,
         liveRace: {
           ...liveRace,
-          safetyCar: status,
-          redFlagElapsedSec: isRed ? 0 : 0,
-          isPaused: isRed && liveRace.autoPausedByIncident ? false : liveRace.isPaused,
-          autoPausedByIncident: isRed ? false : liveRace.autoPausedByIncident,
-          lapDuration: newDuration,
-          debrisPct: nextDebrisPct,
-          debrisSector: nextDebrisSector,
-          trackGripPct: nextTrackGripPct,
-          trackHazardLevel: nextHazardLevel,
-          reputationDelta: isSeasonSession ? nextRepDelta : liveRace.reputationDelta || 0,
-          incidentHistory:
-            extraLogs.length > 0
-              ? [...extraLogs, ...liveRace.incidentHistory]
-              : liveRace.incidentHistory,
+          pendingFlagProposal: null,
+          flagProposalNotice: {
+            approved: false,
+            status: proposal.status,
+            text: evalRes.reason,
+          },
+          radioFeed: appendRadioEntries(liveRace.radioFeed || [], [
+            {
+              lap: liveRace.lap || 1,
+              category: 'DEPUTY',
+              text: evalRes.reason,
+            },
+          ]),
         },
       };
     });
+  },
+
+  dismissFlagProposalNotice: () => {
+    set((state) => ({
+      liveRace: {
+        ...state.liveRace,
+        flagProposalNotice: null,
+      },
+    }));
   },
 
   resumeFromRedFlag: (restartFlag = 'Green Flag') => {
@@ -2032,7 +2419,15 @@ export const createRaceSlice = (set, get) => ({
       restartFlag,
       trackCondition: nextCondition,
       lapsRemaining,
+      currentLap: liveRace.lap || 1,
+      allowRedFlagRepair: true,
     });
+
+    const repairedJoiners = restartedDrivers.filter(
+      (d) =>
+        d.repairedUnderRedFlag &&
+        (liveRace.drivers || []).some((prev) => prev.id === d.id && prev.dnf)
+    );
 
     const nextTrackGripPct = getTrackGripPct({
       lap: liveRace.lap || 1,
@@ -2042,17 +2437,32 @@ export const createRaceSlice = (set, get) => ({
     });
 
     const isStanding = restartFlag === 'Green Flag';
+    const repairSuffix =
+      repairedJoiners.length > 0
+        ? ` Kru pit berhasil memperbaiki mobil ${repairedJoiners
+            .map((r) => r.name)
+            .join(', ')} untuk ikut restart dari barisan belakang!`
+        : '';
     const restartNotice = {
       id: 'restart_' + Date.now(),
       lap: liveRace.lap,
       title: `🟢 RESTART SESI: ${isStanding ? 'Standing Restart (Green Flag)' : 'Rolling Restart (Behind SC)'}`,
-      decisionLog: `RACE DIRECTOR: Seluruh ${restartedDrivers.filter((d) => !d.dnf).length} mobil aktif berbaris rapat di grid dengan ban segar untuk ${isStanding ? 'Standing Restart (Green Flag)' : 'Rolling Restart di belakang Safety Car'}!${weatherCalmedMsg ? ` ${weatherCalmedMsg}` : ''}`,
+      decisionLog: `RACE DIRECTOR: Seluruh ${restartedDrivers.filter((d) => !d.dnf).length} mobil aktif berbaris rapat di grid dengan ban segar untuk ${isStanding ? 'Standing Restart (Green Flag)' : 'Rolling Restart di belakang Safety Car'}!${repairSuffix}${weatherCalmedMsg ? ` ${weatherCalmedMsg}` : ''}`,
     };
     const restartRadioText = isStanding
       ? 'Deputy Elena: Lampu pit mati! Seluruh mobil sudah berbaris rapat di starting grid dengan ban baru — Standing Restart dimulai!'
       : 'Deputy Elena: Seluruh mobil keluar pit lane berbaris rapat di belakang Safety Car untuk Rolling Restart.';
 
     const radioAdditions = [{ lap: liveRace.lap, category: 'SAFETY', text: restartRadioText }];
+    if (repairedJoiners.length > 0) {
+      radioAdditions.unshift({
+        lap: liveRace.lap,
+        category: 'PIT_WALL',
+        text: `REPAIR RED FLAG: ${repairedJoiners
+          .map((r) => r.name)
+          .join(', ')} selesai diperbaiki di pit lane dan kembali ke grid belakang!`,
+      });
+    }
     if (weatherCalmedMsg) {
       radioAdditions.unshift({
         lap: liveRace.lap,
@@ -2805,5 +3215,221 @@ export const createRaceSlice = (set, get) => ({
         autoPausedByIncident: false,
       },
     }));
+  },
+
+  setDriverPaceMode: (driverId, mode) => {
+    if (!['push', 'balanced', 'conserve'].includes(mode)) {
+      return { ok: false, reason: 'Mode pace tidak valid.' };
+    }
+    const state = get();
+    const lr = state.liveRace;
+    if (!lr?.isRacing) return { ok: false, reason: 'Balapan tidak aktif.' };
+
+    const target = (lr.drivers || []).find(
+      (d) => d.id === driverId && d.teamId === state.managedTeamId && !d.dnf
+    );
+    if (!target) return { ok: false, reason: 'Pembalap tidak aktif.' };
+
+    const caps = getRegulationPitWallCapabilities(state.regulations);
+    if (
+      caps.radioCoachingRestricted &&
+      target.lastStrategyLap > 0 &&
+      (lr.lap || 1) - target.lastStrategyLap < 2
+    ) {
+      return {
+        ok: false,
+        reason: 'Regulasi Radio Coaching Ban aktif: tunggu 2 lap sebelum ubah mode pace lagi.',
+      };
+    }
+
+    const paceText =
+      mode === 'push' ? 'Push Mode (Attack)' : mode === 'conserve' ? 'Conserve (Hemat Ban)' : 'Balanced';
+
+    set({
+      liveRace: {
+        ...lr,
+        drivers: lr.drivers.map((d) =>
+          d.id === driverId ? { ...d, paceMode: mode, lastStrategyLap: lr.lap || 1 } : d
+        ),
+        radioFeed: appendRadioEntries(lr.radioFeed || [], [
+          {
+            lap: lr.lap || 1,
+            category: 'PIT_WALL',
+            text: `Pit Wall ke ${target.name}: Ubah engine/pace map ke ${paceText}.`,
+          },
+        ]),
+      },
+    });
+    return { ok: true };
+  },
+
+  setDriverErsMode: (driverId, mode) => {
+    if (!['deploy', 'balanced', 'harvest'].includes(mode)) {
+      return { ok: false, reason: 'Mode ERS tidak valid.' };
+    }
+    const state = get();
+    const caps = getRegulationPitWallCapabilities(state.regulations);
+    if (!caps.ersEnabled) {
+      return { ok: false, reason: 'Regulasi saat ini melarang sistem Hybrid/ERS (Pure ICE).' };
+    }
+
+    const lr = state.liveRace;
+    if (!lr?.isRacing) return { ok: false, reason: 'Balapan tidak aktif.' };
+
+    const target = (lr.drivers || []).find(
+      (d) => d.id === driverId && d.teamId === state.managedTeamId && !d.dnf
+    );
+    if (!target) return { ok: false, reason: 'Pembalap tidak aktif.' };
+
+    set({
+      liveRace: {
+        ...lr,
+        drivers: lr.drivers.map((d) =>
+          d.id === driverId ? { ...d, ersMode: mode } : d
+        ),
+      },
+    });
+    return { ok: true };
+  },
+
+  triggerDriverPushToPass: (driverId) => {
+    const state = get();
+    const caps = getRegulationPitWallCapabilities(state.regulations);
+    if (!caps.pushToPassEnabled) {
+      return { ok: false, reason: 'Push-to-Pass tidak aktif pada regulasi saat ini.' };
+    }
+    const lr = state.liveRace;
+    if (!lr?.isRacing) return { ok: false, reason: 'Balapan tidak aktif.' };
+
+    const target = (lr.drivers || []).find(
+      (d) => d.id === driverId && d.teamId === state.managedTeamId && !d.dnf
+    );
+    if (!target) return { ok: false, reason: 'Pembalap tidak aktif.' };
+    if ((target.p2pRemaining ?? 0) <= 0) {
+      return { ok: false, reason: 'Kuota Push-to-Pass sudah habis.' };
+    }
+    if (target.p2pActive) {
+      return { ok: false, reason: 'Push-to-Pass sudah aktif untuk lap ini.' };
+    }
+
+    set({
+      liveRace: {
+        ...lr,
+        drivers: lr.drivers.map((d) =>
+          d.id === driverId
+            ? {
+                ...d,
+                p2pActive: true,
+                p2pRemaining: Math.max(0, (d.p2pRemaining ?? PUSH_TO_PASS_QUOTA) - 1),
+              }
+            : d
+        ),
+        radioFeed: appendRadioEntries(lr.radioFeed || [], [
+          {
+            lap: lr.lap || 1,
+            category: 'PIT_WALL',
+            text: `Pit Wall ke ${target.name}: Push-to-Pass aktif untuk lap ini!`,
+          },
+        ]),
+      },
+    });
+    return { ok: true };
+  },
+
+  requestDriverPitStop: (driverId, compound) => {
+    if (compound !== null && !['Soft', 'Medium', 'Hard', 'Wet'].includes(compound)) {
+      return { ok: false, reason: 'Kompon ban tidak valid.' };
+    }
+    const state = get();
+    const lr = state.liveRace;
+    if (!lr?.isRacing) return { ok: false, reason: 'Balapan tidak aktif.' };
+
+    const target = (lr.drivers || []).find(
+      (d) => d.id === driverId && d.teamId === state.managedTeamId && !d.dnf
+    );
+    if (!target) return { ok: false, reason: 'Pembalap tidak aktif.' };
+
+    const msg = compound
+      ? `Pit Wall ke ${target.name}: Box, box! Masuk pit di akhir lap ini untuk ban ${compound}.`
+      : `Pit Wall ke ${target.name}: Stay out! Perintah pit dibatalkan.`;
+
+    set({
+      liveRace: {
+        ...lr,
+        drivers: lr.drivers.map((d) =>
+          d.id === driverId ? { ...d, pitRequest: compound } : d
+        ),
+        radioFeed: appendRadioEntries(lr.radioFeed || [], [
+          { lap: lr.lap || 1, category: 'PIT_WALL', text: msg },
+        ]),
+      },
+    });
+    return { ok: true };
+  },
+
+  issueTeamOrder: (order) => {
+    if (!['free', 'hold', 'swap'].includes(order)) {
+      return { ok: false, reason: 'Perintah tim tidak valid.' };
+    }
+    const state = get();
+    const lr = state.liveRace;
+    if (!lr?.isRacing || !state.managedTeamId) {
+      return { ok: false, reason: 'Balapan atau tim tidak aktif.' };
+    }
+
+    const teamCars = (lr.drivers || [])
+      .filter((d) => d.teamId === state.managedTeamId && !d.dnf)
+      .sort((a, b) => (a.position || 99) - (b.position || 99));
+
+    if (order === 'swap') {
+      if (teamCars.length < 2) {
+        return { ok: false, reason: 'Butuh 2 mobil aktif di lintasan untuk swap posisi.' };
+      }
+      const [frontDriver, backDriver] = teamCars;
+      const res = evaluateTeamOrderCompliance(frontDriver, backDriver);
+      if (!res.complied) {
+        set({
+          liveRace: {
+            ...lr,
+            teamOrder: 'free',
+            teamOrderSwapTargetId: null,
+            teamOrderRebellionCount: (lr.teamOrderRebellionCount || 0) + 1,
+            radioFeed: appendRadioEntries(lr.radioFeed || [], [
+              { lap: lr.lap || 1, category: 'DRAMA', text: res.radioMessage },
+            ]),
+          },
+        });
+        return { ok: false, rebelled: true, message: res.radioMessage };
+      }
+
+      set({
+        liveRace: {
+          ...lr,
+          teamOrder: 'swap',
+          teamOrderSwapTargetId: backDriver.id,
+          radioFeed: appendRadioEntries(lr.radioFeed || [], [
+            { lap: lr.lap || 1, category: 'PIT_WALL', text: res.radioMessage },
+          ]),
+        },
+      });
+      return { ok: true, rebelled: false, message: res.radioMessage };
+    }
+
+    const orderText =
+      order === 'hold'
+        ? 'Pit Wall: Hold Position! Jaga jarak aman dan hindari duel antar rekan setim.'
+        : 'Pit Wall: Free to Race! Kedua pembalap diizinkan bertarung bersih.';
+
+    set({
+      liveRace: {
+        ...lr,
+        teamOrder: order,
+        teamOrderSwapTargetId: null,
+        radioFeed: appendRadioEntries(lr.radioFeed || [], [
+          { lap: lr.lap || 1, category: 'PIT_WALL', text: orderText },
+        ]),
+      },
+    });
+    return { ok: true, rebelled: false, message: orderText };
   },
 });

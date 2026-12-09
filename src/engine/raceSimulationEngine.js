@@ -1,3 +1,5 @@
+import { getRegulationPitWallCapabilities } from './teamPrincipalEngine.js';
+
 export const MIN_TEAM_HOLD_RACES = 3;
 
 const clamp = (val, min, max) => Math.max(min, Math.min(max, val));
@@ -388,8 +390,11 @@ export function simulateRaceLap({
   trackWetnessPct = undefined,
   rainIntensityPct: _rainIntensityPct = undefined,
   sessionMode = 'season',
+  managedTeamId = null,
+  teamOrder = 'free',
   rng = Math.random,
 }) {
+  const pitWallCaps = getRegulationPitWallCapabilities(regulations);
   const prevPositions = new Map(drivers.map((d) => [d.id, d.position || 99]));
   let runningCount = drivers.filter((d) => !d.dnf).length;
 
@@ -548,9 +553,15 @@ export function simulateRaceLap({
         ...d,
         dnf: true,
         dnfReason: 'Debris Collision',
+        dnfLap: lap,
         justPitted: false,
       };
     }
+
+    const paceMode = d.paceMode || 'balanced';
+    const paceDeltaSec = paceMode === 'push' ? -0.45 : paceMode === 'conserve' ? 0.35 : 0;
+    const paceWearMult = paceMode === 'push' ? 1.35 : paceMode === 'conserve' ? 0.7 : 1.0;
+    const paceMechMult = paceMode === 'push' ? 1.25 : paceMode === 'conserve' ? 0.85 : 1.0;
 
     if (runningCount > minRunningForMechDnf && safetyCar !== 'Safety Car') {
       const lengthScale = totalLaps > 20 ? Math.min(1, 20 / Math.max(15, totalLaps)) : 1;
@@ -559,7 +570,8 @@ export function simulateRaceLap({
         (mods.mechanicalDnfChance ?? 0.008) *
         (1 - (d.reliability || 85) / 115) *
         lengthScale *
-        modeScale;
+        modeScale *
+        paceMechMult;
       const mechRoll = rng();
       if (mechRoll < dnfProb) {
         runningCount -= 1;
@@ -577,18 +589,21 @@ export function simulateRaceLap({
           ...d,
           dnf: true,
           dnfReason: reason,
+          dnfLap: lap,
           justPitted: false,
         };
       }
     }
 
-    const pitDecision = shouldDriverPit(d, {
-      lap,
-      totalLaps,
-      trackCondition,
-      safetyCar,
-      regulations,
-    });
+    const pitDecision = d.pitRequest
+      ? { shouldPit: true, nextTyre: d.pitRequest, reason: 'Perintah Pit Wall (Box Now)' }
+      : shouldDriverPit(d, {
+          lap,
+          totalLaps,
+          trackCondition,
+          safetyCar,
+          regulations,
+        });
 
     let activeTyre = d.tyre;
     let newWear = d.tyreWear;
@@ -628,7 +643,12 @@ export function simulateRaceLap({
       const baseWearRate =
         d.tyre === 'Soft' ? 4.6 : d.tyre === 'Medium' ? 3.1 : d.tyre === 'Hard' ? 2.1 : 2.5;
       const traitWearMult = d.trait === 'Tyre Whisperer' ? 0.88 : 1.0;
-      const wearLoss = baseWearRate * scSlowdown * (mods.tyreWearMultiplier ?? 1) * traitWearMult;
+      const wearLoss =
+        baseWearRate *
+        scSlowdown *
+        (mods.tyreWearMultiplier ?? 1) *
+        traitWearMult *
+        paceWearMult;
       newWear = Math.max(12, Math.round(d.tyreWear - wearLoss));
 
       // Sudden puncture risk if running critically worn tyres or heavy track debris in green conditions
@@ -692,6 +712,24 @@ export function simulateRaceLap({
     const traitAggroMult = d.trait === 'Hothead' || d.trait === 'Aggressive' ? 1.1 : 1.0;
     const varianceSec = (rng() * 2 - 1) * ((mods.overtakeVariance ?? 6.5) * 0.12 * traitAggroMult);
 
+    let ersCharge = typeof d.ersCharge === 'number' ? d.ersCharge : 80;
+    let ersDeltaSec = 0;
+    if (pitWallCaps.ersEnabled && managedTeamId && d.teamId === managedTeamId) {
+      const ersMode = d.ersMode || 'balanced';
+      if (ersMode === 'deploy' && ersCharge >= 10 && isGreen) {
+        ersDeltaSec = pitWallCaps.ersDeployBonusSec;
+        ersCharge = Math.max(0, ersCharge - pitWallCaps.ersDeployDrain);
+      } else if (ersMode === 'harvest') {
+        ersDeltaSec = pitWallCaps.ersHarvestPenaltySec;
+        ersCharge = Math.min(100, ersCharge + pitWallCaps.ersHarvestGain);
+      } else {
+        ersCharge = Math.min(100, ersCharge + 5);
+      }
+    }
+
+    const p2pDeltaSec =
+      pitWallCaps.pushToPassEnabled && d.p2pActive && isGreen ? -0.65 : 0;
+
     const rawGreenLap =
       (baseLapDuration || 74) * (mods.lapPaceMultiplier ?? 1) +
       skillCarOffset +
@@ -699,6 +737,9 @@ export function simulateRaceLap({
       compoundDelta +
       conditionPenalty +
       cliffPenalty +
+      paceDeltaSec +
+      ersDeltaSec +
+      p2pDeltaSec +
       varianceSec;
 
     const lapTimeSec = Number(
@@ -720,6 +761,9 @@ export function simulateRaceLap({
       tyreWear: newWear,
       pitStops,
       justPitted: pitDecision.shouldPit || hadPuncture,
+      pitRequest: pitDecision.shouldPit ? null : d.pitRequest ?? null,
+      ersCharge,
+      p2pActive: false,
       lastLapTimeSec: lapTimeSec,
       bestLapTimeSec,
       totalRaceTimeSec,
@@ -739,7 +783,7 @@ export function simulateRaceLap({
     );
 
   // Compress pack gaps authentically behind Safety Car while preserving cumulative order
-  const bunchedRunning =
+  let bunchedRunning =
     safetyCar === 'Safety Car' && running.length > 0
       ? running.map((d, idx) => {
           const leaderEff = (running[0].totalRaceTimeSec || 0) + (running[0].penaltySeconds || 0);
@@ -752,6 +796,49 @@ export function simulateRaceLap({
           return { ...d, totalRaceTimeSec: compressedTotal };
         })
       : running;
+
+  let swappedDrivers = false;
+  if (managedTeamId && teamOrder === 'swap' && isGreen) {
+    const teamIndices = [];
+    bunchedRunning.forEach((d, idx) => {
+      if (d.teamId === managedTeamId) teamIndices.push(idx);
+    });
+    if (teamIndices.length === 2) {
+      const front = bunchedRunning[teamIndices[0]];
+      const back = bunchedRunning[teamIndices[1]];
+      const frontEff = (front.totalRaceTimeSec || 0) + (front.penaltySeconds || 0);
+      const backEff = (back.totalRaceTimeSec || 0) + (back.penaltySeconds || 0);
+      if (backEff - frontEff <= 2.5) {
+        bunchedRunning = bunchedRunning
+          .map((d) => {
+            if (d.id === back.id) {
+              return {
+                ...d,
+                totalRaceTimeSec: Number(
+                  Math.max(0, frontEff - 0.15 - (d.penaltySeconds || 0)).toFixed(2)
+                ),
+              };
+            }
+            if (d.id === front.id) {
+              return {
+                ...d,
+                totalRaceTimeSec: Number(
+                  Math.max(0, frontEff + 0.15 - (d.penaltySeconds || 0)).toFixed(2)
+                ),
+              };
+            }
+            return d;
+          })
+          .sort(
+            (a, b) =>
+              (a.totalRaceTimeSec || 0) +
+              (a.penaltySeconds || 0) -
+              ((b.totalRaceTimeSec || 0) + (b.penaltySeconds || 0))
+          );
+        swappedDrivers = true;
+      }
+    }
+  }
 
   const leaderEffTime =
     bunchedRunning.length > 0
@@ -814,6 +901,7 @@ export function simulateRaceLap({
     nextRaceExcitement,
     integrityDelta,
     overtakeCount,
+    swappedDrivers,
   };
 }
 
@@ -822,12 +910,46 @@ function lapsRemainingCheck(lap, totalLaps) {
 }
 
 /**
+ * Check whether a DNF driver's car can be repaired in pit lane during a Red Flag stoppage.
+ * Fatal/mechanical blowouts and stale DNFs (>2 laps ago) cannot rejoin.
+ */
+export function isRepairableUnderRedFlag(driver, currentLap = null) {
+  if (!driver || !driver.dnf) return false;
+  if (
+    typeof currentLap === 'number' &&
+    typeof driver.dnfLap === 'number' &&
+    currentLap - driver.dnfLap > 2
+  ) {
+    return false;
+  }
+
+  const reason = String(driver.dnfReason || '').toLowerCase();
+  if (
+    /heavy crash|engine|mesin|gearbox|hidrolik|hydraulic|brake|rem|ers|blowout|seizure|black flag|disqualif|fire|api/.test(
+      reason
+    )
+  ) {
+    return false;
+  }
+
+  return /lap 1|collision|debris|tabrak|senggol|wing|suspension|puncture|contact|spin|damage|kerusakan/.test(
+    reason
+  );
+}
+
+/**
  * Line up all running cars in tight Standing (0.35s) or Rolling SC (0.45s) formation
- * for a Red Flag restart, applying FIA free tyre changes while preserving effective order.
+ * for a Red Flag restart, applying FIA free tyre changes and repairing eligible pit-lane cars.
  */
 export function formatRedFlagRestartGrid(
   drivers = [],
-  { restartFlag = 'Green Flag', trackCondition = 'Dry', lapsRemaining = 10 } = {}
+  {
+    restartFlag = 'Green Flag',
+    trackCondition = 'Dry',
+    lapsRemaining = 10,
+    currentLap = null,
+    allowRedFlagRepair = true,
+  } = {}
 ) {
   const running = drivers
     .filter((d) => !d.dnf)
@@ -838,11 +960,25 @@ export function formatRedFlagRestartGrid(
       return (a.position ?? 999) - (b.position ?? 999);
     });
 
-  const dnfs = drivers.filter((d) => d.dnf);
-  if (running.length === 0) return [...dnfs];
+  const allDnfs = drivers.filter((d) => d.dnf);
+  const repaired = allowRedFlagRepair
+    ? allDnfs
+        .filter((d) => isRepairableUnderRedFlag(d, currentLap))
+        .map((d) => ({
+          ...d,
+          dnf: false,
+          dnfReason: '',
+          repairedUnderRedFlag: true,
+        }))
+    : [];
+  const stillDnf = allDnfs.filter((d) => !repaired.some((r) => r.id === d.id));
+
+  const combinedRunning = [...running, ...repaired];
+  if (combinedRunning.length === 0) return [...stillDnf];
 
   const spacing = restartFlag === 'Safety Car' ? 0.45 : 0.35;
-  const leaderEff = (running[0].totalRaceTimeSec || 0) + (running[0].penaltySeconds || 0);
+  const leaderEff =
+    (combinedRunning[0].totalRaceTimeSec || 0) + (combinedRunning[0].penaltySeconds || 0);
   const restartCompound =
     trackCondition === 'Wet'
       ? 'Wet'
@@ -852,7 +988,7 @@ export function formatRedFlagRestartGrid(
       ? 'Medium'
       : 'Hard';
 
-  const linedUpRunning = running.map((d, idx) => {
+  const linedUpRunning = combinedRunning.map((d, idx) => {
     const targetEff = Number((leaderEff + idx * spacing).toFixed(2));
     const adjustedRaceTime = Number((targetEff - (d.penaltySeconds || 0)).toFixed(2));
     return {
@@ -868,7 +1004,7 @@ export function formatRedFlagRestartGrid(
     };
   });
 
-  return [...linedUpRunning, ...dnfs];
+  return [...linedUpRunning, ...stillDnf];
 }
 
 function computeQualifyingLapSec({

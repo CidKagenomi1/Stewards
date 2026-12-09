@@ -1,0 +1,1406 @@
+import { evaluateRegulationTelemetry } from './regulationModifiers.js';
+
+export const MAX_CONCURRENT_RD = 2;
+export const MAX_PERFORMANCE_STAT = 99;
+
+export const RD_DEPARTMENTS = [
+  {
+    id: 'engine',
+    label: 'Unit Tenaga (Mesin)',
+    shortLabel: 'Mesin',
+    colorClass: 'rm-text-yellow',
+    description: 'Kecepatan puncak di trek lurus dan efisiensi penyaluran tenaga.',
+  },
+  {
+    id: 'aero',
+    label: 'Aerodinamika',
+    shortLabel: 'Aero',
+    colorClass: 'rm-text-blue',
+    description: 'Downforce tikungan cepat, stabilitas DRS, dan manajemen udara kotor.',
+  },
+  {
+    id: 'reliability',
+    label: 'Reliabilitas',
+    shortLabel: 'Reliability',
+    colorClass: 'rm-text-green',
+    description: 'Ketahanan komponen terhadap suhu ekstrem dan pengurangan risiko DNF mekanis.',
+  },
+  {
+    id: 'chassis',
+    label: 'Sasis & Suspensi',
+    shortLabel: 'Sasis',
+    colorClass: 'rm-text-purple',
+    description: 'Traksi keluar tikungan lambat, keseimbangan bobot, dan penghematan ban.',
+  },
+];
+
+export const RD_PACKAGES = {
+  minor: {
+    id: 'minor',
+    label: 'Paket Minor',
+    baseCost: 4_500_000,
+    durationRaces: 1,
+    gainMin: 1,
+    gainMax: 2,
+    correlationSuccessRate: 0.88,
+    desc: 'Pembaruan kecil dengan risiko rendah.',
+  },
+  major: {
+    id: 'major',
+    label: 'Paket Major',
+    baseCost: 11_000_000,
+    durationRaces: 2,
+    gainMin: 2,
+    gainMax: 4,
+    correlationSuccessRate: 0.78,
+    desc: 'Upgrade signifikan butuh 2 seri balapan.',
+  },
+  radical: {
+    id: 'radical',
+    label: 'Konsep Radikal',
+    baseCost: 19_000_000,
+    durationRaces: 3,
+    gainMin: 4,
+    gainMax: 7,
+    correlationSuccessRate: 0.65,
+    desc: 'Terobosan agresif berisiko tinggi gagal korelasi.',
+  },
+};
+
+export const CRASH_DAMAGE_COSTS = {
+  crash: 2_800_000,
+  mechanical: 1_600_000,
+  minor: 1_200_000,
+};
+
+export const BAILOUT_AMOUNT = 10_000_000;
+export const BAILOUT_SUSPICION_DELTA = 18;
+export const BAILOUT_REPUTATION_DELTA = -3;
+
+export const AUDIT_COST = 5_000_000;
+export const AUDIT_SUSPICION_REDUCTION = 15;
+
+const TIER_STIPENDS = {
+  Factory: 3_500_000,
+  Midfield: 2_500_000,
+  Backmarker: 1_800_000,
+  Privateer: 1_800_000,
+};
+
+const POINTS_BONUS_PER_PT = 350_000;
+
+/**
+ * Determine whether a team has full Factory (works) R&D capabilities.
+ */
+export function isFactoryTeam(team) {
+  return team?.tier === 'Factory';
+}
+
+/**
+ * Compute dynamic R&D cost and eligibility for a team's department and package.
+ */
+export function getRdProjectQuote(team, department, packageId) {
+  if (!team || !team.performance) {
+    return { ok: false, reason: 'Data tim tidak valid.' };
+  }
+  const deptExists = RD_DEPARTMENTS.some((d) => d.id === department);
+  if (!deptExists) {
+    return { ok: false, reason: 'Departemen R&D tidak dikenali.' };
+  }
+  const pkg = RD_PACKAGES[packageId];
+  if (!pkg) {
+    return { ok: false, reason: 'Paket R&D tidak valid.' };
+  }
+
+  if (!isFactoryTeam(team)) {
+    if (department === 'engine') {
+      return {
+        ok: false,
+        reason:
+          'Tim Privateer tidak memiliki pabrik mesin — wajib membeli Power Unit dari Pabrikan.',
+      };
+    }
+    if (packageId !== 'minor') {
+      return {
+        ok: false,
+        reason:
+          'Paket Major & Radikal khusus tim Pabrikan (Factory). Privateer hanya bisa riset Paket Minor atau beli part dari Pabrikan.',
+      };
+    }
+  }
+
+  const currentStat = Number(team.performance[department] ?? 0);
+  if (currentStat >= MAX_PERFORMANCE_STAT) {
+    return { ok: false, reason: `Stat ${department} sudah mencapai batas maksimum (${MAX_PERFORMANCE_STAT}).` };
+  }
+
+  let multiplier = 1;
+  if (currentStat >= 92) {
+    multiplier = 1.25;
+  } else if (currentStat >= 85) {
+    multiplier = 1.1;
+  }
+
+  const cost = Math.round((pkg.baseCost * multiplier) / 100_000) * 100_000;
+
+  return {
+    ok: true,
+    cost,
+    currentStat,
+    ...pkg,
+  };
+}
+
+/**
+ * Calculate Customer Spec part performance and price offered by a Factory manufacturer.
+ */
+export function getManufacturerPartOffer(supplierTeam, department) {
+  if (!supplierTeam || !isFactoryTeam(supplierTeam)) {
+    return { ok: false, reason: 'Pemasok harus merupakan tim Pabrikan (Factory).' };
+  }
+  const deptExists = RD_DEPARTMENTS.some((d) => d.id === department);
+  if (!deptExists) {
+    return { ok: false, reason: 'Jenis komponen tidak valid.' };
+  }
+
+  const factoryStat = Number(supplierTeam.performance?.[department] ?? 75);
+  const customerSpecStat = Math.min(MAX_PERFORMANCE_STAT, Math.max(60, factoryStat - 2));
+
+  const rawCost =
+    department === 'engine'
+      ? 6_000_000 + Math.max(0, customerSpecStat - 70) * 500_000
+      : 3_500_000 + Math.max(0, customerSpecStat - 70) * 350_000;
+  const cost = Math.max(3_000_000, Math.round(rawCost / 100_000) * 100_000);
+
+  return {
+    ok: true,
+    supplierId: supplierTeam.id,
+    supplierName: supplierTeam.name,
+    supplierColor: supplierTeam.color,
+    department,
+    factoryStat,
+    customerSpecStat,
+    cost,
+  };
+}
+
+/**
+ * List all Factory manufacturer customer part offers for a given department, sorted best-first.
+ */
+export function getCustomerPartsCatalog(teams = [], department, buyerTeam = null) {
+  return (teams || [])
+    .filter((t) => t && isFactoryTeam(t) && t.id !== buyerTeam?.id)
+    .map((t) => getManufacturerPartOffer(t, department))
+    .filter((offer) => offer.ok)
+    .sort((a, b) => b.customerSpecStat - a.customerSpecStat);
+}
+
+/**
+ * Create a new R&D project descriptor ready for rdQueue.
+ */
+export function createRdProject(team, department, packageId, currentRace = 0) {
+  const quote = getRdProjectQuote(team, department, packageId);
+  if (!quote.ok) {
+    return { ok: false, reason: quote.reason };
+  }
+
+  const project = {
+    id: `rd_${team.id}_${department}_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+    teamId: team.id,
+    department,
+    packageId,
+    label: quote.label,
+    cost: quote.cost,
+    totalRaces: quote.durationRaces,
+    racesRemaining: quote.durationRaces,
+    gainMin: quote.gainMin,
+    gainMax: quote.gainMax,
+    correlationSuccessRate: quote.correlationSuccessRate,
+    startedAtRace: currentRace,
+  };
+
+  return { ok: true, project };
+}
+
+/**
+ * Advance R&D projects for a managed team after a Grand Prix finishes.
+ * Projects belonging to other teams are left untouched.
+ */
+export function advanceTeamRdProjects(team, rdQueue = [], rng = Math.random) {
+  if (!team) {
+    return { updatedTeam: team, remainingQueue: rdQueue, completedReports: [] };
+  }
+
+  const updatedPerformance = { ...(team.performance || {}) };
+  const remainingQueue = [];
+  const completedReports = [];
+
+  for (const project of rdQueue) {
+    if (!project || project.teamId !== team.id) {
+      if (project) remainingQueue.push(project);
+      continue;
+    }
+
+    const nextRemaining = (project.racesRemaining ?? 1) - 1;
+    if (nextRemaining > 0) {
+      remainingQueue.push({
+        ...project,
+        racesRemaining: nextRemaining,
+      });
+      continue;
+    }
+
+    const current = Number(updatedPerformance[project.department] ?? 0);
+    const success = rng() <= (project.correlationSuccessRate ?? 0.8);
+
+    if (success) {
+      const span = (project.gainMax ?? 1) - (project.gainMin ?? 1) + 1;
+      const rolledGain = (project.gainMin ?? 1) + Math.floor(rng() * span);
+      const nextVal = Math.min(MAX_PERFORMANCE_STAT, current + rolledGain);
+      updatedPerformance[project.department] = nextVal;
+
+      completedReports.push({
+        ...project,
+        racesRemaining: 0,
+        status: 'completed',
+        actualGain: nextVal - current,
+        previousStat: current,
+        nextStat: nextVal,
+        failedCorrelation: false,
+      });
+    } else {
+      completedReports.push({
+        ...project,
+        racesRemaining: 0,
+        status: 'failed_correlation',
+        actualGain: 0,
+        previousStat: current,
+        nextStat: current,
+        failedCorrelation: true,
+      });
+    }
+  }
+
+  return {
+    updatedTeam: {
+      ...team,
+      performance: updatedPerformance,
+    },
+    remainingQueue,
+    completedReports,
+  };
+}
+
+/**
+ * Calculate post-race repair costs for all DNFs suffered by the given team.
+ */
+export function calculateTeamCrashBill(teamId, raceDrivers = []) {
+  const dnfs = (raceDrivers || []).filter((d) => d && d.teamId === teamId && d.dnf);
+  let totalCost = 0;
+
+  const incidents = dnfs.map((d) => {
+    const reasonText = String(d.dnfReason || '').toLowerCase();
+    let cost = CRASH_DAMAGE_COSTS.minor;
+    if (/crash|tabrak|insiden|collision|wall|contact/.test(reasonText)) {
+      cost = CRASH_DAMAGE_COSTS.crash;
+    } else if (/mesin|engine|gearbox|hidrolik|hydraulic|power|turbo|rem|brake|mekanis|mechanical|elektronik/.test(reasonText)) {
+      cost = CRASH_DAMAGE_COSTS.mechanical;
+    }
+    totalCost += cost;
+    return {
+      driverId: d.id,
+      driverName: d.name,
+      reason: d.dnfReason || 'Kerusakan Teknis',
+      cost,
+    };
+  });
+
+  return { totalCost, incidents };
+}
+
+/**
+ * Calculate GP prize and base team stipend for a team based on race classification.
+ */
+export function calculateTeamRacePrize(teamId, classification = [], teamTier = 'Midfield') {
+  const baseStipend = TIER_STIPENDS[teamTier] ?? TIER_STIPENDS.Midfield;
+  const totalPoints = (classification || [])
+    .filter((entry) => entry && entry.teamId === teamId)
+    .reduce((sum, entry) => sum + (Number(entry.points) || 0), 0);
+  const pointsBonus = totalPoints * POINTS_BONUS_PER_PT;
+
+  return {
+    baseStipend,
+    pointsBonus,
+    totalPoints,
+    totalPrize: baseStipend + pointsBonus,
+  };
+}
+
+/**
+ * Clamp integrity suspicion strictly within 0..100 integer range.
+ */
+export function clampSuspicion(val) {
+  return Math.max(0, Math.min(100, Math.round(Number(val) || 0)));
+}
+
+/**
+ * Map numeric integrity suspicion to UI tier metadata.
+ */
+export function getSuspicionTier(suspicion = 0) {
+  const value = clampSuspicion(suspicion);
+  if (value < 30) {
+    return {
+      level: 'clean',
+      label: 'Bersih / Dipercaya',
+      tone: 'success',
+      description: 'Paddock mempercayai integritas kepemimpinan ganda Anda.',
+    };
+  }
+  if (value < 60) {
+    return {
+      level: 'rumor',
+      label: 'Rumor Paddock',
+      tone: 'warning',
+      description: 'Tim rival mulai mencurigai konflik kepentingan antara FIA dan tim Anda.',
+    };
+  }
+  if (value < 85) {
+    return {
+      level: 'ethics_probe',
+      label: 'Investigasi Dewan Etik',
+      tone: 'danger',
+      description: 'Dewan Etik FIA memantau ketat setiap keputusan Anda. Risiko denda dan hilangnya reputasi.',
+    };
+  }
+  return {
+    level: 'scandal',
+    label: 'SKANDAL BESAR',
+    tone: 'danger',
+    description: 'Krisis integritas level Crashgate! Risiko sanksi poin konstruktor dan pembekuan kendali Race Control.',
+  };
+}
+
+/**
+ * Decay integrity suspicion after a clean race, or retain when biased action occurred.
+ */
+export function evaluateSuspicionDecay(currentSuspicion = 0, hadBiasedAction = false) {
+  return hadBiasedAction ? clampSuspicion(currentSuspicion) : clampSuspicion(currentSuspicion - 5);
+}
+
+export const PUSH_TO_PASS_QUOTA = 6;
+
+/**
+ * Derive Pit Wall capabilities dynamically from active FIA technical & sporting regulations.
+ */
+export function getRegulationPitWallCapabilities(regulations = {}) {
+  const isElectric =
+    regulations.engineLayout === 'Electric' ||
+    regulations.engineFormula === 'Full Electric E-Drive';
+  const ersRule = regulations.ersHybridSystem || 'Standar 160 kW MGU-K';
+  const ersEnabled = isElectric || ersRule !== 'Dilarang (Pure ICE Murni)';
+  const isHighPowerErs =
+    isElectric || ersRule.includes('Unlimited') || ersRule.includes('350');
+
+  const ersLabel = isElectric
+    ? 'EV Battery Mode'
+    : isHighPowerErs
+    ? 'KERS Unlimited (>350 kW)'
+    : ersEnabled
+    ? 'ERS MGU-K (160 kW)'
+    : 'Pure ICE (Tanpa Hybrid)';
+
+  const ersDeployBonusSec = !ersEnabled ? 0 : isHighPowerErs ? -0.55 : -0.35;
+  const ersDeployDrain = !ersEnabled ? 0 : isHighPowerErs ? 30 : 25;
+  const ersHarvestGain = !ersEnabled ? 0 : isHighPowerErs ? 25 : 20;
+  const ersHarvestPenaltySec = !ersEnabled ? 0 : 0.2;
+
+  const pushToPassEnabled = regulations.overtakeSystem === 'Push-to-Pass (Kuota Boost)';
+  const radioCoachingRestricted = Boolean(regulations.radioCoachingBan);
+  const mandatoryPitStops = regulations.mandatoryPitStops ?? 1;
+  const requireTwoCompounds =
+    mandatoryPitStops > 0 &&
+    regulations.tireSupplierRule === 'Single Supplier (Pirelli-style)';
+
+  return {
+    isElectric,
+    ersEnabled,
+    isHighPowerErs,
+    ersLabel,
+    ersDeployBonusSec,
+    ersDeployDrain,
+    ersHarvestGain,
+    ersHarvestPenaltySec,
+    pushToPassEnabled,
+    radioCoachingRestricted,
+    mandatoryPitStops,
+    requireTwoCompounds,
+  };
+}
+
+/**
+ * Evaluate whether the front driver obeys a Team Order to swap positions with their teammate.
+ */
+export function evaluateTeamOrderCompliance(frontDriver, backDriver, rng = Math.random) {
+  if (!frontDriver || !backDriver) {
+    return {
+      complied: false,
+      obedienceProb: 0,
+      radioMessage: 'Kedua mobil harus aktif di lintasan untuk menjalankan Team Order.',
+    };
+  }
+
+  let obedience = 0.9;
+  if (frontDriver.trait === 'Hothead') {
+    obedience -= 0.4;
+  } else if (frontDriver.trait === 'Aggressive') {
+    obedience -= 0.22;
+  } else if (frontDriver.trait === 'Calm' || frontDriver.trait === 'Veteran') {
+    obedience += 0.08;
+  }
+
+  if (frontDriver.rivalId && frontDriver.rivalId === backDriver.id) {
+    obedience -= 0.3;
+  }
+
+  if (typeof frontDriver.morale === 'number') {
+    if (frontDriver.morale < 40) {
+      obedience -= 0.2;
+    } else if (frontDriver.morale >= 80) {
+      obedience += 0.06;
+    }
+  }
+
+  const clampedProb = Math.max(0.15, Math.min(0.98, obedience));
+  const complied = rng() <= clampedProb;
+
+  return {
+    complied,
+    obedienceProb: Number(clampedProb.toFixed(2)),
+    radioMessage: complied
+      ? `${frontDriver.name}: "Copy Pit Wall, saya beri jalan untuk ${backDriver.name} di sektor berikutnya."`
+      : `${frontDriver.name}: "No! Saya lebih cepat di lintasan, jangan suruh saya mengalah ke ${backDriver.name}!"`,
+  };
+}
+
+export const MAX_ACTIVE_TEAM_SPONSORS = 2;
+
+export const TEAM_SPONSOR_CATALOG = [
+  // Tier 1 (minAvgPerf: 0)
+  {
+    id: 'sp_richie',
+    name: 'Richie Energy',
+    parodyOf: 'Rich Energy',
+    industry: 'Energy Drink',
+    tier: 1,
+    minAvgPerf: 0,
+    basePerRace: 1_200_000,
+    targetBonus: 700_000,
+    targetType: 'both_cars_finish',
+    targetLabel: 'Kedua mobil finis tanpa DNF',
+    durationRaces: 6,
+    description: 'Minuman energi berkaleng hitam-emas yang gemar sensasi paddock dan menuntut kedua mobil menyentuh garis finis.',
+  },
+  {
+    id: 'sp_pirellino',
+    name: 'Pirellino Tyres',
+    parodyOf: 'Pirelli',
+    industry: 'Motorsport Tyres',
+    tier: 1,
+    minAvgPerf: 0,
+    basePerRace: 1_300_000,
+    targetBonus: 800_000,
+    targetType: 'finish_top_10',
+    targetLabel: 'Minimal 1 mobil finis Top 10',
+    durationRaces: 6,
+    description: 'Pemasok ban performa tinggi asal Milan yang memberi bonus saat mobil Anda menembus zona poin.',
+  },
+  {
+    id: 'sp_bwter',
+    name: 'BWTer Pink Water',
+    parodyOf: 'BWT',
+    industry: 'Water Tech',
+    tier: 1,
+    minAvgPerf: 0,
+    basePerRace: 1_400_000,
+    targetBonus: 750_000,
+    targetType: 'both_cars_finish',
+    targetLabel: 'Kedua mobil finis tanpa DNF',
+    durationRaces: 6,
+    description: 'Brand teknologi air serba pink yang mengutamakan durabilitas mesin dan eksposur sepanjang lomba.',
+  },
+  {
+    id: 'sp_kikstream',
+    name: 'Kik-Stream Live',
+    parodyOf: 'Kick',
+    industry: 'Streaming',
+    tier: 1,
+    minAvgPerf: 0,
+    basePerRace: 1_500_000,
+    targetBonus: 900_000,
+    targetType: 'finish_top_10',
+    targetLabel: 'Minimal 1 mobil finis Top 10',
+    durationRaces: 5,
+    description: 'Platform live-streaming agresif yang memburu sorotan kamera di barisan tengah dan zona poin.',
+  },
+  {
+    id: 'sp_castrolix',
+    name: 'Castrolix Oils',
+    parodyOf: 'Castrol',
+    industry: 'Lubricants',
+    tier: 1,
+    minAvgPerf: 0,
+    basePerRace: 1_350_000,
+    targetBonus: 850_000,
+    targetType: 'finish_top_10',
+    targetLabel: 'Minimal 1 mobil finis Top 10',
+    durationRaces: 6,
+    description: 'Produsen pelumas balap legendaris dengan target konsisten menembus 10 besar.',
+  },
+
+  // Tier 2 (minAvgPerf: 78)
+  {
+    id: 'sp_reddbullz',
+    name: 'Redd Bullz Energy',
+    parodyOf: 'Red Bull',
+    industry: 'Energy Drink',
+    tier: 2,
+    minAvgPerf: 78,
+    basePerRace: 2_200_000,
+    targetBonus: 1_400_000,
+    targetType: 'score_10_points',
+    targetLabel: 'Tim mencetak minimal 10 poin GP',
+    durationRaces: 7,
+    description: 'Raksasa minuman berenergi penuh adrenalin dengan target raihan poin ganda setiap akhir pekan.',
+  },
+  {
+    id: 'sp_monstarr',
+    name: 'Monstarr Claw',
+    parodyOf: 'Monster Energy',
+    industry: 'Energy Drink',
+    tier: 2,
+    minAvgPerf: 78,
+    basePerRace: 2_100_000,
+    targetBonus: 1_300_000,
+    targetType: 'finish_top_10',
+    targetLabel: 'Minimal 1 mobil finis Top 10',
+    durationRaces: 7,
+    description: 'Sponsor ikonik berlogo cakar hijau yang siap mengucurkan dana besar untuk tim kompetitif.',
+  },
+  {
+    id: 'sp_shella',
+    name: 'Shella V-Boost',
+    parodyOf: 'Shell',
+    industry: 'Fuel & Energy',
+    tier: 2,
+    minAvgPerf: 78,
+    basePerRace: 2_400_000,
+    targetBonus: 1_500_000,
+    targetType: 'both_cars_finish',
+    targetLabel: 'Kedua mobil finis tanpa DNF',
+    durationRaces: 8,
+    description: 'Mitra bahan bakar balap kelas dunia yang menuntut keandalan penuh dari kedua garasi.',
+  },
+  {
+    id: 'sp_petronix',
+    name: 'Petronix Fluids',
+    parodyOf: 'Petronas',
+    industry: 'Petrochemical',
+    tier: 2,
+    minAvgPerf: 78,
+    basePerRace: 2_500_000,
+    targetBonus: 1_600_000,
+    targetType: 'score_10_points',
+    targetLabel: 'Tim mencetak minimal 10 poin GP',
+    durationRaces: 8,
+    description: 'Konglomerat petrokimia Asia Tenggara dengan bonus besar untuk performa tim papan atas.',
+  },
+  {
+    id: 'sp_dhexpress',
+    name: 'DH-Express Global',
+    parodyOf: 'DHL',
+    industry: 'Logistics',
+    tier: 2,
+    minAvgPerf: 78,
+    basePerRace: 2_000_000,
+    targetBonus: 1_250_000,
+    targetType: 'both_cars_finish',
+    targetLabel: 'Kedua mobil finis tanpa DNF',
+    durationRaces: 7,
+    description: 'Raksasa logistik kargo GP yang mengapresiasi tim dengan pengiriman finis ganda yang presisi.',
+  },
+
+  // Tier 3 (minAvgPerf: 85)
+  {
+    id: 'sp_oracel',
+    name: 'Oracel Cloud DB',
+    parodyOf: 'Oracle',
+    industry: 'Enterprise Cloud',
+    tier: 3,
+    minAvgPerf: 85,
+    basePerRace: 3_400_000,
+    targetBonus: 2_200_000,
+    targetType: 'score_15_points',
+    targetLabel: 'Tim mencetak minimal 15 poin GP',
+    durationRaces: 8,
+    description: 'Perusahaan cloud & telemetri raksasa yang mencari mitra penantang gelar juara konstruktor.',
+  },
+  {
+    id: 'sp_hpinkjet',
+    name: 'HP-Inkjet Systems',
+    parodyOf: 'HP',
+    industry: 'Tech Hardware',
+    tier: 3,
+    minAvgPerf: 85,
+    basePerRace: 3_200_000,
+    targetBonus: 2_000_000,
+    targetType: 'score_10_points',
+    targetLabel: 'Tim mencetak minimal 10 poin GP',
+    durationRaces: 8,
+    description: 'Brand komputasi legendaris dengan stiker logo mencolok dan ekspektasi poin rutin.',
+  },
+  {
+    id: 'sp_crocsy',
+    name: 'Crocsy.com Crypto',
+    parodyOf: 'Crypto.com',
+    industry: 'Digital Exchange',
+    tier: 3,
+    minAvgPerf: 85,
+    basePerRace: 3_800_000,
+    targetBonus: 2_600_000,
+    targetType: 'podium_finish',
+    targetLabel: 'Minimal 1 mobil naik Podium (Top 3)',
+    durationRaces: 6,
+    description: 'Bursa aset digital yang berani membayar mahal demi eksposur langsung di atas panggung podium.',
+  },
+  {
+    id: 'sp_tagheuerz',
+    name: 'Tag Heuerz Chrono',
+    parodyOf: 'TAG Heuer',
+    industry: 'Luxury Watches',
+    tier: 3,
+    minAvgPerf: 85,
+    basePerRace: 3_500_000,
+    targetBonus: 2_400_000,
+    targetType: 'podium_finish',
+    targetLabel: 'Minimal 1 mobil naik Podium (Top 3)',
+    durationRaces: 8,
+    description: 'Pembuat kronograf presisi asal Swiss yang hanya berpartner dengan tim pemburu trofi.',
+  },
+  {
+    id: 'sp_santandero',
+    name: 'Santandero Bank',
+    parodyOf: 'Santander',
+    industry: 'Global Banking',
+    tier: 3,
+    minAvgPerf: 85,
+    basePerRace: 3_300_000,
+    targetBonus: 2_100_000,
+    targetType: 'score_15_points',
+    targetLabel: 'Tim mencetak minimal 15 poin GP',
+    durationRaces: 8,
+    description: 'Institusi perbankan global berlogo api merah dengan target ambisius setiap pekan balap.',
+  },
+
+  // Tier 4 (minAvgPerf: 90 or Top 3 Constructors)
+  {
+    id: 'sp_aramko',
+    name: 'Aramko Global Energy',
+    parodyOf: 'Aramco',
+    industry: 'Mega Energy',
+    tier: 4,
+    minAvgPerf: 90,
+    basePerRace: 5_000_000,
+    targetBonus: 3_800_000,
+    targetType: 'podium_finish',
+    targetLabel: 'Minimal 1 mobil naik Podium (Top 3)',
+    durationRaces: 10,
+    description: 'Raksasa energi global dengan anggaran tak terbatas bagi tim elite papan atas.',
+  },
+  {
+    id: 'sp_rollexx',
+    name: 'Rollexx Oyster',
+    parodyOf: 'Rolex',
+    industry: 'Ultra Luxury Watches',
+    tier: 4,
+    minAvgPerf: 90,
+    basePerRace: 4_800_000,
+    targetBonus: 4_200_000,
+    targetType: 'win_race',
+    targetLabel: 'Menang Grand Prix (P1)',
+    durationRaces: 10,
+    description: 'Simbol supremasi motorsport paling prestisius. Hanya kemenangan GP yang membuka bonus penuhnya.',
+  },
+  {
+    id: 'sp_emirattes',
+    name: 'Emirattes Fly First',
+    parodyOf: 'Emirates',
+    industry: 'Global Aviation',
+    tier: 4,
+    minAvgPerf: 90,
+    basePerRace: 4_600_000,
+    targetBonus: 3_500_000,
+    targetType: 'score_15_points',
+    targetLabel: 'Tim mencetak minimal 15 poin GP',
+    durationRaces: 10,
+    description: 'Maskapai global kelas utama dengan kesepakatan jangka panjang bernilai puluhan juta dolar.',
+  },
+];
+
+/**
+ * Compute average technical rating of a team's 4 performance stats.
+ */
+export function getTeamAvgPerformance(team) {
+  if (!team || !team.performance) return 0;
+  const { engine = 0, aero = 0, reliability = 0, chassis = 0 } = team.performance;
+  return Math.round((engine + aero + reliability + chassis) / 4);
+}
+
+/**
+ * Check whether a team satisfies a sponsor's minimum performance or Top-3 constructor standing requirement.
+ */
+export function isSponsorEligibleForTeam(sponsor, team, constructorStandings = []) {
+  if (!sponsor || !team) return false;
+  const avgPerf = getTeamAvgPerformance(team);
+  if (avgPerf >= (sponsor.minAvgPerf ?? 0)) {
+    return true;
+  }
+  if (sponsor.tier === 4) {
+    const idx = (constructorStandings || []).findIndex((c) => c.teamId === team.id);
+    return idx >= 0 && idx < 3 && (constructorStandings[idx]?.points || 0) > 0;
+  }
+  return false;
+}
+
+/**
+ * Evaluate active sponsor base payouts, target bonuses, missed streaks, and contract expirations post-GP.
+ */
+export function evaluateSponsorRacePayouts(
+  teamId,
+  activeSponsors = [],
+  classification = [],
+  raceDrivers = []
+) {
+  const teamClassEntries = (classification || []).filter((c) => c && c.teamId === teamId);
+  const teamDrivers = (raceDrivers || []).filter((d) => d && d.teamId === teamId);
+  const teamPoints = teamClassEntries.reduce((sum, c) => sum + (Number(c.points) || 0), 0);
+
+  const finisherPositions = teamDrivers
+    .filter((d) => !d.dnf && typeof d.position === 'number')
+    .map((d) => d.position);
+  const bestPos = finisherPositions.length > 0 ? Math.min(...finisherPositions) : 99;
+  const bothFinished = teamDrivers.length >= 2 && teamDrivers.every((d) => !d.dnf);
+
+  let totalPayout = 0;
+  const updatedSponsors = [];
+  const terminatedSponsors = [];
+  const expiredSponsors = [];
+  const reports = [];
+
+  for (const sp of activeSponsors || []) {
+    if (!sp) continue;
+    if (sp.teamId !== teamId) {
+      updatedSponsors.push(sp);
+      continue;
+    }
+
+    let targetMet = false;
+    switch (sp.targetType) {
+      case 'both_cars_finish':
+        targetMet = bothFinished;
+        break;
+      case 'finish_top_10':
+        targetMet = bestPos <= 10;
+        break;
+      case 'score_10_points':
+        targetMet = teamPoints >= 10;
+        break;
+      case 'score_15_points':
+        targetMet = teamPoints >= 15;
+        break;
+      case 'podium_finish':
+        targetMet = bestPos <= 3;
+        break;
+      case 'win_race':
+        targetMet = bestPos === 1;
+        break;
+      default:
+        targetMet = false;
+    }
+
+    const raceEarned = (sp.basePerRace || 0) + (targetMet ? sp.targetBonus || 0 : 0);
+    totalPayout += raceEarned;
+
+    const nextRacesRemaining = (sp.racesRemaining ?? 1) - 1;
+    const nextMissedStreak = targetMet ? 0 : (sp.missedStreak ?? 0) + 1;
+    const nextTotalEarned = (sp.totalEarned || 0) + raceEarned;
+
+    const report = {
+      sponsorId: sp.id,
+      name: sp.name,
+      targetLabel: sp.targetLabel,
+      targetMet,
+      earned: raceEarned,
+      missedStreak: nextMissedStreak,
+      status: 'active',
+    };
+
+    if (nextMissedStreak >= 3) {
+      report.status = 'terminated_missed';
+      terminatedSponsors.push({
+        ...sp,
+        racesRemaining: nextRacesRemaining,
+        missedStreak: nextMissedStreak,
+        totalEarned: nextTotalEarned,
+      });
+    } else if (nextRacesRemaining <= 0) {
+      report.status = 'expired';
+      expiredSponsors.push({
+        ...sp,
+        racesRemaining: 0,
+        missedStreak: nextMissedStreak,
+        totalEarned: nextTotalEarned,
+      });
+    } else {
+      updatedSponsors.push({
+        ...sp,
+        racesRemaining: nextRacesRemaining,
+        missedStreak: nextMissedStreak,
+        totalEarned: nextTotalEarned,
+      });
+    }
+
+    reports.push(report);
+  }
+
+  return {
+    totalPayout,
+    updatedSponsors,
+    terminatedSponsors,
+    expiredSponsors,
+    reports,
+  };
+}
+
+/**
+ * Severance cost for releasing a contracted driver early.
+ */
+export function getDriverSeveranceCost(driver) {
+  if (!driver) return 0;
+  return (
+    Math.round(
+      (((driver.salary || 2_000_000) * Math.max(0, driver.contractSeasonsLeft || 0) * 0.5) /
+        100_000)
+    ) * 100_000
+  );
+}
+
+/**
+ * Buyout clause cost to poach a contracted driver from a rival team.
+ */
+export function getDriverBuyoutCost(driver) {
+  if (!driver) return 0;
+  return (
+    Math.round(
+      (((driver.salary || 4_000_000) * Math.max(1, driver.contractSeasonsLeft || 1) * 1.35) /
+        100_000)
+    ) * 100_000
+  );
+}
+
+/**
+ * Expected annual salary for a driver given skill and offered team role.
+ */
+export function getDriverExpectedSalary(driver, roleStatus = 'equal') {
+  if (!driver) return 2_000_000;
+  const skillBaseline = Math.max(2_000_000, ((driver.skill || 75) - 70) * 1_000_000);
+  let base = Math.max(driver.salary || 0, skillBaseline);
+
+  if (roleStatus === 'support' && (driver.skill || 75) >= 88) {
+    base *= 1.15;
+  } else if (roleStatus === 'number1') {
+    base *= 0.95;
+  }
+
+  return Math.round(base / 100_000) * 100_000;
+}
+
+/**
+ * Evaluate whether a driver accepts a contract offer based on salary, role, and car competitiveness.
+ */
+export function evaluateContractOffer(
+  driver,
+  { offeredSalary, seasons: _seasons = 2, roleStatus = 'equal', teamAvgPerf = 82 } = {}
+) {
+  if (!driver) {
+    return { accepted: false, expectedSalary: 0, moraleDelta: 0, reason: 'Data pembalap tidak valid.' };
+  }
+
+  const expectedSalary = getDriverExpectedSalary(driver, roleStatus);
+  const ratio = expectedSalary > 0 ? (Number(offeredSalary) || 0) / expectedSalary : 1;
+
+  if ((driver.skill || 75) >= 90 && teamAvgPerf < 80 && ratio < 1.1) {
+    return {
+      accepted: false,
+      expectedSalary,
+      moraleDelta: -8,
+      reason: `${driver.name} menilai performa mobil (${teamAvgPerf}) belum kompetitif — butuh minimal 110% gaji ekspektasi ($${(
+        (expectedSalary * 1.1) /
+        1_000_000
+      ).toFixed(1)}M).`,
+    };
+  }
+
+  if (ratio < 0.92) {
+    return {
+      accepted: false,
+      expectedSalary,
+      moraleDelta: -8,
+      reason: `${driver.name} menolak tawaran karena gaji terlalu rendah dari ekspektasi ($${(
+        expectedSalary / 1_000_000
+      ).toFixed(1)}M).`,
+    };
+  }
+
+  return {
+    accepted: true,
+    expectedSalary,
+    moraleDelta: 10,
+    reason: `${driver.name} menyetujui kontrak baru dengan status ${
+      roleStatus === 'number1' ? 'Pembalap No. 1' : roleStatus === 'support' ? 'Support' : 'Setara'
+    }.`,
+  };
+}
+
+/**
+ * Update morale of managed team drivers after a Grand Prix based on results and role satisfaction.
+ */
+export function updateManagedDriversMorale(team, classification = [], raceDrivers = []) {
+  if (!team || !Array.isArray(team.drivers)) return [];
+
+  const maxTeammateSkill = Math.max(...team.drivers.map((d) => d?.skill || 75), 0);
+
+  return team.drivers.map((d) => {
+    let morale = typeof d.morale === 'number' ? d.morale : 75;
+    const raceEntry = (raceDrivers || []).find((rd) => rd && rd.id === d.id);
+    const classEntry = (classification || []).find(
+      (c) => c && (c.driverId === d.id || c.id === d.id)
+    );
+
+    const isDnf = raceEntry ? Boolean(raceEntry.dnf) : Boolean(classEntry?.dnf);
+    const pos = raceEntry?.position ?? classEntry?.position ?? 99;
+
+    if (isDnf) {
+      morale -= 7;
+    } else if (pos <= 3) {
+      morale += 8;
+    } else if (pos <= 10) {
+      morale += 4;
+    } else {
+      morale -= 2;
+    }
+
+    if (d.roleStatus === 'support' && team.drivers.length >= 2 && (d.skill || 75) >= maxTeammateSkill) {
+      const hasLowerSkillTeammate = team.drivers.some(
+        (other) => other.id !== d.id && (other.skill || 75) < (d.skill || 75)
+      );
+      if (hasLowerSkillTeammate) {
+        morale -= 4;
+      }
+    }
+
+    return {
+      ...d,
+      morale: Math.max(10, Math.min(100, Math.round(morale))),
+    };
+  });
+}
+
+export const GREY_AREA_DECOMMISSION_COST = 2_000_000;
+
+export const GREY_AREA_CATALOG = [
+  {
+    id: 'ga_flexi_wings',
+    name: 'Flexi-Wings (Sayap Fleksibel)',
+    loopholeLabel: 'Flexi-Wings (Rear Wing Aero Flex)',
+    cost: 6_000_000,
+    statBoosts: { aero: 4 },
+    compliancePenalty: 12,
+    description:
+      'Sayap belakang melentur di kecepatan tinggi untuk mencuri +4 Aero secara instan.',
+  },
+  {
+    id: 'ga_fuel_flow',
+    name: 'Fuel-Flow Sensor Trick',
+    loopholeLabel: 'Fuel-Flow Sensor Trick',
+    cost: 8_000_000,
+    statBoosts: { engine: 5 },
+    compliancePenalty: 16,
+    description:
+      'Memanfaatkan jeda sampling sensor BBM untuk lonjakan +5 Engine.',
+  },
+  {
+    id: 'ga_ballast',
+    name: 'Hidden Ballast Manipulation',
+    loopholeLabel: 'Hidden Ballast Manipulation',
+    cost: 5_500_000,
+    statBoosts: { chassis: 4 },
+    compliancePenalty: 12,
+    description:
+      'Distribusi pemberat tersembunyi untuk keseimbangan tikungan +4 Chassis.',
+  },
+  {
+    id: 'ga_party_mode',
+    name: 'Party Mode Engine Mapping',
+    loopholeLabel: 'Party Mode Engine Mapping',
+    cost: 6_500_000,
+    statBoosts: { engine: 3, reliability: 2 },
+    compliancePenalty: 10,
+    description:
+      'Pemetaan ECU agresif rahasia untuk +3 Engine dan +2 Reliability.',
+  },
+];
+
+/**
+ * Evaluate post-race scrutineering detection risk for active grey-area upgrades.
+ */
+export function evaluateGreyAreaDetection(team, _regulations = {}, rng = Math.random) {
+  const activeIds = team?.activeGreyAreas || [];
+  if (!team || activeIds.length === 0) {
+    return { caught: false, item: null, fineAmount: 0, prob: 0 };
+  }
+
+  const rawProb =
+    0.15 +
+    activeIds.length * 0.14 +
+    Math.max(0, (85 - (team.complianceRating ?? 85)) * 0.008);
+  const prob = Math.max(0.12, Math.min(0.78, rawProb));
+
+  if (rng() < prob) {
+    const pickedId = activeIds[Math.floor(rng() * activeIds.length)] || activeIds[0];
+    const item =
+      GREY_AREA_CATALOG.find((g) => g.id === pickedId) || GREY_AREA_CATALOG[0];
+    return {
+      caught: true,
+      item,
+      fineAmount: 8_000_000,
+      prob: Number(prob.toFixed(2)),
+    };
+  }
+
+  return { caught: false, item: null, fineAmount: 0, prob: Number(prob.toFixed(2)) };
+}
+
+export const RIVAL_PROTEST_COST = 2_000_000;
+export const REGULATION_LOBBY_COST = 1_500_000;
+export const POLITICS_COOLDOWN_RACES = 2;
+
+export const REGULATION_LOBBY_TOPICS = [
+  {
+    id: 'lobby_cost_cap',
+    label: 'Longgarkan Cost Cap (+$10M)',
+    desc: 'Melobi FIA menaikkan plafon anggaran liga sebesar $10M.',
+    patchFn: (regs = {}) => ({
+      budgetCapMillions: Math.min(200, (regs.budgetCapMillions ?? 135) + 10),
+    }),
+  },
+  {
+    id: 'lobby_radio_ban',
+    label: 'Cabut Larangan Radio Coaching',
+    desc: 'Menuntut FIA mencabut pembatasan instruksi radio dari Pit Wall.',
+    patchFn: () => ({ radioCoachingBan: false }),
+  },
+  {
+    id: 'lobby_flexi_wing',
+    label: 'Longgarkan Toleransi Flexi-Wing (+2mm)',
+    desc: 'Mengajukan toleransi defleksi sayap lebih longgar agar desain aero lebih bebas.',
+    patchFn: (regs = {}) => ({
+      flexiWingToleranceMm: Math.min(18, (regs.flexiWingToleranceMm ?? 8) + 2),
+    }),
+  },
+  {
+    id: 'lobby_bop',
+    label: 'Hapus Penyetaraan BoP',
+    desc: 'Memprotes sistem BoP agar keunggulan teknik mobil tidak dipangkas.',
+    patchFn: () => ({ balanceOfPerformance: 'Tanpa BoP (Kebebasan Murni)' }),
+  },
+];
+
+/**
+ * Check whether a regulation package is completely free of controversial flags.
+ */
+export function isRegulationPackageSafe(regulations = {}, characteristics = {}) {
+  const telemetry = evaluateRegulationTelemetry(regulations, characteristics);
+  return (telemetry.controversialFlags || []).length === 0;
+}
+
+export const SAFE_FIA_SEASON_DIRECTIVES = [
+  {
+    id: 'safe_cap_adjust',
+    buildPatch: (regs = {}) => {
+      const cur = regs.budgetCapMillions ?? 135;
+      const next = cur >= 145 ? 135 : cur + 5;
+      return {
+        patch: { budgetCapMillions: next },
+        summary: `Penyesuaian Cost Cap FIA Musim Baru menjadi $${next}M (aman & seimbang).`,
+      };
+    },
+  },
+  {
+    id: 'safe_pit_mandate',
+    buildPatch: (regs = {}) => {
+      const nextStops = (regs.mandatoryPitStops ?? 1) === 1 ? 2 : 1;
+      return {
+        patch: { mandatoryPitStops: nextStops },
+        summary: `Direktif Ban Strategis: FIA menetapkan ${nextStops}x Pit Stop Wajib untuk musim baru.`,
+      };
+    },
+  },
+  {
+    id: 'safe_flexi_tighten',
+    buildPatch: (regs = {}) => {
+      const cur = regs.flexiWingToleranceMm ?? 8;
+      const next = cur <= 6 ? 8 : 6;
+      return {
+        patch: { flexiWingToleranceMm: next },
+        summary: `Kalibrasi Uji Beban Sayap FIA: Toleransi defleksi disetel ke ${next}mm.`,
+      };
+    },
+  },
+  {
+    id: 'safe_atr_handicap',
+    buildPatch: (regs = {}) => {
+      const nextAtr =
+        regs.aeroTestingHandicap === 'Strict (Fokus Tim Papan Bawah)'
+          ? 'Balanced (ATR Standar)'
+          : 'Strict (Fokus Tim Papan Bawah)';
+      return {
+        patch: { aeroTestingHandicap: nextAtr },
+        summary: `Penyetaraan Riset Terowongan Angin (ATR): FIA mengadopsi mode ${nextAtr}.`,
+      };
+    },
+  },
+];
+
+/**
+ * Generate a safe, non-controversial seasonal regulation update when FIA plays conservatively.
+ */
+export function generateSafeFiaSeasonUpdate(
+  currentRegulations = {},
+  characteristics = {},
+  rng = Math.random
+) {
+  const idx = Math.floor(rng() * SAFE_FIA_SEASON_DIRECTIVES.length);
+  const directive = SAFE_FIA_SEASON_DIRECTIVES[idx] || SAFE_FIA_SEASON_DIRECTIVES[0];
+  const { patch, summary } = directive.buildPatch(currentRegulations);
+  const candidate = { ...currentRegulations, ...patch };
+
+  if (!isRegulationPackageSafe(candidate, characteristics)) {
+    return {
+      nextRegulations: currentRegulations,
+      summary: 'FIA mempertahankan regulasi stabil tanpa perubahan kontroversial.',
+      changed: false,
+    };
+  }
+
+  return {
+    nextRegulations: candidate,
+    summary,
+    changed: true,
+  };
+}
+
+/**
+ * Evaluate a Team Principal's regulation protest/lobbying petition.
+ */
+export function evaluateRegulationLobby(topicId, regulations = {}, rng = Math.random) {
+  const topic = REGULATION_LOBBY_TOPICS.find((t) => t.id === topicId);
+  if (!topic) {
+    return { ok: false, reason: 'Topik lobi regulasi tidak ditemukan.' };
+  }
+  if (topicId === 'lobby_radio_ban' && !regulations.radioCoachingBan) {
+    return { ok: false, reason: 'Larangan Radio Coaching saat ini tidak aktif.' };
+  }
+  if (
+    topicId === 'lobby_bop' &&
+    regulations.balanceOfPerformance === 'Tanpa BoP (Kebebasan Murni)'
+  ) {
+    return { ok: false, reason: 'Regulasi sudah menggunakan mode Tanpa BoP.' };
+  }
+
+  const candidatePatch = topic.patchFn(regulations);
+  const candidateRegs = { ...regulations, ...candidatePatch };
+  if (
+    !isRegulationPackageSafe(candidateRegs, {}) ||
+    (candidateRegs.flexiWingToleranceMm ?? 8) > 12
+  ) {
+    return {
+      ok: true,
+      approved: false,
+      patch: null,
+      headline: `PETISI DITOLAK FIA: ${topic.label.toUpperCase()}`,
+      detail:
+        'Komite Keselamatan FIA menolak: kebijakan baru harus tetap aman dan non-kontroversial.',
+    };
+  }
+
+  const approved = rng() <= 0.55;
+  const patch = approved ? candidatePatch : null;
+
+  return {
+    ok: true,
+    approved,
+    patch,
+    headline: approved
+      ? `LOBI DIKABULKAN FIA: ${topic.label.toUpperCase()}!`
+      : `PETISI DITOLAK FIA: ${topic.label.toUpperCase()}`,
+    detail: approved
+      ? `Komite Teknis FIA menyetujui usulan regulasi "${topic.label}" dan langsung memberlakukannya.`
+      : `Mayoritas tim dan komite regulasi FIA menolak petisi "${topic.label}".`,
+  };
+}
+
+/**
+ * Map Board Confidence (0-100) to status tier metadata.
+ */
+export function getBoardConfidenceTier(confidence = 75) {
+  const value = Math.max(0, Math.min(100, Math.round(Number(confidence) || 0)));
+  if (value >= 70) {
+    return { level: 'full_backing', label: 'Dukungan Penuh', tone: 'success' };
+  }
+  if (value >= 40) {
+    return { level: 'monitored', label: 'Dalam Pantauan', tone: 'warning' };
+  }
+  if (value >= 20) {
+    return { level: 'hot_seat', label: 'Kursi Panas (Ultimatum)', tone: 'danger' };
+  }
+  return { level: 'crisis', label: 'Krisis Dewan Direksi', tone: 'danger' };
+}
+
+/**
+ * Evaluate post-GP Board Confidence delta based on team tier expectations, DNFs, budget, and suspicion.
+ */
+export function evaluateBoardConfidenceDelta(
+  team,
+  {
+    currentConfidence = 75,
+    classification = [],
+    raceDrivers = [],
+    teamBudget = 0,
+    suspicion = 0,
+  } = {}
+) {
+  if (!team) {
+    return { delta: 0, nextConfidence: currentConfidence };
+  }
+
+  const teamDrivers = (raceDrivers || []).filter((d) => d && d.teamId === team.id);
+  const dnfCount = teamDrivers.filter((d) => d.dnf).length;
+  const finisherPos = teamDrivers
+    .filter((d) => !d.dnf && typeof d.position === 'number')
+    .map((d) => d.position);
+  const classPos = (classification || [])
+    .filter((c) => c && c.teamId === team.id && !c.dnf && typeof c.position === 'number')
+    .map((c) => c.position);
+
+  const allPos = finisherPos.length > 0 ? finisherPos : classPos;
+  const bestPos = allPos.length > 0 ? Math.min(...allPos) : 99;
+
+  let delta = 0;
+  if (team.tier === 'Factory') {
+    if (bestPos <= 3) delta += 6;
+    else if (bestPos <= 6) delta += 1;
+    else delta -= 6;
+  } else if (team.tier === 'Midfield') {
+    if (bestPos <= 6) delta += 6;
+    else if (bestPos <= 10) delta += 3;
+    else delta -= 3;
+  } else {
+    if (bestPos <= 10) delta += 7;
+    else if (bestPos <= 14) delta += 2;
+    else delta -= 1;
+  }
+
+  if (dnfCount >= 2) delta -= 5;
+  if (teamBudget < 10_000_000) delta -= 4;
+  if (suspicion >= 85) delta -= 5;
+
+  const nextConfidence = Math.max(0, Math.min(100, Math.round(currentConfidence + delta)));
+  return { delta, nextConfidence };
+}
+
+/**
+ * Objective Race Control evaluation of a Team Principal's live flag proposal.
+ */
+export function evaluateRaceControlFlagProposal(
+  requestedStatus,
+  liveRace = {},
+  rng = Math.random
+) {
+  const debrisPct = liveRace.debrisPct ?? 0;
+  const trackWetnessPct = liveRace.trackWetnessPct ?? 0;
+  const trackHazardLevel = liveRace.trackHazardLevel ?? 0;
+  const hasIncident = (liveRace.incidentsQueue || []).length > 0;
+  const currentFlag = liveRace.safetyCar || 'Green Flag';
+
+  if (requestedStatus === 'Red Flag') {
+    const approved = debrisPct >= 65 || trackWetnessPct >= 85 || trackHazardLevel >= 3;
+    return {
+      approved,
+      reason: approved
+        ? 'Race Control: Usulan Red Flag disetujui — bahaya ekstrem di lintasan!'
+        : 'Race Control: Usulan Red Flag ditolak. Kondisi lintasan belum memenuhi ambang darurat penghentian sesi.',
+    };
+  }
+
+  if (requestedStatus === 'Safety Car') {
+    const approved =
+      debrisPct >= 35 || trackWetnessPct >= 70 || trackHazardLevel >= 2 || hasIncident;
+    return {
+      approved,
+      reason: approved
+        ? 'Race Control: Safety Car dikerahkan sesuai permintaan darurat.'
+        : 'Race Control: Usulan Safety Car ditolak — belum ada bahaya atau puing yang cukup berat.',
+    };
+  }
+
+  if (requestedStatus === 'Virtual Safety Car') {
+    const approved =
+      debrisPct >= 18 || trackWetnessPct >= 55 || trackHazardLevel >= 1 || hasIncident;
+    return {
+      approved,
+      reason: approved
+        ? 'Race Control: Virtual Safety Car (VSC) diaktifkan di seluruh lintasan.'
+        : 'Race Control: Usulan VSC ditolak — lintasan terpantau cukup aman untuk balapan penuh.',
+    };
+  }
+
+  if (
+    typeof requestedStatus === 'string' &&
+    (requestedStatus.startsWith('Yellow Flag') || requestedStatus.startsWith('Double Yellow'))
+  ) {
+    const approved =
+      debrisPct >= 10 || trackHazardLevel >= 1 || trackWetnessPct >= 45 || rng() < 0.35;
+    return {
+      approved,
+      reason: approved
+        ? `Race Control: Menyetujui pengibaran ${requestedStatus}.`
+        : `Race Control: Usulan ${requestedStatus} ditolak — marshal sektor menyatakan trek bersih.`,
+    };
+  }
+
+  if (requestedStatus === 'Green Flag') {
+    const approved =
+      debrisPct < 20 && trackHazardLevel === 0 && currentFlag !== 'Red Flag';
+    return {
+      approved,
+      reason: approved
+        ? 'Race Control: Setuju — lintasan dinyatakan bersih, kembali ke Green Flag!'
+        : 'Race Control: Penolakan Green Flag — puing atau bahaya lintasan belum sepenuhnya dibersihkan.',
+    };
+  }
+
+  return {
+    approved: false,
+    reason: 'Race Control: Usulan bendera tidak dikenali.',
+  };
+}

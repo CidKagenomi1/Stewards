@@ -43,6 +43,7 @@ export default function RegulationTelemetryPanel({
   changedCount = 0,
   onRatify,
   onResetDraft,
+  ratifyBlockedReason = '',
 }) {
   const isOpenSpending = (regulations.costCapModel || '').includes('Open Spending');
   const capSummary = isOpenSpending
@@ -60,8 +61,10 @@ export default function RegulationTelemetryPanel({
             </span>
             <span className="rm-tag rm-tag-warning">Belum Disahkan</span>
           </div>
-          <div style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', lineHeight: 1.45 }}>
-            {paddock.needsVeto
+          <div style={{ fontSize: '12px', color: ratifyBlockedReason ? 'var(--clr-status-red)' : 'var(--clr-text-secondary)', lineHeight: 1.45 }}>
+            {ratifyBlockedReason
+              ? ratifyBlockedReason
+              : paddock.needsVeto
               ? 'Paddock menolak paket ini. Gunakan Executive Veto (-4 Reputasi) atau sesuaikan aturan.'
               : `Konsensus paddock ${paddock.overallConsensus}% — Siap disahkan ke buku aturan resmi.`}
           </div>
@@ -78,7 +81,14 @@ export default function RegulationTelemetryPanel({
               <button
                 type="button"
                 className="rm-btn rm-btn-danger"
-                style={{ fontSize: '12px', padding: '6px 12px', flex: '1 1 auto', justifyContent: 'center' }}
+                disabled={Boolean(ratifyBlockedReason)}
+                style={{
+                  fontSize: '12px',
+                  padding: '6px 12px',
+                  flex: '1 1 auto',
+                  justifyContent: 'center',
+                  opacity: ratifyBlockedReason ? 0.5 : 1,
+                }}
                 onClick={() => onRatify(true)}
               >
                 <Icon name="alert-triangle" size={14} />
@@ -88,7 +98,14 @@ export default function RegulationTelemetryPanel({
               <button
                 type="button"
                 className="rm-btn rm-btn-primary"
-                style={{ fontSize: '12px', padding: '6px 12px', flex: '1 1 auto', justifyContent: 'center' }}
+                disabled={Boolean(ratifyBlockedReason)}
+                style={{
+                  fontSize: '12px',
+                  padding: '6px 12px',
+                  flex: '1 1 auto',
+                  justifyContent: 'center',
+                  opacity: ratifyBlockedReason ? 0.5 : 1,
+                }}
                 onClick={() => onRatify(false)}
               >
                 <Icon name="check" size={14} />

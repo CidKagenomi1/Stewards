@@ -10,6 +10,7 @@ const CircuitsPage = lazy(() => import('./pages/Circuits/CircuitsPage.jsx'));
 const RegulationsPage = lazy(() => import('./pages/Regulations/RegulationsPage.jsx'));
 const CarDriverSpecsPage = lazy(() => import('./pages/CarDriverSpecs/CarDriverSpecsPage.jsx'));
 const TeamsPage = lazy(() => import('./pages/Teams/TeamsPage.jsx'));
+const TeamHQPage = lazy(() => import('./pages/TeamHQ/TeamHQPage.jsx'));
 const InvestigationsPage = lazy(() => import('./pages/Investigations/InvestigationsPage.jsx'));
 const FinancePage = lazy(() => import('./pages/Finance/FinancePage.jsx'));
 const SettingsPage = lazy(() => import('./pages/Settings/SettingsPage.jsx'));
@@ -47,6 +48,7 @@ export default function App() {
               <Route path="/regulations" element={<RegulationsPage />} />
               <Route path="/car-driver-specs" element={<CarDriverSpecsPage />} />
               <Route path="/teams" element={<TeamsPage />} />
+              <Route path="/team-hq" element={<TeamHQPage />} />
               <Route path="/investigations" element={<InvestigationsPage />} />
               <Route path="/finance" element={<FinancePage />} />
               <Route path="/settings" element={<SettingsPage />} />

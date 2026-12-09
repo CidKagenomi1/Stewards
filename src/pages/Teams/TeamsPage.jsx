@@ -1,4 +1,5 @@
 import React, { useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useShallow } from 'zustand/react/shallow';
 import { useRaceManagerStore } from '../../store/useRaceManagerStore.js';
 import { MIN_ACTIVE_GRID_TEAMS, MAX_ACTIVE_GRID_TEAMS } from '../../store/initialState.js';
@@ -17,6 +18,7 @@ export default function TeamsPage() {
     constructorStandings,
     buyTeam,
     sellTeam,
+    setManagedTeam,
     toggleTeamLicense,
     banTeam,
     unbanTeam,
@@ -32,12 +34,14 @@ export default function TeamsPage() {
       constructorStandings: state.constructorStandings,
       buyTeam: state.buyTeam,
       sellTeam: state.sellTeam,
+      setManagedTeam: state.setManagedTeam,
       toggleTeamLicense: state.toggleTeamLicense,
       banTeam: state.banTeam,
       unbanTeam: state.unbanTeam,
       renameTeam: state.renameTeam,
     }))
   );
+  const navigate = useNavigate();
   const [pageView, setPageView] = useState('teams'); // 'teams' | 'freeAgents' | 'transfers'
   const [selectedTeamId, setSelectedTeamId] = useState(null);
   const [tierFilter, setTierFilter] = useState('all'); // 'all' | 'active' | 'reserve' | 'forSale'
@@ -507,6 +511,18 @@ export default function TeamsPage() {
 
               {activeTeam.isOwnedByPlayer && resaleInfo && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                  <button
+                    type="button"
+                    className="rm-btn rm-btn-primary"
+                    onClick={() => {
+                      setManagedTeam(activeTeam.id);
+                      navigate('/team-hq');
+                    }}
+                    style={{ width: '100%' }}
+                  >
+                    <Icon name="sliders" size={14} />
+                    <span>Masuk Markas Team Principal (Team HQ)</span>
+                  </button>
                   <div
                     style={{
                       fontSize: '11px',

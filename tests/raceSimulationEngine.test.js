@@ -15,6 +15,7 @@ import {
   debrisPctToHazardLevel,
   getTrackGripPct,
   formatRedFlagRestartGrid,
+  isRepairableUnderRedFlag,
 } from '../src/engine/raceSimulationEngine.js';
 
 function createTestGrid() {
@@ -336,5 +337,143 @@ describe('raceSimulationEngine (G2 & G3)', () => {
     assert.equal(rollingWet[2].gapToLeader, 0.9);
     assert.equal(rollingWet[0].tyre, 'Wet');
     assert.equal(rollingWet[0].tyreWear, 100);
+  });
+
+  it('applies Pit Wall paceMode, regulation-gated ERS, manual pitRequest, and Team Order swap in simulateRaceLap', () => {
+    const baseCars = [
+      {
+        id: 'd_push',
+        name: 'Push Car',
+        teamId: 'team_player',
+        teamName: 'Player GP',
+        teamColor: '#ef4444',
+        position: 1,
+        pace: 90,
+        wetSkill: 85,
+        reliability: 99,
+        tyre: 'Medium',
+        tyreWear: 90,
+        pitStops: 0,
+        totalRaceTimeSec: 100,
+        penaltySeconds: 0,
+        dnf: false,
+        paceMode: 'push',
+        ersMode: 'deploy',
+        ersCharge: 80,
+      },
+      {
+        id: 'd_conserve',
+        name: 'Conserve Car',
+        teamId: 'team_player',
+        teamName: 'Player GP',
+        teamColor: '#ef4444',
+        position: 2,
+        pace: 90,
+        wetSkill: 85,
+        reliability: 99,
+        tyre: 'Medium',
+        tyreWear: 90,
+        pitStops: 0,
+        totalRaceTimeSec: 100.8,
+        penaltySeconds: 0,
+        dnf: false,
+        paceMode: 'conserve',
+        ersMode: 'harvest',
+        ersCharge: 60,
+        pitRequest: 'Soft',
+      },
+    ];
+
+    const mods = { lapPaceMultiplier: 1, tyreWearMultiplier: 1, overtakeVariance: 0, mechanicalDnfChance: 0 };
+
+    // 1. With ERS enabled: push+deploy is faster, wears more, drains ERS; conserve+harvest charges ERS; pitRequest forces pit
+    const stepErs = simulateRaceLap({
+      drivers: baseCars,
+      lap: 3,
+      totalLaps: 20,
+      baseLapDuration: 74,
+      trackCondition: 'Dry',
+      safetyCar: 'Green Flag',
+      mods,
+      regulations: { ...INITIAL_REGULATIONS, ersHybridSystem: 'Standar 160 kW MGU-K' },
+      managedTeamId: 'team_player',
+      rng: () => 0.5,
+    });
+    const pushRes = stepErs.drivers.find((d) => d.id === 'd_push');
+    const consRes = stepErs.drivers.find((d) => d.id === 'd_conserve');
+    assert.ok(pushRes.tyreWear < 90);
+    assert.equal(pushRes.ersCharge, 55); // 80 - 25
+    assert.equal(consRes.ersCharge, 80); // 60 + 20
+    assert.equal(consRes.tyre, 'Soft');
+    assert.equal(consRes.pitStops, 1);
+    assert.equal(consRes.pitRequest, null);
+
+    // 2. With Pure ICE (ERS disabled): ersCharge stays untouched even if ersMode is deploy
+    const stepPureIce = simulateRaceLap({
+      drivers: baseCars,
+      lap: 3,
+      totalLaps: 20,
+      baseLapDuration: 74,
+      trackCondition: 'Dry',
+      safetyCar: 'Green Flag',
+      mods,
+      regulations: { ...INITIAL_REGULATIONS, engineLayout: 'V10', ersHybridSystem: 'Dilarang (Pure ICE Murni)' },
+      managedTeamId: 'team_player',
+      rng: () => 0.5,
+    });
+    assert.equal(stepPureIce.drivers.find((d) => d.id === 'd_push').ersCharge, 80);
+
+    // 3. Team Order swap flips adjacent player cars within 2.5s
+    const closePair = [
+      { ...baseCars[0], paceMode: 'balanced', ersMode: 'balanced', totalRaceTimeSec: 200 },
+      { ...baseCars[1], paceMode: 'balanced', ersMode: 'balanced', pitRequest: null, totalRaceTimeSec: 201 },
+    ];
+    const stepSwap = simulateRaceLap({
+      drivers: closePair,
+      lap: 4,
+      totalLaps: 20,
+      baseLapDuration: 74,
+      trackCondition: 'Dry',
+      safetyCar: 'Green Flag',
+      mods,
+      regulations: INITIAL_REGULATIONS,
+      managedTeamId: 'team_player',
+      teamOrder: 'swap',
+      rng: () => 0.5,
+    });
+    assert.equal(stepSwap.swappedDrivers, true);
+    assert.equal(stepSwap.drivers[0].id, 'd_conserve');
+    assert.equal(stepSwap.drivers[1].id, 'd_push');
+  });
+
+  it('repairs eligible collision DNFs during Red Flag restart while keeping heavy crashes and mechanical blowouts OUT', () => {
+    assert.equal(isRepairableUnderRedFlag({ dnf: true, dnfReason: 'Lap 1 Collision', dnfLap: 2 }, 3), true);
+    assert.equal(isRepairableUnderRedFlag({ dnf: true, dnfReason: 'Debris Collision', dnfLap: 5 }, 6), true);
+    assert.equal(isRepairableUnderRedFlag({ dnf: true, dnfReason: 'Lap 1 Collision', dnfLap: 2 }, 10), false);
+    assert.equal(isRepairableUnderRedFlag({ dnf: true, dnfReason: 'Heavy Crash', dnfLap: 5 }, 5), false);
+    assert.equal(isRepairableUnderRedFlag({ dnf: true, dnfReason: 'Engine Blowout', dnfLap: 5 }, 5), false);
+
+    const grid = [
+      { id: 'd1', name: 'Leader', position: 1, totalRaceTimeSec: 500, penaltySeconds: 0, tyre: 'Hard', tyreWear: 50, dnf: false },
+      { id: 'd2', name: 'Repairable', position: 2, totalRaceTimeSec: 510, penaltySeconds: 0, tyre: 'Soft', tyreWear: 60, dnf: true, dnfReason: 'Lap 1 Collision', dnfLap: 2 },
+      { id: 'd3', name: 'Blown', position: 3, totalRaceTimeSec: 515, penaltySeconds: 0, tyre: 'Medium', tyreWear: 70, dnf: true, dnfReason: 'Engine Blowout', dnfLap: 2 },
+    ];
+
+    const restarted = formatRedFlagRestartGrid(grid, {
+      restartFlag: 'Green Flag',
+      trackCondition: 'Dry',
+      lapsRemaining: 12,
+      currentLap: 3,
+      allowRedFlagRepair: true,
+    });
+
+    const repairedCar = restarted.find((d) => d.id === 'd2');
+    const blownCar = restarted.find((d) => d.id === 'd3');
+    assert.equal(repairedCar.dnf, false);
+    assert.equal(repairedCar.repairedUnderRedFlag, true);
+    assert.equal(repairedCar.position, 2); // back of running pack
+    assert.equal(repairedCar.tyre, 'Medium');
+    assert.equal(repairedCar.tyreWear, 100);
+    assert.equal(blownCar.dnf, true);
   });
 });

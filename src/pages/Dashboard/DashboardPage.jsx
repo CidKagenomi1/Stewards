@@ -50,6 +50,14 @@ export default function DashboardPage() {
     exitRaceView,
     togglePauseRace,
     teams,
+    managedTeamId,
+    setDriverPaceMode,
+    setDriverErsMode,
+    triggerDriverPushToPass,
+    requestDriverPitStop,
+    issueTeamOrder,
+    resolvePendingFlagProposal,
+    dismissFlagProposalNotice,
     newsFeed,
     regulations,
     characteristics,
@@ -96,6 +104,14 @@ export default function DashboardPage() {
       exitRaceView: state.exitRaceView,
       togglePauseRace: state.togglePauseRace,
       teams: state.teams,
+      managedTeamId: state.managedTeamId,
+      setDriverPaceMode: state.setDriverPaceMode,
+      setDriverErsMode: state.setDriverErsMode,
+      triggerDriverPushToPass: state.triggerDriverPushToPass,
+      requestDriverPitStop: state.requestDriverPitStop,
+      issueTeamOrder: state.issueTeamOrder,
+      resolvePendingFlagProposal: state.resolvePendingFlagProposal,
+      dismissFlagProposalNotice: state.dismissFlagProposalNotice,
       newsFeed: state.newsFeed,
       regulations: state.regulations,
       characteristics: state.characteristics,
@@ -104,6 +120,7 @@ export default function DashboardPage() {
 
   const selectedCircuit = circuits.find(c => c.id === (raceSetup.circuitId || selectedCircuitId)) || circuits[0];
   const activeTeamsCount = teams.filter(t => t.licenseActive).length;
+  const managedTeam = teams.find((t) => t.id === managedTeamId && t.isOwnedByPlayer) || null;
 
   if (liveRace.isFinished && liveRace.podium) {
     return (
@@ -135,6 +152,15 @@ export default function DashboardPage() {
         resumeFromRedFlag={resumeFromRedFlag}
         callRedFlagFinish={callRedFlagFinish}
         resolveLiveIncident={resolveLiveIncident}
+        managedTeam={managedTeam}
+        regulations={regulations}
+        setDriverPaceMode={setDriverPaceMode}
+        setDriverErsMode={setDriverErsMode}
+        triggerDriverPushToPass={triggerDriverPushToPass}
+        requestDriverPitStop={requestDriverPitStop}
+        issueTeamOrder={issueTeamOrder}
+        resolvePendingFlagProposal={resolvePendingFlagProposal}
+        dismissFlagProposalNotice={dismissFlagProposalNotice}
       />
     );
   }

@@ -20,16 +20,21 @@ import {
 } from '../engine/championshipEngine.js';
 import { createLeagueSlice } from './slices/leagueSlice.js';
 import { createRaceSlice } from './slices/raceSlice.js';
+import {
+  createTeamPrincipalSlice,
+  INITIAL_TEAM_PRINCIPAL_STATE,
+} from './slices/teamPrincipalSlice.js';
 
 export const useRaceManagerStore = create(
   persist(
     (set, get) => ({
       ...createLeagueSlice(set, get),
       ...createRaceSlice(set, get),
+      ...createTeamPrincipalSlice(set, get),
     }),
     {
       name: 'race_manager_save',
-      version: 12,
+      version: 15,
       partialize: (state) => {
         const { circuits: _circuits, ...rest } = state;
         return rest;
@@ -410,6 +415,48 @@ export const useRaceManagerStore = create(
                   weekendRecap: nextState.liveRace.weekendRecap ?? null,
                 }
               : nextState.liveRace,
+          };
+        }
+
+        if (version < 13) {
+          const firstOwnedTeam = (nextState.teams || []).find((t) => t && t.isOwnedByPlayer);
+          nextState = {
+            ...nextState,
+            managedTeamId: nextState.managedTeamId ?? (firstOwnedTeam ? firstOwnedTeam.id : null),
+            teamPrincipalState: {
+              ...INITIAL_TEAM_PRINCIPAL_STATE,
+              ...(nextState.teamPrincipalState || {}),
+            },
+          };
+        }
+
+        if (version < 14) {
+          nextState = {
+            ...nextState,
+            teamPrincipalState: {
+              ...INITIAL_TEAM_PRINCIPAL_STATE,
+              ...(nextState.teamPrincipalState || {}),
+              activeSponsors: Array.isArray(nextState.teamPrincipalState?.activeSponsors)
+                ? nextState.teamPrincipalState.activeSponsors
+                : [],
+            },
+          };
+        }
+
+        if (version < 15) {
+          nextState = {
+            ...nextState,
+            teamPrincipalState: {
+              ...INITIAL_TEAM_PRINCIPAL_STATE,
+              ...(nextState.teamPrincipalState || {}),
+              boardConfidence:
+                typeof nextState.teamPrincipalState?.boardConfidence === 'number'
+                  ? nextState.teamPrincipalState.boardConfidence
+                  : 75,
+              lastProtestRace: nextState.teamPrincipalState?.lastProtestRace ?? -10,
+              lastLobbyRace: nextState.teamPrincipalState?.lastLobbyRace ?? -10,
+              lastPressRound: nextState.teamPrincipalState?.lastPressRound ?? 0,
+            },
           };
         }
 

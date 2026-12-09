@@ -29,6 +29,10 @@ import {
   runOffSeasonDriverMarket,
 } from '../../engine/driverMarketEngine.js';
 import { useRaceTimerStore } from '../useRaceTimerStore.js';
+import {
+  generateSafeFiaSeasonUpdate,
+  isRegulationPackageSafe,
+} from '../../engine/teamPrincipalEngine.js';
 
 export const createLeagueSlice = (set, get) => ({
   // ── League & Commissioner Overview ──
@@ -122,6 +126,17 @@ export const createLeagueSlice = (set, get) => ({
     nextRegulations,
     { vetoUsed = false, changedCount = 0, controversyCount = 0, headline = '', summary = '' } = {}
   ) => {
+    const currentState = get();
+    if (
+      currentState.managedTeamId &&
+      !isRegulationPackageSafe(
+        { ...currentState.regulations, ...nextRegulations },
+        currentState.characteristics
+      )
+    ) {
+      return false;
+    }
+
     set((state) => {
       const repDelta = vetoUsed ? -4 : controversyCount >= 3 ? -1 : 1;
       const nextRep = Math.max(10, Math.min(100, (state.reputation ?? 80) + repDelta));
@@ -151,6 +166,7 @@ export const createLeagueSlice = (set, get) => ({
         ],
       };
     });
+    return true;
   },
 
   saveCustomRegulationPreset: (name, patch) => {
@@ -289,16 +305,43 @@ export const createLeagueSlice = (set, get) => ({
     const team = state.teams.find((t) => t.id === teamId);
     if (!team || team.isOwnedByPlayer || state.funds < team.askingPrice) return false;
 
+    const week = state.racesCompleted + 1;
     const buyTx = {
       id: 'tx_buy_' + Date.now(),
       label: `Akuisisi Franchise Tim: ${team.name}`,
       amount: team.askingPrice,
       type: 'expense',
-      week: state.racesCompleted + 1,
+      week,
+    };
+
+    const takeoverTx = {
+      id: 'tx_tp_takeover_' + Date.now(),
+      label: `Pelantikan Team Principal: ${team.name}`,
+      amount: 0,
+      type: 'income',
+      week,
+    };
+
+    const takeoverNews = {
+      id: 'news_tp_takeover_' + Date.now(),
+      week,
+      headline: `AKUISISI TIM: ${state.commissionerName.toUpperCase()} RESMI MENJADI TEAM PRINCIPAL ${team.name.toUpperCase()}!`,
+      category: 'Teams',
+      content: `Setelah mengakuisisi ${team.name} senilai $${(team.askingPrice / 1_000_000).toFixed(0)}M, bos liga kini merangkap sebagai Team Principal. Markas Team HQ telah dibuka.`,
+    };
+
+    const currentTp = state.teamPrincipalState || {
+      integritySuspicion: 0,
+      raceControlSuspendedRaces: 0,
+      rdQueue: [],
+      rdHistory: [],
+      teamTransactions: [],
+      lastRaceSummary: null,
     };
 
     set({
       funds: state.funds - team.askingPrice,
+      managedTeamId: teamId,
       finances: {
         ...state.finances,
         recentTransactions: [buyTx, ...state.finances.recentTransactions],
@@ -314,6 +357,11 @@ export const createLeagueSlice = (set, get) => ({
             }
           : t
       ),
+      teamPrincipalState: {
+        ...currentTp,
+        teamTransactions: [takeoverTx, ...(currentTp.teamTransactions || [])].slice(0, 40),
+      },
+      newsFeed: [takeoverNews, ...(state.newsFeed || [])],
     });
     return true;
   },
@@ -335,23 +383,45 @@ export const createLeagueSlice = (set, get) => ({
       week: state.racesCompleted + 1,
     };
 
+    const updatedTeams = state.teams.map((t) =>
+      t.id === teamId
+        ? {
+            ...t,
+            isOwnedByPlayer: false,
+            owner: 'Konsorsium Swasta',
+            forSale: true,
+            purchasedAtRace: null,
+          }
+        : t
+    );
+
+    const nextManagedTeamId =
+      state.managedTeamId === teamId
+        ? updatedTeams.find((t) => t.isOwnedByPlayer)?.id || null
+        : state.managedTeamId;
+
+    const currentTp = state.teamPrincipalState || {
+      integritySuspicion: 0,
+      raceControlSuspendedRaces: 0,
+      rdQueue: [],
+      rdHistory: [],
+      teamTransactions: [],
+      lastRaceSummary: null,
+    };
+
     set({
       funds: state.funds + val,
+      managedTeamId: nextManagedTeamId,
       finances: {
         ...state.finances,
         recentTransactions: [sellTx, ...state.finances.recentTransactions],
       },
-      teams: state.teams.map((t) =>
-        t.id === teamId
-          ? {
-              ...t,
-              isOwnedByPlayer: false,
-              owner: 'Konsorsium Swasta',
-              forSale: true,
-              purchasedAtRace: null,
-            }
-          : t
-      ),
+      teams: updatedTeams,
+      teamPrincipalState: {
+        ...currentTp,
+        rdQueue: (currentTp.rdQueue || []).filter((p) => p.teamId !== teamId),
+        activeSponsors: (currentTp.activeSponsors || []).filter((s) => s.teamId !== teamId),
+      },
     });
     return true;
   },
@@ -839,11 +909,29 @@ export const createLeagueSlice = (set, get) => ({
 
     const activeNextTeams = marketResult.teams.filter((t) => t.licenseActive);
 
+    const safeRegResult = state.managedTeamId
+      ? generateSafeFiaSeasonUpdate(state.regulations, state.characteristics)
+      : null;
+    const nextSeasonRegs = safeRegResult ? safeRegResult.nextRegulations : state.regulations;
+    const fiaRegNews =
+      safeRegResult && safeRegResult.changed
+        ? [
+            {
+              id: 'news_fia_safe_reg_' + Date.now(),
+              week: state.racesCompleted + 1,
+              headline: `REGULASI AMAN FIA MUSIM ${nextSeason}: TIDAK ADA ATURAN KONTROVERSIAL`,
+              category: 'Regulasi',
+              content: safeRegResult.summary,
+            },
+          ]
+        : [];
+
     set({
       season: nextSeason,
       calendar: nextCalendar,
       currentRoundIndex: 0,
       seasonFinished: false,
+      regulations: nextSeasonRegs,
       teams: marketResult.teams,
       freeAgents: marketResult.freeAgents,
       transferHistory: [...marketResult.transfers, ...(state.transferHistory || [])].slice(0, 40),
@@ -881,6 +969,7 @@ export const createLeagueSlice = (set, get) => ({
           category: 'Official',
           content: `Setelah penobatan ${topDriver?.name || 'Juara Dunia'} & ${topConstructor?.teamName || 'Juara Konstruktor'} di Musim ${state.season}, kalender Musim ${nextSeason} akan dibuka di ${firstCircuit?.name || 'sirkuit pembuka'}.`,
         },
+        ...fiaRegNews,
         ...marketResult.newsItems,
         ...state.newsFeed,
       ],
