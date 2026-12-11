@@ -3,6 +3,8 @@
  * Synchronizes directly with active championship regulations and strictness.
  */
 
+import { sortConstructorStandings } from './championshipEngine.js';
+
 const STRICTNESS_PROBS = {
   Lenient: 0.22,
   Balanced: 0.45,
@@ -288,4 +290,190 @@ export function generatePostRaceScrutineeringIssues({
   }
 
   return spawned;
+}
+
+/**
+ * Evaluate an autonomous FIA AI verdict for an open scrutineering issue in Team Principal mode.
+ */
+export function evaluateFiaAiScrutineeringDecision(
+  issue,
+  regulations = {},
+  rng = Math.random
+) {
+  const strictness = regulations.scrutineeringStrictness || 'Strict';
+  const severity = issue?.severity || 'Medium';
+
+  let weights;
+  if (strictness === 'Zero-Tolerance' || (strictness === 'Strict' && severity === 'Critical')) {
+    weights = { fine_and_penalty: 0.72, close_loophole: 0.25, ignore_drama: 0.03 };
+  } else if (strictness === 'Strict') {
+    weights = { fine_and_penalty: 0.50, close_loophole: 0.42, ignore_drama: 0.08 };
+  } else if (strictness === 'Balanced') {
+    weights = { fine_and_penalty: 0.32, close_loophole: 0.53, ignore_drama: 0.15 };
+  } else {
+    weights = { fine_and_penalty: 0.15, close_loophole: 0.45, ignore_drama: 0.40 };
+  }
+
+  const r = rng();
+  let decisionType = 'ignore_drama';
+  if (r < weights.fine_and_penalty) {
+    decisionType = 'fine_and_penalty';
+  } else if (r < weights.fine_and_penalty + weights.close_loophole) {
+    decisionType = 'close_loophole';
+  }
+
+  const teamName = issue?.teamName || 'Tim';
+
+  if (decisionType === 'fine_and_penalty') {
+    const fineAmount = Math.max(0, Number(issue?.fineAmount) || 5_000_000);
+    const constructorPointsPenalty = severity === 'Critical' ? 10 : 5;
+    const fineLabel = `$${(fineAmount / 1_000_000).toFixed(1)}M`;
+    return {
+      decisionType,
+      fineAmount,
+      constructorPointsPenalty,
+      repChange: 6,
+      resolvedNotes: `Putusan FIA AI: Sanksi denda ${fineLabel} serta pengurangan ${constructorPointsPenalty} poin konstruktor untuk ${teamName}.`,
+      newsHeadline: `PUTUSAN FIA: ${teamName} Didenda ${fineLabel} & -${constructorPointsPenalty} Poin!`,
+    };
+  }
+
+  if (decisionType === 'close_loophole') {
+    return {
+      decisionType,
+      fineAmount: 0,
+      constructorPointsPenalty: 0,
+      repChange: 3,
+      resolvedNotes: `Putusan FIA AI: Technical Directive diterbitkan untuk menutup celah teknis ${teamName} tanpa denda finansial.`,
+      newsHeadline: `PUTUSAN FIA: Celah Teknis ${teamName} Ditutup via Technical Directive`,
+    };
+  }
+
+  return {
+    decisionType,
+    fineAmount: 0,
+    constructorPointsPenalty: 0,
+    repChange: -2,
+    resolvedNotes: `Putusan FIA AI: Protes ditolak — bukti pelanggaran ${teamName} dinilai tidak mencukupi untuk penalti.`,
+    newsHeadline: `PUTUSAN FIA: Investigasi ${teamName} Ditutup Tanpa Sanksi`,
+  };
+}
+
+/**
+ * Automatically adjudicate all open ('investigating') scrutineering issues via FIA AI.
+ */
+export function resolveOpenScrutineeringIssuesByFia({
+  issues = [],
+  teams = [],
+  constructorStandings = [],
+  regulations = {},
+  week = 1,
+  managedTeamId = null,
+  rng = Math.random,
+} = {}) {
+  let leagueFineRevenue = 0;
+  let repDelta = 0;
+  let resolvedCount = 0;
+  let pointsChanged = false;
+
+  const teamFineDeductions = new Map();
+  const teamPointsDeductions = new Map();
+  const leagueTransactions = [];
+  const managedTeamFineTxs = [];
+  const newsItems = [];
+
+  const nextIssues = (issues || []).map((issue) => {
+    if (!issue || issue.status !== 'investigating') return issue;
+
+    const decision = evaluateFiaAiScrutineeringDecision(issue, regulations, rng);
+    resolvedCount += 1;
+    repDelta += decision.repChange;
+
+    if (decision.fineAmount > 0) {
+      leagueFineRevenue += decision.fineAmount;
+      teamFineDeductions.set(
+        issue.teamId,
+        (teamFineDeductions.get(issue.teamId) || 0) + decision.fineAmount
+      );
+      leagueTransactions.push({
+        id: `tx_fia_scrut_${week}_${issue.id}`,
+        label: `Denda Putusan FIA: ${issue.teamName}`,
+        amount: decision.fineAmount,
+        type: 'income',
+        week,
+      });
+      if (managedTeamId && issue.teamId === managedTeamId) {
+        managedTeamFineTxs.push({
+          id: `tx_tp_fia_scrut_${week}_${issue.id}`,
+          label: `Denda Putusan Scrutineering FIA (${issue.category})`,
+          amount: decision.fineAmount,
+          type: 'expense',
+          week,
+        });
+      }
+    }
+
+    if (decision.constructorPointsPenalty > 0) {
+      pointsChanged = true;
+      teamPointsDeductions.set(
+        issue.teamId,
+        (teamPointsDeductions.get(issue.teamId) || 0) + decision.constructorPointsPenalty
+      );
+    }
+
+    newsItems.push({
+      id: `news_fia_scrut_${week}_${issue.id}`,
+      week,
+      headline: decision.newsHeadline,
+      category: 'Scrutineering',
+      content: decision.resolvedNotes,
+    });
+
+    return {
+      ...issue,
+      status: 'resolved',
+      resolvedBy: 'FIA AI',
+      verdictType: decision.decisionType,
+      resolvedNotes: decision.resolvedNotes,
+    };
+  });
+
+  const nextTeams =
+    teamFineDeductions.size > 0
+      ? (teams || []).map((t) => {
+          const deduction = teamFineDeductions.get(t.id) || 0;
+          if (!deduction) return t;
+          return {
+            ...t,
+            budget: Math.max(0, (t.budget || 0) - deduction),
+          };
+        })
+      : teams;
+
+  const nextStandingsRaw = pointsChanged
+    ? (constructorStandings || []).map((c) => {
+        const ptsPenalty = teamPointsDeductions.get(c.teamId) || 0;
+        if (!ptsPenalty) return c;
+        return {
+          ...c,
+          points: Math.max(0, (c.points || 0) - ptsPenalty),
+        };
+      })
+    : constructorStandings;
+
+  const nextStandings = pointsChanged
+    ? sortConstructorStandings(nextStandingsRaw)
+    : nextStandingsRaw;
+
+  return {
+    issues: nextIssues,
+    teams: nextTeams,
+    constructorStandings: nextStandings,
+    leagueFineRevenue,
+    leagueTransactions,
+    managedTeamFineTxs,
+    newsItems,
+    repDelta,
+    resolvedCount,
+  };
 }

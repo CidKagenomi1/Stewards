@@ -32,6 +32,7 @@ export default function PitWallPanel({
   triggerDriverPushToPass,
   requestDriverPitStop,
   issueTeamOrder,
+  compact = false,
 }) {
   const [feedback, setFeedback] = useState(null); // { ok, text }
 
@@ -101,10 +102,10 @@ export default function PitWallPanel({
 
   return (
     <div
-      className="rm-card-featured"
+      className={`rm-card-featured rm-pitwall-card ${compact ? 'rm-pitwall-card--compact' : ''}`.trim()}
       style={{
-        marginBottom: '16px',
-        padding: '14px 16px',
+        marginBottom: compact ? 0 : '16px',
+        padding: compact ? '10px 12px' : '14px 16px',
         borderLeft: `4px solid ${managedTeam.color || 'var(--rm-red)'}`,
       }}
     >

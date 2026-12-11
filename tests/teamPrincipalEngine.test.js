@@ -27,6 +27,8 @@ import {
   evaluateRaceControlFlagProposal,
   isRegulationPackageSafe,
   generateSafeFiaSeasonUpdate,
+  maybeGenerateMidSeasonFiaDirective,
+  SAFE_FIA_SEASON_DIRECTIVES,
   isFactoryTeam,
   getManufacturerPartOffer,
   getCustomerPartsCatalog,
@@ -411,15 +413,31 @@ describe('teamPrincipalEngine', () => {
       false
     );
 
-    for (let i = 0; i < 4; i += 1) {
+    assert.equal(SAFE_FIA_SEASON_DIRECTIVES.length, 8);
+    for (let i = 0; i < SAFE_FIA_SEASON_DIRECTIVES.length; i += 1) {
       const update = generateSafeFiaSeasonUpdate(
         INITIAL_REGULATIONS,
         INITIAL_CHARACTERISTICS,
-        () => i * 0.24
+        () => i / SAFE_FIA_SEASON_DIRECTIVES.length
       );
       assert.equal(update.changed, true);
       assert.equal(isRegulationPackageSafe(update.nextRegulations, INITIAL_CHARACTERISTICS), true);
     }
+
+    const skippedMid = maybeGenerateMidSeasonFiaDirective(
+      INITIAL_REGULATIONS,
+      INITIAL_CHARACTERISTICS,
+      { probability: 0.28, rng: () => 0.9 }
+    );
+    assert.equal(skippedMid.changed, false);
+
+    const appliedMid = maybeGenerateMidSeasonFiaDirective(
+      INITIAL_REGULATIONS,
+      INITIAL_CHARACTERISTICS,
+      { probability: 0.28, rng: () => 0.1 }
+    );
+    assert.equal(appliedMid.changed, true);
+    assert.equal(isRegulationPackageSafe(appliedMid.nextRegulations, INITIAL_CHARACTERISTICS), true);
   });
 
   it('differentiates Factory vs Privateer R&D and builds sorted manufacturer Customer Parts catalog', () => {

@@ -12,7 +12,10 @@ import {
   calculateGrandPrixFinancials,
   buildTestSessionReport,
 } from '../../engine/regulationModifiers.js';
-import { generatePostRaceScrutineeringIssues } from '../../engine/scrutineeringEngine.js';
+import {
+  generatePostRaceScrutineeringIssues,
+  resolveOpenScrutineeringIssuesByFia,
+} from '../../engine/scrutineeringEngine.js';
 import {
   calculateRaceClassificationPoints,
   applyRaceResultToStandings,
@@ -58,6 +61,7 @@ import {
   PUSH_TO_PASS_QUOTA,
   getRegulationPitWallCapabilities,
   evaluateTeamOrderCompliance,
+  maybeGenerateMidSeasonFiaDirective,
 } from '../../engine/teamPrincipalEngine.js';
 
 let raceUidCounter = 0;
@@ -786,9 +790,14 @@ function buildRaceFinishUpdate(state, updatedDrivers, { isRedFlag = false, wkOve
         description: `Razia pasca-GP ${raceLabel} menemukan komponen terlarang ${caughtItem.name}. Komponen langsung dicabut paksa dan tim dijatuhi denda -$${(
           greyCheck.fineAmount / 1_000_000
         ).toFixed(1)}M!`,
-        status: 'investigating',
+        status: 'resolved',
+        resolvedBy: 'FIA AI',
+        verdictType: 'fine_and_penalty',
         fineAmount: greyCheck.fineAmount,
         reputationImpact: 6,
+        resolvedNotes: `Putusan FIA AI: Komponen ${caughtItem.name} dicabut paksa dan denda -$${(
+          greyCheck.fineAmount / 1_000_000
+        ).toFixed(1)}M telah dipotong dari kas tim.`,
       });
       tpNews.push({
         id: nextUid('news_grey_caught'),
@@ -991,17 +1000,74 @@ function buildRaceFinishUpdate(state, updatedDrivers, { isRedFlag = false, wkOve
       ? [...tpIssues, ...postRaceIssues, ...(state.issues || [])]
       : state.issues;
 
+  let finalIssues = combinedIssues;
+  let finalTeams = updatedTeams;
+  let finalConstructorStandings = standingsUpdate.constructorStandings;
+  let finalFunds = state.funds + totalReward;
+  let finalReputation = nextReputation;
+  let finalRecentTxs = [finishTx, ...state.finances.recentTransactions];
+  let nextRegulations = state.regulations;
+  const fiaNewsItems = [];
+
+  if (managedTeam) {
+    const raceWeek = state.racesCompleted + 1;
+    const fiaScrut = resolveOpenScrutineeringIssuesByFia({
+      issues: combinedIssues,
+      teams: updatedTeams,
+      constructorStandings: standingsUpdate.constructorStandings,
+      regulations: state.regulations,
+      week: raceWeek,
+      managedTeamId: state.managedTeamId,
+    });
+    if (fiaScrut.resolvedCount > 0) {
+      finalIssues = fiaScrut.issues;
+      finalTeams = fiaScrut.teams;
+      finalConstructorStandings = fiaScrut.constructorStandings;
+      finalFunds += fiaScrut.leagueFineRevenue;
+      finalReputation = Math.max(10, Math.min(100, finalReputation + fiaScrut.repDelta));
+      finalRecentTxs = [...fiaScrut.leagueTransactions, ...finalRecentTxs];
+      fiaNewsItems.push(...fiaScrut.newsItems);
+      if (fiaScrut.managedTeamFineTxs.length > 0 && nextTpState) {
+        nextTpState = {
+          ...nextTpState,
+          teamTransactions: [
+            ...fiaScrut.managedTeamFineTxs,
+            ...(nextTpState.teamTransactions || []),
+          ].slice(0, 40),
+        };
+      }
+    }
+
+    if (!isSeasonComplete) {
+      const midSeasonDirective = maybeGenerateMidSeasonFiaDirective(
+        state.regulations,
+        state.characteristics
+      );
+      if (midSeasonDirective.changed) {
+        nextRegulations = midSeasonDirective.nextRegulations;
+        fiaNewsItems.push({
+          id: nextUid('news_fia_mid_reg'),
+          week: raceWeek,
+          headline: 'DIREKTIF REGULASI FIA: PENYESUAIAN NON-KONTROVERSIAL',
+          category: 'Regulasi',
+          content: midSeasonDirective.summary,
+        });
+      }
+    }
+  }
+
   return {
-    funds: state.funds + totalReward,
+    funds: finalFunds,
     racesCompleted: state.racesCompleted + 1,
-    reputation: nextReputation,
+    reputation: finalReputation,
     fans: Math.max(100_000, state.fans + fansGained),
+    regulations: nextRegulations,
     calendar: updatedCalendar,
     currentRoundIndex: isSeasonComplete ? currentIdx : nextRoundIndex,
     seasonFinished: isSeasonComplete,
     driverStandings: standingsUpdate.driverStandings,
-    constructorStandings: standingsUpdate.constructorStandings,
-    teams: updatedTeams,
+    constructorStandings: finalConstructorStandings,
+    teams: finalTeams,
     teamPrincipalState: nextTpState,
     selectedCircuitId: nextCircuit ? nextCircuit.id : state.selectedCircuitId,
     raceSetup: nextCircuit
@@ -1021,10 +1087,10 @@ function buildRaceFinishUpdate(state, updatedDrivers, { isRedFlag = false, wkOve
       : state.raceSetup,
     finances: {
       ...state.finances,
-      recentTransactions: [finishTx, ...state.finances.recentTransactions],
+      recentTransactions: finalRecentTxs,
     },
-    issues: combinedIssues,
-    newsFeed: [...tpNews, ...scrutineeringNews, ...seasonNews, ...state.newsFeed],
+    issues: finalIssues,
+    newsFeed: [...fiaNewsItems, ...tpNews, ...scrutineeringNews, ...seasonNews, ...state.newsFeed],
     liveRace: {
       ...liveRace,
       raceType: 'gp',

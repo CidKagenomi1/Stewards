@@ -7,19 +7,32 @@ import { getActiveScrutineeringTemplates } from '../../engine/scrutineeringEngin
 import { getTeamRecentRaceHistory } from '../../engine/championshipEngine.js';
 
 export default function InvestigationsPage() {
-  const { issues, resolveIssue, regulations, season, calendar, championshipHistory, managedTeamId } =
-    useRaceManagerStore(
-      useShallow((state) => ({
-        issues: state.issues,
-        resolveIssue: state.resolveIssue,
-        regulations: state.regulations,
-        season: state.season,
-        calendar: state.calendar,
-        championshipHistory: state.championshipHistory,
-        managedTeamId: state.managedTeamId,
-      }))
-    );
+  const {
+    issues,
+    resolveIssue,
+    runFiaAiScrutineeringNow,
+    regulations,
+    season,
+    calendar,
+    championshipHistory,
+    managedTeamId,
+  } = useRaceManagerStore(
+    useShallow((state) => ({
+      issues: state.issues,
+      resolveIssue: state.resolveIssue,
+      runFiaAiScrutineeringNow: state.runFiaAiScrutineeringNow,
+      regulations: state.regulations,
+      season: state.season,
+      calendar: state.calendar,
+      championshipHistory: state.championshipHistory,
+      managedTeamId: state.managedTeamId,
+    }))
+  );
   const isTeamPrincipal = Boolean(managedTeamId);
+  const activeIssuesCount = useMemo(
+    () => issues.filter((i) => i.status === 'investigating').length,
+    [issues]
+  );
   const { eligibleTemplates, legalizedRules } = useMemo(
     () => getActiveScrutineeringTemplates(regulations),
     [regulations]
@@ -64,10 +77,20 @@ export default function InvestigationsPage() {
             Pemeriksaan laporan intelijen pengawas teknis, celah aerodinamika abu-abu, dugaan pelanggaran regulasi, dan penetapan sanksi denda.
           </p>
         </div>
-        <div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
           <span className="rm-tag rm-tag-danger">
-            {issues.filter(i => i.status === 'investigating').length} Kasus Aktif
+            {activeIssuesCount} Kasus Aktif
           </span>
+          {isTeamPrincipal && activeIssuesCount > 0 && (
+            <button
+              type="button"
+              className="rm-btn rm-btn-primary"
+              style={{ padding: '6px 12px', fontSize: '12px' }}
+              onClick={() => runFiaAiScrutineeringNow?.()}
+            >
+              Minta Putusan Sidang FIA Sekarang
+            </button>
+          )}
         </div>
       </div>
 
@@ -278,7 +301,12 @@ export default function InvestigationsPage() {
             {/* Putusan */}
             {selectedIssue.status !== 'investigating' ? (
               <div className="rm-resolved-box">
-                <div style={{ fontWeight: 700, marginBottom: '2px' }}>Putusan Resmi Diberlakukan:</div>
+                <div style={{ fontWeight: 700, marginBottom: '2px', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                  <span>Putusan Resmi Diberlakukan:</span>
+                  {selectedIssue.resolvedBy === 'FIA AI' && (
+                    <span className="rm-tag rm-tag-info">Putusan FIA AI</span>
+                  )}
+                </div>
                 <div>{selectedIssue.resolvedNotes}</div>
               </div>
             ) : isTeamPrincipal ? (
@@ -294,9 +322,19 @@ export default function InvestigationsPage() {
                 }}
               >
                 <div style={{ fontWeight: 700, color: 'var(--clr-heading)', marginBottom: '4px' }}>
-                  Mode Team Principal (Hanya Pantau)
+                  Mode Team Principal (Ditangani FIA AI)
                 </div>
-                Kasus sedang ditangani Dewan Pengawas FIA. Selama mengelola tim, Anda tidak memiliki wewenang menjatuhkan tindakan atau denda Scrutineering.
+                <p style={{ margin: '0 0 10px' }}>
+                  Kasus sedang ditangani Dewan Pengawas FIA dan akan diputuskan otomatis usai Grand Prix. Anda juga dapat memicu sidang putusan FIA sekarang.
+                </p>
+                <button
+                  type="button"
+                  className="rm-btn rm-btn-primary"
+                  style={{ padding: '6px 12px', fontSize: '12px' }}
+                  onClick={() => runFiaAiScrutineeringNow?.()}
+                >
+                  Minta Putusan Sidang FIA Sekarang
+                </button>
               </div>
             ) : (
               <div>

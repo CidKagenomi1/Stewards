@@ -1182,6 +1182,56 @@ export const SAFE_FIA_SEASON_DIRECTIVES = [
       };
     },
   },
+  {
+    id: 'safe_pit_speed_limit',
+    buildPatch: (regs = {}) => {
+      const cur = regs.pitLaneSpeedLimitKmh ?? 80;
+      const next = cur === 60 ? 80 : 60;
+      return {
+        patch: { pitLaneSpeedLimitKmh: next },
+        summary: `Direktif Keselamatan Pit Lane: Batas kecepatan pit disetel ke ${next} km/h.`,
+      };
+    },
+  },
+  {
+    id: 'safe_scrutineering_strictness',
+    buildPatch: (regs = {}) => {
+      const cur = regs.scrutineeringStrictness || 'Strict';
+      const next = cur === 'Strict' ? 'Balanced' : 'Strict';
+      return {
+        patch: { scrutineeringStrictness: next },
+        summary: `Kalibrasi Inspeksi Parc Ferme: Ketegasan scrutineering FIA disetel ke mode ${next}.`,
+      };
+    },
+  },
+  {
+    id: 'safe_fuel_flow_tweak',
+    buildPatch: (regs = {}) => {
+      const layout = regs.engineLayout || '';
+      const formula = regs.engineFormula || '';
+      const isElectric = layout === 'Electric' || formula.includes('Electric');
+      const cur = regs.fuelFlowLimitKgH ?? 105;
+      if (isElectric || cur <= 0) {
+        return { patch: null, summary: '' };
+      }
+      const next = cur === 100 ? 105 : 100;
+      return {
+        patch: { fuelFlowLimitKgH: next },
+        summary: `Kalibrasi Sensor Aliran BBM FIA: Batas laju BBM disesuaikan ke ${next} kg/h.`,
+      };
+    },
+  },
+  {
+    id: 'safe_min_weight_tweak',
+    buildPatch: (regs = {}) => {
+      const cur = regs.minCarWeightKg ?? 798;
+      const next = cur === 790 ? 798 : 790;
+      return {
+        patch: { minCarWeightKg: next },
+        summary: `Standar Bobot Sasis FIA: Bobot minimum mobil ditetapkan ke ${next} kg (termasuk pembalap).`,
+      };
+    },
+  },
 ];
 
 /**
@@ -1192,24 +1242,53 @@ export function generateSafeFiaSeasonUpdate(
   characteristics = {},
   rng = Math.random
 ) {
-  const idx = Math.floor(rng() * SAFE_FIA_SEASON_DIRECTIVES.length);
-  const directive = SAFE_FIA_SEASON_DIRECTIVES[idx] || SAFE_FIA_SEASON_DIRECTIVES[0];
-  const { patch, summary } = directive.buildPatch(currentRegulations);
-  const candidate = { ...currentRegulations, ...patch };
+  const total = SAFE_FIA_SEASON_DIRECTIVES.length;
+  const startIdx = Math.floor(rng() * total) % total;
 
-  if (!isRegulationPackageSafe(candidate, characteristics)) {
-    return {
-      nextRegulations: currentRegulations,
-      summary: 'FIA mempertahankan regulasi stabil tanpa perubahan kontroversial.',
-      changed: false,
-    };
+  for (let offset = 0; offset < total; offset += 1) {
+    const directive = SAFE_FIA_SEASON_DIRECTIVES[(startIdx + offset) % total];
+    if (!directive) continue;
+    const { patch, summary } = directive.buildPatch(currentRegulations);
+    if (!patch || typeof patch !== 'object') continue;
+
+    const hasChange = Object.entries(patch).some(
+      ([k, v]) => currentRegulations[k] !== v
+    );
+    if (!hasChange) continue;
+
+    const candidate = { ...currentRegulations, ...patch };
+    if (isRegulationPackageSafe(candidate, characteristics)) {
+      return {
+        nextRegulations: candidate,
+        summary,
+        changed: true,
+      };
+    }
   }
 
   return {
-    nextRegulations: candidate,
-    summary,
-    changed: true,
+    nextRegulations: currentRegulations,
+    summary: 'FIA mempertahankan regulasi stabil tanpa perubahan kontroversial.',
+    changed: false,
   };
+}
+
+/**
+ * Occasionally issue a safe, non-controversial FIA mid-season Technical Directive after a GP.
+ */
+export function maybeGenerateMidSeasonFiaDirective(
+  currentRegulations = {},
+  characteristics = {},
+  { probability = 0.28, rng = Math.random } = {}
+) {
+  if (rng() >= probability) {
+    return {
+      nextRegulations: currentRegulations,
+      summary: '',
+      changed: false,
+    };
+  }
+  return generateSafeFiaSeasonUpdate(currentRegulations, characteristics, rng);
 }
 
 /**

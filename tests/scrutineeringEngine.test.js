@@ -4,6 +4,8 @@ import { INITIAL_REGULATIONS, INITIAL_TEAMS } from '../src/store/initialState.js
 import {
   getActiveScrutineeringTemplates,
   generatePostRaceScrutineeringIssues,
+  evaluateFiaAiScrutineeringDecision,
+  resolveOpenScrutineeringIssuesByFia,
 } from '../src/engine/scrutineeringEngine.js';
 
 describe('scrutineeringEngine', () => {
@@ -99,5 +101,71 @@ describe('scrutineeringEngine', () => {
       rng: () => 0.01,
     });
     assert.equal(capped.length, 0);
+  });
+
+  it('adjudicates open scrutineering issues autonomously via FIA AI', () => {
+    const sampleIssue = {
+      id: 'issue_test_1',
+      teamId: INITIAL_TEAMS[0].id,
+      teamName: INITIAL_TEAMS[0].name,
+      category: 'Celah Regulasi Teknis',
+      severity: 'Critical',
+      fineAmount: 8_000_000,
+      status: 'investigating',
+      resolvedNotes: '',
+    };
+
+    const penaltyVerdict = evaluateFiaAiScrutineeringDecision(
+      sampleIssue,
+      { ...INITIAL_REGULATIONS, scrutineeringStrictness: 'Strict' },
+      () => 0.1
+    );
+    assert.equal(penaltyVerdict.decisionType, 'fine_and_penalty');
+    assert.equal(penaltyVerdict.fineAmount, 8_000_000);
+    assert.equal(penaltyVerdict.constructorPointsPenalty, 10);
+
+    const closeVerdict = evaluateFiaAiScrutineeringDecision(
+      sampleIssue,
+      { ...INITIAL_REGULATIONS, scrutineeringStrictness: 'Strict' },
+      () => 0.8
+    );
+    assert.equal(closeVerdict.decisionType, 'close_loophole');
+    assert.equal(closeVerdict.fineAmount, 0);
+
+    const initialBudget = INITIAL_TEAMS[0].budget;
+    const standings = INITIAL_TEAMS.filter((t) => t.licenseActive).map((t, idx) => ({
+      teamId: t.id,
+      teamName: t.name,
+      points: idx === 0 ? 40 : 20,
+      wins: 0,
+      podiums: 0,
+    }));
+
+    const result = resolveOpenScrutineeringIssuesByFia({
+      issues: [
+        sampleIssue,
+        { id: 'issue_already_closed', teamId: INITIAL_TEAMS[1].id, teamName: INITIAL_TEAMS[1].name, status: 'resolved', resolvedNotes: 'Done' },
+      ],
+      teams: INITIAL_TEAMS,
+      constructorStandings: standings,
+      regulations: { ...INITIAL_REGULATIONS, scrutineeringStrictness: 'Strict' },
+      week: 4,
+      managedTeamId: INITIAL_TEAMS[0].id,
+      rng: () => 0.1,
+    });
+
+    assert.equal(result.resolvedCount, 1);
+    assert.equal(result.issues[0].status, 'resolved');
+    assert.equal(result.issues[0].resolvedBy, 'FIA AI');
+    assert.equal(result.issues[0].verdictType, 'fine_and_penalty');
+    assert.equal(result.leagueFineRevenue, 8_000_000);
+    assert.equal(result.managedTeamFineTxs.length, 1);
+    assert.equal(result.newsItems.length, 1);
+
+    const finedTeam = result.teams.find((t) => t.id === INITIAL_TEAMS[0].id);
+    assert.equal(finedTeam.budget, Math.max(0, initialBudget - 8_000_000));
+
+    const penalizedStanding = result.constructorStandings.find((c) => c.teamId === INITIAL_TEAMS[0].id);
+    assert.equal(penalizedStanding.points, 30);
   });
 });

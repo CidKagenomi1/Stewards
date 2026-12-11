@@ -33,6 +33,7 @@ import {
   generateSafeFiaSeasonUpdate,
   isRegulationPackageSafe,
 } from '../../engine/teamPrincipalEngine.js';
+import { resolveOpenScrutineeringIssuesByFia } from '../../engine/scrutineeringEngine.js';
 
 export const createLeagueSlice = (set, get) => ({
   // ── League & Commissioner Overview ──
@@ -304,6 +305,55 @@ export const createLeagueSlice = (set, get) => ({
         ...state.newsFeed,
       ],
     });
+  },
+
+  runFiaAiScrutineeringNow: () => {
+    const state = get();
+    if (!state.managedTeamId) return { ok: false, resolvedCount: 0 };
+
+    const week = (state.racesCompleted ?? 0) + 1;
+    const fiaScrut = resolveOpenScrutineeringIssuesByFia({
+      issues: state.issues,
+      teams: state.teams,
+      constructorStandings: state.constructorStandings,
+      regulations: state.regulations,
+      week,
+      managedTeamId: state.managedTeamId,
+    });
+
+    if (fiaScrut.resolvedCount === 0) {
+      return { ok: false, resolvedCount: 0 };
+    }
+
+    const nextTpState =
+      fiaScrut.managedTeamFineTxs.length > 0 && state.teamPrincipalState
+        ? {
+            ...state.teamPrincipalState,
+            teamTransactions: [
+              ...fiaScrut.managedTeamFineTxs,
+              ...(state.teamPrincipalState.teamTransactions || []),
+            ].slice(0, 40),
+          }
+        : state.teamPrincipalState;
+
+    set({
+      issues: fiaScrut.issues,
+      teams: fiaScrut.teams,
+      constructorStandings: fiaScrut.constructorStandings,
+      funds: (state.funds ?? 0) + fiaScrut.leagueFineRevenue,
+      reputation: Math.max(10, Math.min(100, (state.reputation ?? 80) + fiaScrut.repDelta)),
+      finances: {
+        ...state.finances,
+        recentTransactions: [
+          ...fiaScrut.leagueTransactions,
+          ...(state.finances?.recentTransactions || []),
+        ],
+      },
+      teamPrincipalState: nextTpState,
+      newsFeed: [...fiaScrut.newsItems, ...(state.newsFeed || [])],
+    });
+
+    return { ok: true, resolvedCount: fiaScrut.resolvedCount };
   },
 
   buyTeam: (teamId) => {
