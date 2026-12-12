@@ -158,7 +158,7 @@ export default function TeamSponsorsTab({
 
             let statusReason = '';
             if (alreadySigned) statusReason = 'Sudah dikontrak.';
-            else if (slotsFull) statusReason = 'Slot sponsor penuh (2/2).';
+            else if (slotsFull) statusReason = `Slot sponsor penuh (${teamSponsors.length}/${MAX_ACTIVE_TEAM_SPONSORS}).`;
             else if (!eligible) {
               statusReason =
                 sp.tier === 4

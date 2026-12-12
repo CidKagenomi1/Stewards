@@ -12,6 +12,7 @@ import {
   evaluateSuspicionDecay,
   getRegulationPitWallCapabilities,
   evaluateTeamOrderCompliance,
+  MAX_ACTIVE_TEAM_SPONSORS,
   TEAM_SPONSOR_CATALOG,
   isSponsorEligibleForTeam,
   evaluateSponsorRacePayouts,
@@ -247,6 +248,7 @@ describe('teamPrincipalEngine', () => {
   });
 
   it('provides 18 unique real-world parody sponsors across 4 tiers and validates eligibility', () => {
+    assert.equal(MAX_ACTIVE_TEAM_SPONSORS > 2, true);
     assert.equal(TEAM_SPONSOR_CATALOG.length, 18);
     const ids = new Set(TEAM_SPONSOR_CATALOG.map((s) => s.id));
     assert.equal(ids.size, 18);

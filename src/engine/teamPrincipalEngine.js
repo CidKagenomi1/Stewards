@@ -482,7 +482,7 @@ export function evaluateTeamOrderCompliance(frontDriver, backDriver, rng = Math.
   };
 }
 
-export const MAX_ACTIVE_TEAM_SPONSORS = 2;
+export const MAX_ACTIVE_TEAM_SPONSORS = 5;
 
 export const TEAM_SPONSOR_CATALOG = [
   // Tier 1 (minAvgPerf: 0)
