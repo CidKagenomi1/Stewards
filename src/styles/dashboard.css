@@ -4130,6 +4130,42 @@
 }
 
 /* ── Pit Wall Panel Mobile Controls ── */
+.rm-pitwall-drivers-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.rm-pitwall-driver-card {
+  background: var(--clr-bg-elevated);
+  border: 1px solid var(--clr-border-subtle);
+  border-radius: var(--rm-radius-sharp);
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.rm-pitwall-driver-card.is-dnf {
+  opacity: 0.6;
+}
+
+.rm-pitwall-driver-name {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--clr-heading);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rm-pitwall-driver-meta {
+  font-size: 11px;
+  color: var(--clr-text-secondary);
+  line-height: 1.3;
+}
+
 .rm-pitwall-row {
   display: flex;
   align-items: center;
@@ -4152,9 +4188,29 @@
 }
 
 .rm-pitwall-btn {
-  padding: 4px 8px;
+  padding: 4px 7px;
+  font-size: 10px;
+  min-width: 28px;
+}
+
+.rm-pw-lbl-short {
+  display: none;
+}
+
+.rm-pitwall-tyre-fold {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.rm-pitwall-tyre-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 8px;
   font-size: 11px;
-  min-width: 32px;
+  min-height: 30px;
 }
 
 .rm-pitwall-cancel {
@@ -4164,37 +4220,63 @@
 }
 
 @media (max-width: 640px) {
+  .rm-pitwall-drivers-grid {
+    gap: 6px;
+  }
+
+  .rm-pitwall-driver-card {
+    padding: 7px 8px;
+    gap: 6px;
+  }
+
+  .rm-pitwall-driver-meta {
+    font-size: 10px;
+  }
+
   .rm-pitwall-row {
     flex-direction: column;
     align-items: stretch;
-    gap: 5px;
+    gap: 3px;
+  }
+
+  .rm-pitwall-label {
+    font-size: 10px;
   }
 
   .rm-pitwall-btn-group {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 6px;
+    gap: 3px;
     width: 100%;
   }
 
   .rm-pitwall-compounds {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 6px;
+    gap: 4px;
     width: 100%;
   }
 
   .rm-pitwall-btn {
-    min-height: 38px;
-    padding: 6px 4px;
-    font-size: 12px;
+    min-height: 30px;
+    padding: 4px 2px;
+    font-size: 10px;
     width: 100%;
+    min-width: 0;
+  }
+
+  .rm-pw-lbl-full {
+    display: none;
+  }
+
+  .rm-pw-lbl-short {
+    display: inline;
   }
 
   .rm-pitwall-cancel {
     grid-column: 1 / -1;
-    min-height: 34px;
-    font-size: 11px;
+    min-height: 28px;
+    font-size: 10px;
   }
 
   /* ── Fase 2 & 3: Archive Modal, PostRace & RaceControl Mobile Polish ── */
@@ -4874,6 +4956,81 @@
 
 
 /* ============================================================
+   Unified HQ Switcher (Team HQ <-> Race Manager HQ)
+   ============================================================ */
+.rm-hq-unified {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.rm-hq-workspace-bar {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  padding: 5px;
+  background: var(--rm-carbon-deep, #0e0e14);
+  border: 1px solid var(--clr-border-subtle);
+  border-radius: var(--rm-radius-control);
+}
+
+.rm-hq-workspace-tab {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid transparent;
+  border-radius: var(--rm-radius-sharp);
+  background: transparent;
+  color: var(--clr-text-secondary);
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 0.16s var(--ease-out), border-color 0.16s var(--ease-out), color 0.16s var(--ease-out);
+}
+
+.rm-hq-workspace-tab:hover {
+  background: var(--rm-red-tint);
+  color: var(--clr-heading);
+}
+
+.rm-hq-workspace-tab.active {
+  background: var(--rm-red);
+  border-color: var(--rm-red);
+  color: #ffffff;
+}
+
+.rm-hq-workspace-tab-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-heading);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.rm-hq-workspace-tab.active .rm-nav-badge {
+  background: #ffffff;
+  color: var(--rm-red);
+}
+
+.rm-hq-workspace-tab-sub {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--clr-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rm-hq-workspace-tab.active .rm-hq-workspace-tab-sub {
+  color: rgba(255, 255, 255, 0.88);
+}
+
+/* ============================================================
    Team Principal Home Weekend Strip (di atas Team HQ pada '/')
    ============================================================ */
 .rm-tp-weekend-strip {
@@ -4911,6 +5068,160 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+/* ============================================================
+   Team HQ Header Tags & Responsive Tabs (Desktop + Mobile Grid)
+   ============================================================ */
+.rm-thq-header-tags {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.rm-thq-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 5px;
+  margin-bottom: 16px;
+  background: var(--rm-carbon-deep, #0e0e14);
+  border: 1px solid var(--clr-border-subtle);
+  border-radius: var(--rm-radius-control);
+}
+
+.rm-thq-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 8px 14px;
+  border: 1px solid transparent;
+  border-radius: var(--rm-radius-sharp);
+  background: transparent;
+  color: var(--clr-text-secondary);
+  font-family: var(--font-heading);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.16s var(--ease-out), border-color 0.16s var(--ease-out), color 0.16s var(--ease-out);
+}
+
+.rm-thq-tab-btn:hover {
+  color: var(--clr-heading);
+  background: var(--rm-red-tint);
+}
+
+.rm-thq-tab-btn.active {
+  background: var(--clr-bg-elevated);
+  border-color: var(--rm-red);
+  color: var(--clr-heading);
+  font-weight: 700;
+}
+
+.rm-thq-tab-btn.active .rm-icon {
+  color: var(--rm-red);
+}
+
+.rm-thq-tab-label-short {
+  display: none;
+}
+
+.rm-thq-tab-badge {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: var(--radius-full);
+  background: var(--clr-bg-card);
+  border: 1px solid var(--clr-border-subtle);
+  color: var(--clr-text-secondary);
+  line-height: 1.4;
+}
+
+.rm-thq-tab-btn.active .rm-thq-tab-badge {
+  background: var(--rm-red);
+  border-color: var(--rm-red);
+  color: #ffffff;
+}
+
+@media (max-width: 768px) {
+  .rm-hq-workspace-tab {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 2px;
+    padding: 8px 10px;
+  }
+
+  .rm-hq-workspace-tab-main {
+    font-size: 13px;
+    gap: 6px;
+  }
+
+  .rm-hq-workspace-tab-sub {
+    font-size: 10px;
+    max-width: 100%;
+  }
+
+  .rm-tp-weekend-strip {
+    padding: 10px 12px;
+    margin-bottom: 12px;
+  }
+
+  .rm-tp-weekend-actions {
+    width: 100%;
+  }
+
+  .rm-tp-weekend-actions .rm-btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+
+  .rm-thq-header-tags {
+    width: 100%;
+    gap: 6px;
+  }
+
+  .rm-thq-header-tags .rm-tag {
+    font-size: 11px;
+    padding: 4px 8px;
+  }
+
+  .rm-thq-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px;
+    padding: 4px;
+  }
+
+  .rm-thq-tab-btn {
+    min-height: 44px;
+    padding: 6px 6px;
+    font-size: 12px;
+    gap: 5px;
+  }
+
+  .rm-thq-tab-label-full {
+    display: none;
+  }
+
+  .rm-thq-tab-label-short {
+    display: inline;
+  }
+
+  .rm-thq-tab-badge {
+    padding: 0 5px;
+    font-size: 10px;
+  }
+}
+
+@media (max-width: 380px) {
+  .rm-thq-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 

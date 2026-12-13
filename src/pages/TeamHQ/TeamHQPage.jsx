@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link, Navigate, useLocation } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { useShallow } from 'zustand/react/shallow';
 import { useRaceManagerStore } from '../../store/useRaceManagerStore.js';
 import Icon from '../../components/common/Icon.jsx';
@@ -33,7 +33,6 @@ import {
 } from '../../engine/rdDesignEngine.js';
 
 export default function TeamHQPage() {
-  const location = useLocation();
   const {
     teams,
     freeAgents,
@@ -107,10 +106,6 @@ export default function TeamHQPage() {
   const ownedTeams = teams.filter((t) => t.isOwnedByPlayer);
   const activeTeam =
     ownedTeams.find((t) => t.id === managedTeamId) || ownedTeams[0] || null;
-
-  if (activeTeam && location.pathname === '/team-hq') {
-    return <Navigate to="/" replace />;
-  }
 
   if (!activeTeam) {
     return (
@@ -264,7 +259,7 @@ export default function TeamHQPage() {
           </div>
         </div>
 
-        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+        <div className="rm-thq-header-tags">
           {ownedTeams.length > 1 && (
             <select
               className="rm-input"
@@ -326,67 +321,70 @@ export default function TeamHQPage() {
       )}
 
       {/* Tabs */}
-      <div className="rm-tabs-bar" role="tablist" aria-label="Menu Markas Team Principal" style={{ marginBottom: '16px' }}>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'overview'}
-          onClick={() => setActiveTab('overview')}
-          className={`rm-tab-btn ${activeTab === 'overview' ? 'active' : ''}`}
-        >
-          <Icon name="shield" size={15} />
-          <span>Overview &amp; Integritas</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'drivers'}
-          onClick={() => setActiveTab('drivers')}
-          className={`rm-tab-btn ${activeTab === 'drivers' ? 'active' : ''}`}
-        >
-          <Icon name="teams" size={15} />
-          <span>Pembalap &amp; Kontrak</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'sponsors'}
-          onClick={() => setActiveTab('sponsors')}
-          className={`rm-tab-btn ${activeTab === 'sponsors' ? 'active' : ''}`}
-        >
-          <Icon name="dollar" size={15} />
-          <span>Sponsor Tim ({teamSponsorCount}/{MAX_ACTIVE_TEAM_SPONSORS})</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'rd'}
-          onClick={() => setActiveTab('rd')}
-          className={`rm-tab-btn ${activeTab === 'rd' ? 'active' : ''}`}
-        >
-          <Icon name="car" size={15} />
-          <span>Pengembangan R&amp;D ({rdQueue.length}/{MAX_CONCURRENT_RD})</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'politics'}
-          onClick={() => setActiveTab('politics')}
-          className={`rm-tab-btn ${activeTab === 'politics' ? 'active' : ''}`}
-        >
-          <Icon name="scrutineering" size={15} />
-          <span>Politik &amp; Kepatuhan</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'finance'}
-          onClick={() => setActiveTab('finance')}
-          className={`rm-tab-btn ${activeTab === 'finance' ? 'active' : ''}`}
-        >
-          <Icon name="finance" size={15} />
-          <span>Kas &amp; Mutasi Tim</span>
-        </button>
+      <div className="rm-thq-tabs" role="tablist" aria-label="Menu Markas Team Principal">
+        {[
+          {
+            id: 'overview',
+            icon: 'shield',
+            label: 'Overview & Integritas',
+            shortLabel: 'Overview',
+            badge: null,
+          },
+          {
+            id: 'drivers',
+            icon: 'teams',
+            label: 'Pembalap & Kontrak',
+            shortLabel: 'Pembalap',
+            badge: null,
+          },
+          {
+            id: 'sponsors',
+            icon: 'dollar',
+            label: 'Sponsor Tim',
+            shortLabel: 'Sponsor',
+            badge: `${teamSponsorCount}/${MAX_ACTIVE_TEAM_SPONSORS}`,
+          },
+          {
+            id: 'rd',
+            icon: 'car',
+            label: 'Pengembangan R&D',
+            shortLabel: 'R&D',
+            badge: `${rdQueue.length}/${MAX_CONCURRENT_RD}`,
+          },
+          {
+            id: 'politics',
+            icon: 'scrutineering',
+            label: 'Politik & Kepatuhan',
+            shortLabel: 'Politik',
+            badge: pressPending ? '!' : null,
+          },
+          {
+            id: 'finance',
+            icon: 'finance',
+            label: 'Kas & Mutasi Tim',
+            shortLabel: 'Kas Tim',
+            badge: null,
+          },
+        ].map((tab) => {
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              onClick={() => setActiveTab(tab.id)}
+              className={`rm-thq-tab-btn ${isActive ? 'active' : ''}`}
+            >
+              <Icon name={tab.icon} size={15} />
+              <span className="rm-thq-tab-label-full">{tab.label}</span>
+              <span className="rm-thq-tab-label-short">{tab.shortLabel}</span>
+              {tab.badge !== null && (
+                <span className="rm-thq-tab-badge">{tab.badge}</span>
+              )}
+            </button>
+          );
+        })}
       </div>
 
       {/* TAB 1: OVERVIEW & INTEGRITAS */}

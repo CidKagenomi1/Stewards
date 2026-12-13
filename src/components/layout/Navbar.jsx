@@ -61,8 +61,8 @@ export default function Navbar() {
   const navLinks = [
     {
       to: '/',
-      label: isTeamPrincipal ? 'Team HQ' : 'Race Control HQ',
-      shortLabel: isRacing ? 'Live GP' : isTeamPrincipal ? 'Team HQ' : 'HQ',
+      label: 'Markas HQ',
+      shortLabel: isRacing ? 'Live GP' : 'Markas HQ',
       iconName: isTeamPrincipal ? 'sliders' : 'race-control',
       badge: isTeamPrincipal && rdQueueCount > 0 ? rdQueueCount : null,
     },
@@ -71,17 +71,6 @@ export default function Navbar() {
     { to: '/regulations', label: 'Buku Regulasi', shortLabel: 'Regulasi', iconName: 'book' },
     { to: '/car-driver-specs', label: 'Karakteristik & Spek', shortLabel: 'Spek', iconName: 'car' },
     { to: '/teams', label: 'Grid Tim & Bursa', shortLabel: 'Tim', iconName: 'teams' },
-    ...(!isTeamPrincipal
-      ? [
-          {
-            to: '/team-hq',
-            label: 'Team HQ',
-            shortLabel: 'Team HQ',
-            iconName: 'sliders',
-            badge: null,
-          },
-        ]
-      : []),
     { to: '/investigations', label: 'Scrutineering', shortLabel: 'Sidang', iconName: 'scrutineering', badge: activeIssuesCount > 0 ? activeIssuesCount : null },
     { to: '/finance', label: isTeamPrincipal ? 'Finansial Tim' : 'Finansial Liga', shortLabel: 'Finansial', iconName: 'finance' },
     { to: '/settings', label: 'Pengaturan', shortLabel: 'Setelan', iconName: 'settings' },
@@ -91,7 +80,7 @@ export default function Navbar() {
   const bottomNavItems = primaryBottomRoutes
     .map((route) => navLinks.find((n) => n.to === route))
     .filter(Boolean);
-  const secondaryRoutesActive = ['/circuits', '/car-driver-specs', '/team-hq', '/investigations', '/finance', '/settings'].includes(
+  const secondaryRoutesActive = ['/circuits', '/car-driver-specs', '/investigations', '/finance', '/settings'].includes(
     location.pathname
   );
 
