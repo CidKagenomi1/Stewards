@@ -1,4 +1,5 @@
 import { getSimulationModifiers } from './regulationModifiers.js';
+import { evaluateTrackMatch } from './rdDesignEngine.js';
 import {
   advanceDynamicWeather,
   getGridHeatModifier,
@@ -35,30 +36,41 @@ export function buildWeekendDriverPool(
   activeTeams = [],
   regulations = {},
   characteristics = {},
-  trackCondition = 'Dry'
+  trackCondition = 'Dry',
+  circuit = null
 ) {
   const teamsList = (activeTeams || []).filter((t) => t.licenseActive !== false);
   if (teamsList.length === 0) return [];
 
   const mods = getSimulationModifiers(regulations, characteristics, trackCondition);
-  const teamCarScores = teamsList.map(
-    (t) =>
+  const teamEvaluations = new Map();
+  const teamCarScores = teamsList.map((t) => {
+    const baseScore =
       ((t.performance?.engine ?? 80) +
         (t.performance?.aero ?? 80) +
         (t.performance?.chassis ?? 80)) /
-      3
-  );
+      3;
+    const trackMatch = circuit ? evaluateTrackMatch(t, circuit, regulations) : null;
+    if (trackMatch) {
+      teamEvaluations.set(t.id, trackMatch);
+    }
+    return baseScore + (trackMatch ? trackMatch.effectiveCarScoreDelta : 0);
+  });
   const avgCarScore =
     teamCarScores.reduce((sum, score) => sum + score, 0) / teamCarScores.length;
 
   const pool = [];
-  teamsList.forEach((team) => {
-    const rawCarScore =
-      ((team.performance?.engine ?? 80) +
-        (team.performance?.aero ?? 80) +
-        (team.performance?.chassis ?? 80)) /
-      3;
+  teamsList.forEach((team, idx) => {
+    const rawCarScore = teamCarScores[idx];
     const carScore = rawCarScore + (avgCarScore - rawCarScore) * (mods.bopCompression ?? 0);
+    const trackMatch = teamEvaluations.get(team.id) || null;
+    const designModifiers = trackMatch
+      ? {
+          tyreWearMult: trackMatch.tyreWearMult,
+          mechDnfMult: trackMatch.mechDnfMult,
+          overtakeBonus: trackMatch.overtakeBonus,
+        }
+      : null;
 
     (team.drivers || []).forEach((driver) => {
       const pace =
@@ -83,6 +95,7 @@ export function buildWeekendDriverPool(
         teamColor: team.color,
         carScore,
         pace,
+        designModifiers,
       });
     });
   });

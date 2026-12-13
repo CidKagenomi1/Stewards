@@ -1,0 +1,518 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  AIRFLOW_MODES,
+  SIDEPOD_DESIGNS,
+  RD_SUBSYSTEMS,
+  MAX_RD_DURATION_RACES,
+  getRegulationDesignAllowances,
+  createCarDesignFromPerformance,
+  evaluateCarDesign,
+  ensureTeamCarDesign,
+  detuneDesignToLegal,
+  quoteDesignRdProject,
+  applyStatToCarDesignDepartment,
+  syncTeamLoopholesWithDesign,
+  classifyCircuitProfile,
+  getRecommendedCarSetup,
+  evaluateTrackMatch,
+} from '../src/engine/rdDesignEngine.js';
+import {
+  createDesignRdProject,
+  advanceTeamRdProjects,
+  evaluateGreyAreaDetection,
+} from '../src/engine/teamPrincipalEngine.js';
+import { buildWeekendDriverPool } from '../src/engine/weekendEngine.js';
+import { INITIAL_TEAMS, INITIAL_REGULATIONS, INITIAL_CHARACTERISTICS } from '../src/store/initialState.js';
+
+describe('rdDesignEngine', () => {
+  it('round-trips legacy 4-stat performance cleanly via createCarDesignFromPerformance', () => {
+    const samplePerf = { engine: 92, aero: 87, reliability: 84, chassis: 89 };
+    const design = createCarDesignFromPerformance(samplePerf);
+    const evaluation = evaluateCarDesign(design, INITIAL_REGULATIONS);
+
+    assert.deepEqual(evaluation.dominantStats, samplePerf);
+    assert.equal(evaluation.aeroBalance.status, 'optimal');
+    assert.equal(evaluation.aeroBalance.penalty, 0);
+  });
+
+  it('computes dominant Aero from front and rear wing angles and penalizes severe imbalance', () => {
+    const balanced = createCarDesignFromPerformance({ engine: 80, aero: 84, reliability: 80, chassis: 80 });
+    const balancedEval = evaluateCarDesign(balanced, INITIAL_REGULATIONS);
+    assert.equal(balancedEval.dominantStats.aero, 84);
+    assert.equal(balancedEval.aeroBalance.penalty, 0);
+
+    const imbalanced = {
+      ...balanced,
+      aero: {
+        frontWingAngle: 92,
+        rearWingAngle: 76,
+      },
+    };
+    const imbalancedEval = evaluateCarDesign(imbalanced, INITIAL_REGULATIONS);
+    assert.equal(imbalancedEval.aeroBalance.status, 'front_heavy');
+    assert.equal(imbalancedEval.aeroBalance.absDiff, 16);
+    assert.ok(imbalancedEval.aeroBalance.penalty > 0);
+    // 92*0.48 + 76*0.52 = 83.68 -> minus penalty -> strictly lower than 84
+    assert.ok(imbalancedEval.dominantStats.aero < 84);
+  });
+
+  it('computes dominant Chassis from airflow mode, ride height, and all 4 sidepod designs', () => {
+    const base = createCarDesignFromPerformance({ engine: 85, aero: 85, reliability: 85, chassis: 85 });
+
+    const inwashEval = evaluateCarDesign(base, INITIAL_REGULATIONS);
+    const outwashEval = evaluateCarDesign(
+      {
+        ...base,
+        chassis: { ...base.chassis, airflowMode: 'outwash' },
+      },
+      INITIAL_REGULATIONS
+    );
+    assert.ok(outwashEval.dominantStats.chassis > inwashEval.dominantStats.chassis);
+    assert.ok(outwashEval.handlingProfile.dirtyAirFactor > inwashEval.handlingProfile.dirtyAirFactor);
+    assert.ok(
+      outwashEval.effectiveAllowances.chassisAirflow < inwashEval.effectiveAllowances.chassisAirflow
+    );
+
+    const sidepodKeys = Object.keys(SIDEPOD_DESIGNS);
+    assert.deepEqual(sidepodKeys.sort(), [
+      'aggressive_undercut',
+      'downwash',
+      'inwash_bathtub',
+      'zeropod',
+    ]);
+
+    const zeropodEval = evaluateCarDesign(
+      {
+        ...base,
+        chassis: { ...base.chassis, sidepodDesign: 'zeropod' },
+      },
+      INITIAL_REGULATIONS
+    );
+    const bathtubEval = evaluateCarDesign(
+      {
+        ...base,
+        chassis: { ...base.chassis, sidepodDesign: 'inwash_bathtub' },
+      },
+      INITIAL_REGULATIONS
+    );
+    const undercutEval = evaluateCarDesign(
+      {
+        ...base,
+        chassis: { ...base.chassis, sidepodDesign: 'aggressive_undercut' },
+      },
+      INITIAL_REGULATIONS
+    );
+
+    assert.ok(zeropodEval.dominantStats.aero > bathtubEval.dominantStats.aero);
+    assert.ok(bathtubEval.dominantStats.reliability > zeropodEval.dominantStats.reliability);
+    assert.ok(undercutEval.dominantStats.chassis > inwashEval.dominantStats.chassis);
+  });
+
+  it('adjusts FIA allowances dynamically when regulations change', () => {
+    const strictAllowances = getRegulationDesignAllowances({
+      ...INITIAL_REGULATIONS,
+      flexiWingToleranceMm: 4,
+      aeroActiveWings: 'Dilarang Sayap Bergerak (Statis)',
+      activeSuspensionAllowed: false,
+      aeroConcept: 'Ground Effect Venturi (Minim Dirty Air)',
+      fuelFlowLimitKgH: 90,
+      scrutineeringStrictness: 'Zero-Tolerance',
+    });
+
+    const openAllowances = getRegulationDesignAllowances({
+      ...INITIAL_REGULATIONS,
+      flexiWingToleranceMm: 18,
+      aeroActiveWings: 'Active Aerodynamics Bebas (Depan & Belakang Dinamis)',
+      activeSuspensionAllowed: true,
+      aeroConcept: 'Open Aero Freedom (Inovasi Terbuka)',
+      engineLayout: 'Open',
+      fuelFlowLimitKgH: 130,
+      rpmLimit: 'Tanpa Batas RPM',
+      scrutineeringStrictness: 'Lenient',
+    });
+
+    assert.ok(openAllowances.frontWingAngle > strictAllowances.frontWingAngle);
+    assert.ok(openAllowances.rearWingAngle > strictAllowances.rearWingAngle);
+    assert.ok(openAllowances.chassisAirflow > strictAllowances.chassisAirflow);
+    assert.ok(openAllowances.rideHeight > strictAllowances.rideHeight);
+    assert.ok(openAllowances.powerUnit > strictAllowances.powerUnit);
+    assert.ok(openAllowances.coolingDurability > strictAllowances.coolingDurability);
+  });
+
+  it('flags Grey Area violations when sub-components exceed FIA allowances and clears them on detune', () => {
+    const base = createCarDesignFromPerformance({ engine: 82, aero: 82, reliability: 82, chassis: 82 });
+    const overDesign = {
+      aero: { frontWingAngle: 94, rearWingAngle: 95 },
+      chassis: {
+        airflowMode: 'outwash',
+        airflowLevel: 92,
+        rideHeight: 96,
+        sidepodDesign: 'zeropod',
+        sidepodLevel: 93,
+      },
+      engine: { powerUnit: 98 },
+      reliability: { coolingDurability: 96 },
+    };
+
+    const overEval = evaluateCarDesign(overDesign, INITIAL_REGULATIONS);
+    assert.equal(overEval.isGreyAreaActive, true);
+    assert.equal(overEval.greyAreaViolations.length, RD_SUBSYSTEMS.length);
+    assert.ok(overEval.totalCompliancePenalty > 0);
+    assert.ok(overEval.estimatedDetectionProb > 0);
+    assert.ok(overEval.handlingProfile.porpoisingRisk > 0);
+
+    // Single sub-component detune leaves other violations intact
+    const partialDetune = detuneDesignToLegal(overDesign, INITIAL_REGULATIONS, 'powerUnit');
+    const partialEval = evaluateCarDesign(partialDetune, INITIAL_REGULATIONS);
+    assert.equal(
+      partialEval.greyAreaViolations.some((v) => v.subId === 'powerUnit'),
+      false
+    );
+    assert.equal(partialEval.isGreyAreaActive, true);
+
+    // Full detune brings every sub-component back to legal spec
+    const fullDetune = detuneDesignToLegal(overDesign, INITIAL_REGULATIONS);
+    const fullEval = evaluateCarDesign(fullDetune, INITIAL_REGULATIONS);
+    assert.equal(fullEval.isGreyAreaActive, false);
+    assert.equal(fullEval.greyAreaViolations.length, 0);
+    assert.equal(fullEval.totalCompliancePenalty, 0);
+    assert.equal(fullEval.estimatedDetectionProb, 0);
+    assert.ok(AIRFLOW_MODES[base.chassis.airflowMode]);
+  });
+
+  it('initializes every team in INITIAL_TEAMS with a valid carDesign matching initial performance', () => {
+    assert.ok(INITIAL_TEAMS.length > 0);
+    for (const team of INITIAL_TEAMS) {
+      assert.ok(team.carDesign, `Expected carDesign on ${team.id}`);
+      const normalized = ensureTeamCarDesign(team);
+      const evalRes = evaluateCarDesign(normalized, INITIAL_REGULATIONS);
+      assert.deepEqual(
+        evalRes.dominantStats,
+        team.performance,
+        `Dominant stats mismatch for ${team.id}`
+      );
+    }
+  });
+
+  it('quotes dynamic Design R&D cost & duration capped at 5 GP across scales', () => {
+    const factoryTeam = {
+      id: 'team_factory_test',
+      name: 'Factory Test',
+      tier: 'Factory',
+      budget: 120_000_000,
+      performance: { engine: 80, aero: 80, reliability: 80, chassis: 80 },
+      carDesign: createCarDesignFromPerformance({ engine: 80, aero: 80, reliability: 80, chassis: 80 }),
+    };
+
+    const emptyQuote = quoteDesignRdProject(factoryTeam, 'aero', { frontWingAngle: 80, rearWingAngle: 80 }, INITIAL_REGULATIONS);
+    assert.equal(emptyQuote.ok, false);
+
+    // Small +2 tweak -> 1 GP
+    const smallQuote = quoteDesignRdProject(factoryTeam, 'aero', { frontWingAngle: 82, rearWingAngle: 80 }, INITIAL_REGULATIONS);
+    assert.equal(smallQuote.ok, true);
+    assert.equal(smallQuote.durationRaces, 1);
+    assert.equal(smallQuote.entersGreyArea, false);
+
+    // Medium +4 -> 2 GP
+    const medQuote = quoteDesignRdProject(factoryTeam, 'aero', { frontWingAngle: 82, rearWingAngle: 82 }, INITIAL_REGULATIONS);
+    assert.equal(medQuote.ok, true);
+    assert.equal(medQuote.durationRaces, 2);
+
+    // Large +6 -> 3 GP
+    const largeQuote = quoteDesignRdProject(factoryTeam, 'aero', { frontWingAngle: 83, rearWingAngle: 83 }, INITIAL_REGULATIONS);
+    assert.equal(largeQuote.ok, true);
+    assert.equal(largeQuote.durationRaces, 3);
+
+    // Heavy +9 -> 4 GP
+    const heavyQuote = quoteDesignRdProject(factoryTeam, 'aero', { frontWingAngle: 85, rearWingAngle: 84 }, INITIAL_REGULATIONS);
+    assert.equal(heavyQuote.ok, true);
+    assert.equal(heavyQuote.durationRaces, 4);
+
+    // Extreme overhaul + philosophy switch + Grey Area push -> hard capped at 5 GP
+    const extremeQuote = quoteDesignRdProject(
+      factoryTeam,
+      'chassis',
+      {
+        airflowMode: 'outwash',
+        airflowLevel: 95,
+        rideHeight: 96,
+        sidepodDesign: 'zeropod',
+        sidepodLevel: 94,
+      },
+      INITIAL_REGULATIONS
+    );
+    assert.equal(extremeQuote.ok, true);
+    assert.equal(extremeQuote.durationRaces, MAX_RD_DURATION_RACES);
+    assert.equal(extremeQuote.durationRaces, 5);
+    assert.equal(extremeQuote.entersGreyArea, true);
+    assert.ok(extremeQuote.departmentViolations.length > 0);
+    assert.ok(extremeQuote.philosophyChanges.length === 2);
+    assert.ok(extremeQuote.cost > heavyQuote.cost);
+  });
+
+  it('enforces Privateer restrictions on Design R&D', () => {
+    const privateerTeam = {
+      id: 'team_priv_test',
+      name: 'Privateer Test',
+      tier: 'Privateer',
+      budget: 50_000_000,
+      performance: { engine: 78, aero: 78, reliability: 78, chassis: 78 },
+      carDesign: createCarDesignFromPerformance({ engine: 78, aero: 78, reliability: 78, chassis: 78 }),
+    };
+
+    const engRes = quoteDesignRdProject(privateerTeam, 'engine', { powerUnit: 79 }, INITIAL_REGULATIONS);
+    assert.equal(engRes.ok, false);
+
+    const bigAero = quoteDesignRdProject(privateerTeam, 'aero', { frontWingAngle: 81, rearWingAngle: 80 }, INITIAL_REGULATIONS);
+    assert.equal(bigAero.ok, false);
+
+    const philoSwitch = quoteDesignRdProject(privateerTeam, 'chassis', { airflowMode: 'outwash' }, INITIAL_REGULATIONS);
+    assert.equal(philoSwitch.ok, false);
+
+    const smallAero = quoteDesignRdProject(privateerTeam, 'aero', { frontWingAngle: 79, rearWingAngle: 79 }, INITIAL_REGULATIONS);
+    assert.equal(smallAero.ok, true);
+    assert.equal(smallAero.durationRaces, 1);
+  });
+
+  it('advances multi-GP Design R&D projects, updates carDesign & dominantStats on success, and keeps unchanged on failure', () => {
+    const team = {
+      id: 'team_adv_test',
+      name: 'Advance Test',
+      tier: 'Factory',
+      budget: 100_000_000,
+      performance: { engine: 80, aero: 80, reliability: 80, chassis: 80 },
+      carDesign: createCarDesignFromPerformance({ engine: 80, aero: 80, reliability: 80, chassis: 80 }),
+    };
+
+    const created = createDesignRdProject(
+      team,
+      'aero',
+      { frontWingAngle: 85, rearWingAngle: 85 },
+      INITIAL_REGULATIONS,
+      1
+    );
+    assert.equal(created.ok, true);
+    assert.equal(created.project.totalRaces, 4);
+
+    // Tick 3 races -> still in queue
+    let queue = [created.project];
+    for (let i = 0; i < 3; i += 1) {
+      const step = advanceTeamRdProjects(team, queue, () => 0.1, INITIAL_REGULATIONS);
+      assert.equal(step.completedReports.length, 0);
+      assert.equal(step.remainingQueue.length, 1);
+      queue = step.remainingQueue;
+    }
+    assert.equal(queue[0].racesRemaining, 1);
+
+    // Failure roll on final GP -> no stat change
+    const failOutcome = advanceTeamRdProjects(team, queue, () => 0.99, INITIAL_REGULATIONS);
+    assert.equal(failOutcome.remainingQueue.length, 0);
+    assert.equal(failOutcome.completedReports[0].failedCorrelation, true);
+    assert.equal(failOutcome.updatedTeam.performance.aero, 80);
+    assert.equal(failOutcome.updatedTeam.carDesign.aero.frontWingAngle, 80);
+
+    // Success roll on final GP -> updates carDesign & derived dominantStat
+    const okOutcome = advanceTeamRdProjects(team, queue, () => 0.1, INITIAL_REGULATIONS);
+    assert.equal(okOutcome.remainingQueue.length, 0);
+    assert.equal(okOutcome.completedReports[0].status, 'completed');
+    assert.equal(okOutcome.completedReports[0].actualGain, 5);
+    assert.equal(okOutcome.updatedTeam.performance.aero, 85);
+    assert.equal(okOutcome.updatedTeam.carDesign.aero.frontWingAngle, 85);
+    assert.equal(okOutcome.updatedTeam.carDesign.aero.rearWingAngle, 85);
+  });
+
+  it('syncs carDesign department on Customer Parts stat update while preserving chassis philosophy', () => {
+    const base = createCarDesignFromPerformance(
+      { engine: 75, aero: 75, reliability: 75, chassis: 75 },
+      { airflowMode: 'outwash', sidepodDesign: 'aggressive_undercut' }
+    );
+    const synced = applyStatToCarDesignDepartment(base, 'chassis', 88);
+    assert.equal(synced.chassis.airflowMode, 'outwash');
+    assert.equal(synced.chassis.sidepodDesign, 'aggressive_undercut');
+
+    const evaluated = evaluateCarDesign(synced, INITIAL_REGULATIONS);
+    assert.equal(evaluated.dominantStats.chassis, 88);
+  });
+
+  it('detects over-allowance carDesign in evaluateGreyAreaDetection and stays clean for legal designs', () => {
+    const legalTeam = {
+      id: 'team_legal',
+      complianceRating: 90,
+      carDesign: createCarDesignFromPerformance({ engine: 82, aero: 82, reliability: 82, chassis: 82 }),
+    };
+    const legalCheck = evaluateGreyAreaDetection(legalTeam, INITIAL_REGULATIONS, () => 0.01);
+    assert.equal(legalCheck.caught, false);
+
+    const greyDesign = createCarDesignFromPerformance({ engine: 82, aero: 82, reliability: 82, chassis: 82 });
+    greyDesign.aero.rearWingAngle = 95; // allowance is 90 under INITIAL_REGULATIONS
+    const greyTeam = {
+      id: 'team_grey',
+      complianceRating: 78,
+      carDesign: greyDesign,
+    };
+
+    const caughtCheck = evaluateGreyAreaDetection(greyTeam, INITIAL_REGULATIONS, () => 0.01);
+    assert.equal(caughtCheck.caught, true);
+    assert.equal(caughtCheck.source, 'rd_design');
+    assert.equal(caughtCheck.violation.subId, 'rearWingAngle');
+    assert.ok(caughtCheck.fineAmount >= 5_500_000);
+
+    const escapedCheck = evaluateGreyAreaDetection(greyTeam, INITIAL_REGULATIONS, () => 0.99);
+    assert.equal(escapedCheck.caught, false);
+    assert.equal(escapedCheck.source, 'rd_design');
+  });
+
+  it('updates complianceRating & activeLoopholes when over-allowance design_rd completes and clears on forced rollback', () => {
+    const team = {
+      id: 'team_compliance_test',
+      name: 'Compliance GP',
+      tier: 'Factory',
+      budget: 100_000_000,
+      complianceRating: 88,
+      activeLoopholes: ['Custom Legacy Note'],
+      performance: { engine: 88, aero: 88, reliability: 88, chassis: 88 },
+      carDesign: createCarDesignFromPerformance({ engine: 88, aero: 88, reliability: 88, chassis: 88 }),
+    };
+
+    const created = createDesignRdProject(
+      team,
+      'aero',
+      { frontWingAngle: 94, rearWingAngle: 88 },
+      INITIAL_REGULATIONS,
+      1
+    );
+    assert.equal(created.ok, true);
+    assert.equal(created.project.entersGreyArea, true);
+
+    const readyProject = { ...created.project, racesRemaining: 1 };
+    const outcome = advanceTeamRdProjects(team, [readyProject], () => 0.05, INITIAL_REGULATIONS);
+
+    assert.equal(outcome.updatedTeam.performance.aero, 91);
+    assert.ok(outcome.updatedTeam.complianceRating < 88);
+    assert.ok(outcome.updatedTeam.activeLoopholes.includes('Custom Legacy Note'));
+    assert.ok(
+      outcome.updatedTeam.activeLoopholes.some((lbl) => lbl.includes('Front Wing'))
+    );
+
+    // Forced rollback on caught component
+    const caught = evaluateGreyAreaDetection(outcome.updatedTeam, INITIAL_REGULATIONS, () => 0.01);
+    assert.equal(caught.caught, true);
+    assert.equal(caught.violation.subId, 'frontWingAngle');
+
+    const rolledBackDesign = detuneDesignToLegal(
+      outcome.updatedTeam.carDesign,
+      INITIAL_REGULATIONS,
+      caught.violation.subId
+    );
+    const rollbackEval = evaluateCarDesign(rolledBackDesign, INITIAL_REGULATIONS);
+    const syncedLoopholes = syncTeamLoopholesWithDesign(
+      outcome.updatedTeam.activeLoopholes,
+      rollbackEval.greyAreaViolations
+    );
+
+    assert.equal(rollbackEval.isGreyAreaActive, false);
+    assert.equal(rollbackEval.greyAreaViolations.length, 0);
+    assert.equal(rollbackEval.dominantStats.aero, 89); // (90*0.48 + 88*0.52) = 88.96 -> 89
+    assert.deepEqual(syncedLoopholes, ['Custom Legacy Note']);
+  });
+
+  it('classifies circuit profiles and computes bounded Track Match + recommended Car Setup', () => {
+    const monza = {
+      id: 'monza',
+      name: 'Autodromo Nazionale Monza',
+      type: 'Temple of Speed',
+      characteristics: 'Ultra High Speed, Heavy Braking Chicanes, Slipstream Battles',
+      turns: 11,
+      lengthKm: 5.793,
+    };
+    const monaco = {
+      id: 'monaco',
+      name: 'Circuit de Monaco',
+      type: 'Street Circuit',
+      characteristics: 'Tight Twisty Corners, High Downforce, Bumpy Street Asphalt',
+      turns: 19,
+      lengthKm: 3.337,
+    };
+    const silverstone = {
+      id: 'silverstone',
+      name: 'Silverstone Circuit',
+      type: 'Permanent Road Course',
+      characteristics: 'Fast Flowing Corners',
+      turns: 18,
+      lengthKm: 5.891,
+    };
+
+    assert.equal(classifyCircuitProfile(monza).archetype, 'high_speed');
+    assert.equal(classifyCircuitProfile(monaco).archetype, 'high_downforce');
+    assert.equal(classifyCircuitProfile(silverstone).archetype, 'balanced');
+
+    const zeropodTeam = {
+      id: 'team_setup_test',
+      performance: { engine: 85, aero: 85, reliability: 85, chassis: 85 },
+      carDesign: createCarDesignFromPerformance(
+        { engine: 85, aero: 85, reliability: 85, chassis: 85 },
+        { airflowMode: 'inwash', sidepodDesign: 'zeropod' }
+      ),
+    };
+
+    const recMonza = getRecommendedCarSetup(zeropodTeam.carDesign, monza, INITIAL_REGULATIONS);
+    const monzaGood = evaluateTrackMatch(zeropodTeam, monza, INITIAL_REGULATIONS, recMonza);
+    const monzaBad = evaluateTrackMatch(zeropodTeam, monza, INITIAL_REGULATIONS, {
+      wingTrim: 3,
+      rideHeightTrim: 2,
+      coolingTrim: 2,
+    });
+
+    assert.ok(monzaGood.effectiveCarScoreDelta >= -2.5 && monzaGood.effectiveCarScoreDelta <= 2.5);
+    assert.ok(monzaBad.effectiveCarScoreDelta >= -2.5 && monzaBad.effectiveCarScoreDelta <= 2.5);
+    assert.ok(monzaGood.effectiveCarScoreDelta > monzaBad.effectiveCarScoreDelta);
+    assert.ok(monzaGood.effectiveRating > monzaBad.effectiveRating);
+
+    const recMonaco = getRecommendedCarSetup(zeropodTeam.carDesign, monaco, INITIAL_REGULATIONS);
+    const monacoGood = evaluateTrackMatch(zeropodTeam, monaco, INITIAL_REGULATIONS, recMonaco);
+    const monacoBad = evaluateTrackMatch(zeropodTeam, monaco, INITIAL_REGULATIONS, {
+      wingTrim: -3,
+      rideHeightTrim: -2,
+      coolingTrim: 0,
+    });
+
+    assert.ok(monacoGood.effectiveCarScoreDelta > monacoBad.effectiveCarScoreDelta);
+    assert.ok(monacoBad.tyreWearMult > monacoGood.tyreWearMult);
+  });
+
+  it('applies Track Match effectiveCarScoreDelta and designModifiers in buildWeekendDriverPool', () => {
+    const monza = {
+      id: 'monza',
+      name: 'Autodromo Nazionale Monza',
+      type: 'Temple of Speed',
+      characteristics: 'Ultra High Speed, Slipstream Battles',
+      turns: 11,
+      lengthKm: 5.793,
+    };
+    const baseTeam = INITIAL_TEAMS[0];
+    const tunedTeam = {
+      ...baseTeam,
+      carSetup: { wingTrim: -2, rideHeightTrim: -1, coolingTrim: -1 },
+    };
+    const mistunedTeam = {
+      ...baseTeam,
+      id: 'team_mistuned',
+      drivers: baseTeam.drivers.map((d) => ({ ...d, id: `${d.id}_mis` })),
+      carSetup: { wingTrim: 3, rideHeightTrim: 2, coolingTrim: 2 },
+    };
+
+    const pool = buildWeekendDriverPool(
+      [tunedTeam, mistunedTeam],
+      INITIAL_REGULATIONS,
+      INITIAL_CHARACTERISTICS,
+      'Dry',
+      monza
+    );
+    const tunedDriver = pool.find((d) => d.teamId === tunedTeam.id);
+    const mistunedDriver = pool.find((d) => d.teamId === mistunedTeam.id);
+
+    assert.ok(tunedDriver.designModifiers);
+    assert.ok(tunedDriver.carScore > mistunedDriver.carScore);
+  });
+});

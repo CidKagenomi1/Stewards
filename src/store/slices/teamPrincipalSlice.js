@@ -15,6 +15,7 @@ import {
   RD_DEPARTMENTS,
   TEAM_SPONSOR_CATALOG,
   createRdProject,
+  createDesignRdProject,
   clampSuspicion,
   getTeamAvgPerformance,
   isSponsorEligibleForTeam,
@@ -26,6 +27,17 @@ import {
   getManufacturerPartOffer,
 } from '../../engine/teamPrincipalEngine.js';
 import { ensureTeamHasTwoDrivers } from '../../engine/driverMarketEngine.js';
+import {
+  ensureTeamCarDesign,
+  evaluateCarDesign,
+  detuneDesignToLegal,
+  syncTeamLoopholesWithDesign,
+  applyStatToCarDesignDepartment,
+  RD_DETUNE_COST_PER_COMPONENT,
+  RD_DETUNE_MAX_COST,
+  DEFAULT_CAR_SETUP,
+  normalizeCarSetup,
+} from '../../engine/rdDesignEngine.js';
 
 export const INITIAL_TEAM_PRINCIPAL_STATE = {
   integritySuspicion: 0,
@@ -43,6 +55,67 @@ export const INITIAL_TEAM_PRINCIPAL_STATE = {
 
 function getDeptLabel(department) {
   return RD_DEPARTMENTS.find((d) => d.id === department)?.label || department;
+}
+
+function validateRdQueueSlot(state, department) {
+  const team = (state.teams || []).find(
+    (t) => t.id === state.managedTeamId && t.isOwnedByPlayer
+  );
+  if (!team) {
+    return { ok: false, reason: 'Tidak ada tim milik Anda yang aktif dikelola.' };
+  }
+  const tp = state.teamPrincipalState || INITIAL_TEAM_PRINCIPAL_STATE;
+  const activeTeamQueue = (tp.rdQueue || []).filter((p) => p.teamId === team.id);
+  if (activeTeamQueue.length >= MAX_CONCURRENT_RD) {
+    return { ok: false, reason: `Maksimal ${MAX_CONCURRENT_RD} proyek R&D aktif secara bersamaan.` };
+  }
+  if (activeTeamQueue.some((p) => p.department === department)) {
+    return {
+      ok: false,
+      reason: `Departemen ${getDeptLabel(department)} sedang menjalankan proyek R&D.`,
+    };
+  }
+  return { ok: true, team, tp };
+}
+
+function commitRdProject(state, set, team, tp, department, project) {
+  if ((team.budget || 0) < project.cost) {
+    return { ok: false, reason: 'Kas operasional tim tidak mencukupi untuk proyek R&D ini.' };
+  }
+
+  const week = (state.racesCompleted || 0) + 1;
+  const tx = {
+    id: `tx_rd_${Date.now()}`,
+    label: `R&D ${getDeptLabel(department)} (${project.label})`,
+    amount: project.cost,
+    type: 'expense',
+    week,
+  };
+
+  const greyNote = project.entersGreyArea
+    ? ' Proyek ini mendorong desain melewati batas allowance FIA (Zona Grey Area).'
+    : '';
+  const newsItem = {
+    id: `news_rd_start_${Date.now()}`,
+    week,
+    headline: `PROYEK R&D DIMULAI: ${team.name.toUpperCase()} FOKUS KE ${getDeptLabel(department).toUpperCase()}`,
+    category: project.entersGreyArea ? 'Scrutineering' : 'Teams',
+    content: `${team.name} mengalokasikan $${(project.cost / 1_000_000).toFixed(1)}M untuk ${project.label} (${project.totalRaces} seri balapan).${greyNote}`,
+  };
+
+  set({
+    teams: (state.teams || []).map((t) =>
+      t.id === team.id ? { ...t, budget: (t.budget || 0) - project.cost } : t
+    ),
+    teamPrincipalState: {
+      ...tp,
+      rdQueue: [...(tp.rdQueue || []), project],
+      teamTransactions: [tx, ...(tp.teamTransactions || [])].slice(0, 40),
+    },
+    newsFeed: [newsItem, ...(state.newsFeed || [])],
+  });
+
+  return { ok: true, project };
 }
 
 export const createTeamPrincipalSlice = (set, get) => ({
@@ -63,61 +136,33 @@ export const createTeamPrincipalSlice = (set, get) => ({
 
   startRdProject: (department, packageId) => {
     const state = get();
-    const team = (state.teams || []).find(
-      (t) => t.id === state.managedTeamId && t.isOwnedByPlayer
+    const slot = validateRdQueueSlot(state, department);
+    if (!slot.ok) return slot;
+
+    const created = createRdProject(slot.team, department, packageId, state.racesCompleted || 0);
+    if (!created.ok) return created;
+
+    return commitRdProject(state, set, slot.team, slot.tp, department, created.project);
+  },
+
+  applyDesignRdProject: (department, targetDepartmentDesign) => {
+    const state = get();
+    const slot = validateRdQueueSlot(state, department);
+    if (!slot.ok) return slot;
+
+    const created = createDesignRdProject(
+      slot.team,
+      department,
+      targetDepartmentDesign,
+      state.regulations || {},
+      state.racesCompleted || 0
     );
-    if (!team) {
-      return { ok: false, reason: 'Tidak ada tim milik Anda yang aktif dikelola.' };
-    }
+    if (!created.ok) return created;
 
-    const tp = state.teamPrincipalState || INITIAL_TEAM_PRINCIPAL_STATE;
-    const activeTeamQueue = (tp.rdQueue || []).filter((p) => p.teamId === team.id);
-    if (activeTeamQueue.length >= MAX_CONCURRENT_RD) {
-      return { ok: false, reason: `Maksimal ${MAX_CONCURRENT_RD} proyek R&D aktif secara bersamaan.` };
-    }
-    if (activeTeamQueue.some((p) => p.department === department)) {
-      return { ok: false, reason: `Departemen ${getDeptLabel(department)} sedang menjalankan proyek R&D.` };
-    }
+    const committed = commitRdProject(state, set, slot.team, slot.tp, department, created.project);
+    if (!committed.ok) return committed;
 
-    const created = createRdProject(team, department, packageId, state.racesCompleted || 0);
-    if (!created.ok) {
-      return created;
-    }
-
-    const { project } = created;
-    if ((team.budget || 0) < project.cost) {
-      return { ok: false, reason: 'Kas operasional tim tidak mencukupi untuk proyek R&D ini.' };
-    }
-
-    const tx = {
-      id: `tx_rd_${Date.now()}`,
-      label: `R&D ${getDeptLabel(department)} (${project.label})`,
-      amount: project.cost,
-      type: 'expense',
-      week: (state.racesCompleted || 0) + 1,
-    };
-
-    const newsItem = {
-      id: `news_rd_start_${Date.now()}`,
-      week: (state.racesCompleted || 0) + 1,
-      headline: `PROYEK R&D DIMULAI: ${team.name.toUpperCase()} FOKUS KE ${getDeptLabel(department).toUpperCase()}`,
-      category: 'Teams',
-      content: `${team.name} mengalokasikan $${(project.cost / 1_000_000).toFixed(1)}M untuk ${project.label} (${project.totalRaces} seri balapan).`,
-    };
-
-    set({
-      teams: (state.teams || []).map((t) =>
-        t.id === team.id ? { ...t, budget: (t.budget || 0) - project.cost } : t
-      ),
-      teamPrincipalState: {
-        ...tp,
-        rdQueue: [...(tp.rdQueue || []), project],
-        teamTransactions: [tx, ...(tp.teamTransactions || [])].slice(0, 40),
-      },
-      newsFeed: [newsItem, ...(state.newsFeed || [])],
-    });
-
-    return { ok: true, project };
+    return { ...committed, quote: created.quote };
   },
 
   cancelRdProject: (projectId) => {
@@ -884,6 +929,99 @@ export const createTeamPrincipalSlice = (set, get) => ({
     return { ok: true, item };
   },
 
+  detuneCarDesignToLegal: (subId = null) => {
+    const state = get();
+    const team = (state.teams || []).find(
+      (t) => t.id === state.managedTeamId && t.isOwnedByPlayer
+    );
+    if (!team) {
+      return { ok: false, reason: 'Tidak ada tim milik Anda yang aktif dikelola.' };
+    }
+
+    const regulations = state.regulations || {};
+    const currentDesign = ensureTeamCarDesign(team);
+    const currentEval = evaluateCarDesign(currentDesign, regulations);
+    const targetViolations = subId
+      ? currentEval.greyAreaViolations.filter((v) => v.subId === subId)
+      : currentEval.greyAreaViolations;
+
+    if (targetViolations.length === 0) {
+      return { ok: false, reason: 'Komponen sudah berada di dalam batas allowance legal FIA.' };
+    }
+
+    const cost = Math.min(
+      RD_DETUNE_MAX_COST,
+      targetViolations.length * RD_DETUNE_COST_PER_COMPONENT
+    );
+    if ((team.budget || 0) < cost) {
+      return { ok: false, reason: 'Kas operasional tim tidak mencukupi untuk detune ke spek legal.' };
+    }
+
+    const nextDesign = detuneDesignToLegal(currentDesign, regulations, subId);
+    const nextEval = evaluateCarDesign(nextDesign, regulations);
+    const restoredCompliance = targetViolations.reduce(
+      (sum, v) => sum + (v.compliancePenalty || 0),
+      0
+    );
+    const nextCompliance = Math.min(95, (team.complianceRating ?? 85) + restoredCompliance);
+    const nextLoopholes = syncTeamLoopholesWithDesign(
+      team.activeLoopholes || [],
+      nextEval.greyAreaViolations
+    );
+
+    const week = (state.racesCompleted || 0) + 1;
+    const tp = state.teamPrincipalState || INITIAL_TEAM_PRINCIPAL_STATE;
+    const targetNames = targetViolations.map((v) => v.label).join(', ');
+
+    const tx = {
+      id: `tx_rd_detune_${Date.now()}`,
+      label: `Detune ke Spek Legal FIA: ${targetNames}`,
+      amount: cost,
+      type: 'expense',
+      week,
+    };
+
+    const newsItem = {
+      id: `news_rd_detune_${Date.now()}`,
+      week,
+      headline: `PENYESUAIAN TEKNIS: ${team.name.toUpperCase()} DETUNE KOMPONEN KE SPEK LEGAL`,
+      category: 'Scrutineering',
+      content: `${team.name} menurunkan spek ${targetNames} kembali ke batas allowance legal FIA (-$${(
+        cost / 1_000_000
+      ).toFixed(1)}M).`,
+    };
+
+    set({
+      teams: (state.teams || []).map((t) =>
+        t.id === team.id
+          ? {
+              ...t,
+              budget: (t.budget || 0) - cost,
+              carDesign: nextDesign,
+              performance: {
+                ...(t.performance || {}),
+                ...nextEval.dominantStats,
+              },
+              complianceRating: nextCompliance,
+              activeLoopholes: nextLoopholes,
+            }
+          : t
+      ),
+      teamPrincipalState: {
+        ...tp,
+        teamTransactions: [tx, ...(tp.teamTransactions || [])].slice(0, 40),
+      },
+      newsFeed: [newsItem, ...(state.newsFeed || [])],
+    });
+
+    return {
+      ok: true,
+      detunedCount: targetViolations.length,
+      cost,
+      dominantStats: nextEval.dominantStats,
+    };
+  },
+
   fileRivalProtest: (rivalTeamId) => {
     const state = get();
     const team = (state.teams || []).find(
@@ -1186,6 +1324,11 @@ export const createTeamPrincipalSlice = (set, get) => ({
               ...(t.performance || {}),
               [department]: offer.customerSpecStat,
             },
+            carDesign: applyStatToCarDesignDepartment(
+              ensureTeamCarDesign(t),
+              department,
+              offer.customerSpecStat
+            ),
             partSuppliers: {
               ...(t.partSuppliers || {}),
               [department]: {
@@ -1214,5 +1357,28 @@ export const createTeamPrincipalSlice = (set, get) => ({
     });
 
     return { ok: true, offer };
+  },
+
+  updateTeamCarSetup: (setupPatch = {}) => {
+    const state = get();
+    const team = (state.teams || []).find(
+      (t) => t.id === state.managedTeamId && t.isOwnedByPlayer
+    );
+    if (!team) {
+      return { ok: false, reason: 'Tidak ada tim milik Anda yang aktif dikelola.' };
+    }
+
+    const nextSetup = normalizeCarSetup({
+      ...(team.carSetup || DEFAULT_CAR_SETUP),
+      ...(setupPatch && typeof setupPatch === 'object' ? setupPatch : {}),
+    });
+
+    set({
+      teams: (state.teams || []).map((t) =>
+        t.id === team.id ? { ...t, carSetup: nextSetup } : t
+      ),
+    });
+
+    return { ok: true, carSetup: nextSetup };
   },
 });

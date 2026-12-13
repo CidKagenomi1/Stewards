@@ -2,13 +2,17 @@ import React, { useState } from 'react';
 import TeamLogo from '../../../components/common/TeamLogo.jsx';
 import { formatCompactCurrency } from '../../../utils/formatters.js';
 import {
-  GREY_AREA_CATALOG,
-  GREY_AREA_DECOMMISSION_COST,
   RIVAL_PROTEST_COST,
   REGULATION_LOBBY_COST,
   POLITICS_COOLDOWN_RACES,
   REGULATION_LOBBY_TOPICS,
 } from '../../../engine/teamPrincipalEngine.js';
+import {
+  ensureTeamCarDesign,
+  evaluateCarDesign,
+  RD_DETUNE_COST_PER_COMPONENT,
+  RD_DETUNE_MAX_COST,
+} from '../../../engine/rdDesignEngine.js';
 
 export default function PoliticsGreyAreaTab({
   activeTeam,
@@ -16,16 +20,23 @@ export default function PoliticsGreyAreaTab({
   regulations,
   racesCompleted,
   teamPrincipalState,
-  installGreyArea,
-  decommissionGreyArea,
+  detuneCarDesignToLegal,
+  onOpenRdTab,
   fileRivalProtest,
   lobbyRegulationChange,
   onFeedback,
 }) {
   const [selectedRivalId, setSelectedRivalId] = useState('');
 
-  const activeGreyIds = activeTeam.activeGreyAreas || [];
+  const designEval = evaluateCarDesign(ensureTeamCarDesign(activeTeam), regulations);
+  const violations = designEval.greyAreaViolations || [];
   const complianceRating = activeTeam.complianceRating ?? 85;
+  const detectionPct = Math.round((designEval.estimatedDetectionProb || 0) * 100);
+  const fullDetuneCost = Math.min(
+    RD_DETUNE_MAX_COST,
+    violations.length * RD_DETUNE_COST_PER_COMPONENT
+  );
+
   const rivalTeams = (teams || []).filter((t) => t.id !== activeTeam.id && t.licenseActive);
   const chosenRivalId = selectedRivalId || rivalTeams[0]?.id || '';
 
@@ -38,25 +49,13 @@ export default function PoliticsGreyAreaTab({
     POLITICS_COOLDOWN_RACES - ((racesCompleted || 0) - (teamPrincipalState.lastLobbyRace ?? -10))
   );
 
-  const handleInstallGrey = (item) => {
-    const res = installGreyArea(item.id);
+  const handleDetune = (subId = null, label = 'Semua komponen') => {
+    const res = detuneCarDesignToLegal(subId);
     if (res.ok) {
       onFeedback({
         ok: true,
-        text: `${item.name} terpasang permanen di mobil! Waspadai razia Scrutineering pasca-GP.`,
-      });
-    } else {
-      onFeedback({ ok: false, text: res.reason });
-    }
-  };
-
-  const handleDecommissionGrey = (item) => {
-    const res = decommissionGreyArea(item.id);
-    if (res.ok) {
-      onFeedback({
-        ok: true,
-        text: `${item.name} berhasil dibongkar kembali ke spesifikasi legal (-${formatCompactCurrency(
-          GREY_AREA_DECOMMISSION_COST
+        text: `${label} berhasil diturunkan ke batas allowance legal FIA (-${formatCompactCurrency(
+          res.cost
         )}).`,
       });
     } else {
@@ -90,84 +89,133 @@ export default function PoliticsGreyAreaTab({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-      {/* Grey Area Lab */}
+      {/* R&D Design Compliance Monitor */}
       <div className="rm-card-featured">
         <div className="rm-section-head">
-          <h2 className="rm-section-title">GREY AREA LAB (CELAH REGULASI TEKNIS)</h2>
+          <h2 className="rm-section-title">MONITOR KEPATUHAN DESAIN R&amp;D (GREY AREA FIA)</h2>
           <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-            <span className={`rm-tag ${complianceRating >= 75 ? 'rm-tag-success' : complianceRating >= 55 ? 'rm-tag-warning' : 'rm-tag-danger'}`}>
+            <span
+              className={`rm-tag ${
+                complianceRating >= 75
+                  ? 'rm-tag-success'
+                  : complianceRating >= 55
+                  ? 'rm-tag-warning'
+                  : 'rm-tag-danger'
+              }`}
+            >
               Kepatuhan Teknis: {complianceRating}/100
             </span>
-            <span className="rm-tag rm-tag-purple">Terpasang: {activeGreyIds.length}</span>
+            <span className={`rm-tag ${violations.length > 0 ? 'rm-tag-danger' : 'rm-tag-success'}`}>
+              Over-Allowance: {violations.length}
+            </span>
+            <span className={`rm-tag ${detectionPct > 0 ? 'rm-tag-warning' : 'rm-tag-info'}`}>
+              Risiko Razia Pasca-GP: {detectionPct}%
+            </span>
           </div>
         </div>
+
         <p style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', marginBottom: '12px', lineHeight: 1.5 }}>
-          Inovasi abu-abu memberikan lonjakan performa instan, tetapi tetap <strong>aktif permanen</strong> di mobil hingga terciduk razia Scrutineering FIA (denda &amp; pencabutan paksa) atau Anda bongkar secara manual ke spek legal ({formatCompactCurrency(GREY_AREA_DECOMMISSION_COST)}).
+          Zona <strong>Grey Area</strong> kini terintegrasi langsung ke sistem riset R&amp;D: mendorong desain sub-komponen melewati batas <strong>Allowance FIA</strong> memberikan dorongan performa ekstra, tetapi memicu risiko razia Scrutineering pasca-GP (denda &amp; <em>forced rollback</em> ke spek legal).
         </p>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))', gap: '12px' }}>
-          {GREY_AREA_CATALOG.map((item) => {
-            const isInstalled = activeGreyIds.includes(item.id);
-            const canAffordInstall = (activeTeam.budget ?? 0) >= item.cost;
-            const canAffordDecommission = (activeTeam.budget ?? 0) >= GREY_AREA_DECOMMISSION_COST;
-            const boostSummary = Object.entries(item.statBoosts)
-              .map(([k, v]) => `+${v} ${k.toUpperCase()}`)
-              .join(', ');
+        {violations.length === 0 ? (
+          <div
+            style={{
+              background: 'var(--clr-bg-elevated)',
+              border: '1px solid var(--clr-status-green)',
+              borderRadius: 'var(--rm-radius-sharp)',
+              padding: '14px',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: '12px',
+            }}
+          >
+            <div>
+              <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--clr-status-green)', marginBottom: '4px' }}>
+                100% Spek Legal FIA — Tidak Ada Komponen Over-Allowance
+              </div>
+              <div style={{ fontSize: '12px', color: 'var(--clr-text-secondary)' }}>
+                Seluruh sub-komponen Aero, Sasis, Mesin, dan Pendinginan berada dalam batas toleransi regulasi saat ini.
+              </div>
+            </div>
+            {onOpenRdTab && (
+              <button
+                type="button"
+                className="rm-btn rm-btn-outline"
+                onClick={onOpenRdTab}
+                style={{ padding: '7px 12px', fontSize: '12px', whiteSpace: 'nowrap' }}
+              >
+                Buka Pengembangan R&amp;D
+              </button>
+            )}
+          </div>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 290px), 1fr))', gap: '10px' }}>
+              {violations.map((v) => {
+                const canAffordOne = (activeTeam.budget ?? 0) >= RD_DETUNE_COST_PER_COMPONENT;
+                return (
+                  <div
+                    key={v.subId}
+                    style={{
+                      background: 'var(--clr-bg-elevated)',
+                      border: '1px solid var(--clr-status-red)',
+                      borderRadius: 'var(--rm-radius-sharp)',
+                      padding: '12px',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      justifyContent: 'space-between',
+                      gap: '10px',
+                    }}
+                  >
+                    <div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
+                        <strong style={{ fontSize: '13px', color: 'var(--clr-heading)' }}>{v.label}</strong>
+                        <span className="rm-tag rm-tag-danger">+{v.excess} Over-Allowance</span>
+                      </div>
+                      <div style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', marginBottom: '4px' }}>
+                        Level Saat Ini: <strong style={{ color: 'var(--clr-heading)' }}>{v.currentLevel}</strong> • Batas Legal FIA:{' '}
+                        <strong>{v.allowance}</strong>
+                      </div>
+                      <div style={{ fontSize: '11px', color: 'var(--clr-status-yellow)' }}>
+                        Celah: {v.loopholeLabel} (-{v.compliancePenalty} Kepatuhan Teknis)
+                      </div>
+                    </div>
 
-            return (
-              <div
-                key={item.id}
+                    <button
+                      type="button"
+                      className="rm-btn rm-btn-outline"
+                      disabled={!canAffordOne}
+                      onClick={() => handleDetune(v.subId, v.label)}
+                      style={{ width: '100%', padding: '7px 10px', fontSize: '12px', opacity: canAffordOne ? 1 : 0.5 }}
+                    >
+                      Detune ke Legal ({formatCompactCurrency(RD_DETUNE_COST_PER_COMPONENT)})
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+
+            {violations.length > 1 && (
+              <button
+                type="button"
+                className="rm-btn rm-btn-primary"
+                disabled={(activeTeam.budget ?? 0) < fullDetuneCost}
+                onClick={() => handleDetune(null, 'Seluruh komponen')}
                 style={{
-                  background: 'var(--clr-bg-elevated)',
-                  border: `1px solid ${isInstalled ? 'var(--clr-status-red)' : 'var(--clr-border-subtle)'}`,
-                  borderRadius: 'var(--rm-radius-sharp)',
-                  padding: '12px',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'space-between',
-                  gap: '10px',
+                  width: '100%',
+                  padding: '9px 12px',
+                  fontSize: '12px',
+                  opacity: (activeTeam.budget ?? 0) >= fullDetuneCost ? 1 : 0.5,
                 }}
               >
-                <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
-                    <strong style={{ fontSize: '13px', color: 'var(--clr-heading)' }}>{item.name}</strong>
-                    <span className={`rm-tag ${isInstalled ? 'rm-tag-danger' : 'rm-tag-info'}`}>
-                      {isInstalled ? 'AKTIF DI MOBIL' : boostSummary}
-                    </span>
-                  </div>
-                  <p style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', margin: '0 0 6px', lineHeight: 1.45 }}>
-                    {item.description}
-                  </p>
-                  <div style={{ fontSize: '11px', color: 'var(--clr-status-yellow)' }}>
-                    Risiko: -{item.compliancePenalty} Kepatuhan Teknis ({boostSummary})
-                  </div>
-                </div>
-
-                {isInstalled ? (
-                  <button
-                    type="button"
-                    className="rm-btn rm-btn-outline"
-                    disabled={!canAffordDecommission}
-                    onClick={() => handleDecommissionGrey(item)}
-                    style={{ width: '100%', padding: '7px 10px', fontSize: '12px', opacity: canAffordDecommission ? 1 : 0.5 }}
-                  >
-                    Bongkar ke Spek Legal ({formatCompactCurrency(GREY_AREA_DECOMMISSION_COST)})
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    className="rm-btn rm-btn-danger"
-                    disabled={!canAffordInstall}
-                    onClick={() => handleInstallGrey(item)}
-                    style={{ width: '100%', padding: '7px 10px', fontSize: '12px', opacity: canAffordInstall ? 1 : 0.5 }}
-                  >
-                    Pasang Permanen ({formatCompactCurrency(item.cost)})
-                  </button>
-                )}
-              </div>
-            );
-          })}
-        </div>
+                Detune Semua ke Spek Legal FIA ({formatCompactCurrency(fullDetuneCost)})
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Two-Column Politics: Rival Protest vs Regulation Lobby */}

@@ -63,6 +63,12 @@ import {
   evaluateTeamOrderCompliance,
   maybeGenerateMidSeasonFiaDirective,
 } from '../../engine/teamPrincipalEngine.js';
+import {
+  ensureTeamCarDesign,
+  evaluateCarDesign,
+  detuneDesignToLegal,
+  syncTeamLoopholesWithDesign,
+} from '../../engine/rdDesignEngine.js';
 
 let raceUidCounter = 0;
 function nextUid(prefix = 'id') {
@@ -308,11 +314,16 @@ function buildWeekendRecap(state, wkOverride = null) {
 
 function buildStartingDriversFromGrid(state, customGrid, initialTrackCondition, isSprint = false) {
   const activeTeams = state.teams.filter((t) => t.licenseActive);
+  const activeCircuit =
+    (state.circuits || []).find((c) => c.id === state.raceSetup?.circuitId) ||
+    state.circuits?.[0] ||
+    null;
   const pool = buildWeekendDriverPool(
     activeTeams,
     state.regulations,
     state.characteristics,
-    initialTrackCondition
+    initialTrackCondition,
+    activeCircuit
   );
 
   const gridOrderMap = new Map(
@@ -741,7 +752,12 @@ function buildRaceFinishUpdate(state, updatedDrivers, { isRedFlag = false, wkOve
       raceResult.classification,
       updatedDrivers
     );
-    const rdOutcome = advanceTeamRdProjects(managedTeam, currentTp.rdQueue || []);
+    const rdOutcome = advanceTeamRdProjects(
+      managedTeam,
+      currentTp.rdQueue || [],
+      Math.random,
+      state.regulations
+    );
     const updatedMoraleDrivers = updateManagedDriversMorale(
       rdOutcome.updatedTeam,
       raceResult.classification,
@@ -753,32 +769,64 @@ function buildRaceFinishUpdate(state, updatedDrivers, { isRedFlag = false, wkOve
     );
 
     let teamPerfAfterGrey = { ...(rdOutcome.updatedTeam.performance || {}) };
+    let teamCarDesignAfterGrey = ensureTeamCarDesign(rdOutcome.updatedTeam);
     let teamGreyAreas = [...(managedTeam.activeGreyAreas || [])];
-    let teamLoopholes = [...(managedTeam.activeLoopholes || [])];
-    let teamCompliance = managedTeam.complianceRating ?? 85;
+    let teamLoopholes = [...(rdOutcome.updatedTeam.activeLoopholes || [])];
+    let teamCompliance =
+      rdOutcome.updatedTeam.complianceRating ?? managedTeam.complianceRating ?? 85;
     let caughtGreyReport = null;
 
     const greyCheck = evaluateGreyAreaDetection(
-      { ...managedTeam, activeGreyAreas: teamGreyAreas, complianceRating: teamCompliance },
+      {
+        ...rdOutcome.updatedTeam,
+        carDesign: teamCarDesignAfterGrey,
+        activeGreyAreas: teamGreyAreas,
+        complianceRating: teamCompliance,
+      },
       state.regulations
     );
     if (greyCheck.caught && greyCheck.item) {
       const caughtItem = greyCheck.item;
-      Object.entries(caughtItem.statBoosts || {}).forEach(([statKey, boost]) => {
-        teamPerfAfterGrey[statKey] = Math.max(
-          40,
-          Number(teamPerfAfterGrey[statKey] ?? 70) - boost
+      const isRdDesignCatch = greyCheck.source === 'rd_design' && greyCheck.violation;
+      if (isRdDesignCatch) {
+        teamCarDesignAfterGrey = detuneDesignToLegal(
+          teamCarDesignAfterGrey,
+          state.regulations,
+          greyCheck.violation.subId
         );
-      });
-      teamGreyAreas = teamGreyAreas.filter((id) => id !== caughtItem.id);
-      teamLoopholes = teamLoopholes.filter((lbl) => lbl !== caughtItem.loopholeLabel);
-      teamCompliance = Math.min(95, teamCompliance + caughtItem.compliancePenalty);
+        const rollbackEval = evaluateCarDesign(teamCarDesignAfterGrey, state.regulations);
+        teamPerfAfterGrey = {
+          ...teamPerfAfterGrey,
+          ...rollbackEval.dominantStats,
+        };
+        teamLoopholes = syncTeamLoopholesWithDesign(
+          teamLoopholes,
+          rollbackEval.greyAreaViolations
+        );
+        teamCompliance = Math.min(95, teamCompliance + (greyCheck.violation.compliancePenalty || 8));
+      } else {
+        Object.entries(caughtItem.statBoosts || {}).forEach(([statKey, boost]) => {
+          teamPerfAfterGrey[statKey] = Math.max(
+            40,
+            Number(teamPerfAfterGrey[statKey] ?? 70) - boost
+          );
+        });
+        teamGreyAreas = teamGreyAreas.filter((id) => id !== caughtItem.id);
+        teamLoopholes = teamLoopholes.filter((lbl) => lbl !== caughtItem.loopholeLabel);
+        teamCompliance = Math.min(95, teamCompliance + caughtItem.compliancePenalty);
+      }
+
       nextTeamBudget = Math.max(0, nextTeamBudget - greyCheck.fineAmount);
       caughtGreyReport = {
         id: caughtItem.id,
         name: caughtItem.name,
         fineAmount: greyCheck.fineAmount,
       };
+      const fineM = (greyCheck.fineAmount / 1_000_000).toFixed(1);
+      const rollbackDetail = isRdDesignCatch
+        ? `Desain ${greyCheck.violation.label} dipaksa rollback ke batas allowance legal FIA (${greyCheck.violation.allowance})`
+        : `Komponen terlarang ${caughtItem.name} langsung dicabut paksa`;
+
       tpIssues.push({
         id: nextUid('issue_grey_caught'),
         teamId: managedTeam.id,
@@ -787,26 +835,20 @@ function buildRaceFinishUpdate(state, updatedDrivers, { isRedFlag = false, wkOve
         category: 'Celah Regulasi Teknis',
         severity: 'Critical',
         discoveredWeek: raceWeek,
-        description: `Razia pasca-GP ${raceLabel} menemukan komponen terlarang ${caughtItem.name}. Komponen langsung dicabut paksa dan tim dijatuhi denda -$${(
-          greyCheck.fineAmount / 1_000_000
-        ).toFixed(1)}M!`,
+        description: `Razia pasca-GP ${raceLabel} menemukan desain over-allowance pada ${caughtItem.name}. ${rollbackDetail} dan tim dijatuhi denda -$${fineM}M!`,
         status: 'resolved',
         resolvedBy: 'FIA AI',
         verdictType: 'fine_and_penalty',
         fineAmount: greyCheck.fineAmount,
         reputationImpact: 6,
-        resolvedNotes: `Putusan FIA AI: Komponen ${caughtItem.name} dicabut paksa dan denda -$${(
-          greyCheck.fineAmount / 1_000_000
-        ).toFixed(1)}M telah dipotong dari kas tim.`,
+        resolvedNotes: `Putusan FIA AI: ${rollbackDetail} serta denda -$${fineM}M telah dipotong dari kas tim.`,
       });
       tpNews.push({
         id: nextUid('news_grey_caught'),
         week: raceWeek,
-        headline: `RAZIA FIA! ${managedTeam.name.toUpperCase()} TERCIDUK PAKAI ${caughtItem.name.toUpperCase()}!`,
+        headline: `RAZIA FIA! ${managedTeam.name.toUpperCase()} TERCIDUK OVER-ALLOWANCE ${caughtItem.name.toUpperCase()}!`,
         category: 'Scrutineering',
-        content: `Pengawas teknis membongkar paksa ${caughtItem.name} milik ${managedTeam.name} pasca-GP ${raceLabel} dan menjatuhkan denda -$${(
-          greyCheck.fineAmount / 1_000_000
-        ).toFixed(1)}M.`,
+        content: `Pengawas teknis membongkar paksa ${caughtItem.name} milik ${managedTeam.name} pasca-GP ${raceLabel} (${rollbackDetail}) dan menjatuhkan denda -$${fineM}M.`,
       });
     }
 
@@ -814,6 +856,7 @@ function buildRaceFinishUpdate(state, updatedDrivers, { isRedFlag = false, wkOve
       t.id === managedTeam.id
         ? {
             ...rdOutcome.updatedTeam,
+            carDesign: teamCarDesignAfterGrey,
             performance: teamPerfAfterGrey,
             activeGreyAreas: teamGreyAreas,
             activeLoopholes: teamLoopholes,
@@ -1463,7 +1506,8 @@ export const createRaceSlice = (set, get) => ({
         activeTeams,
         state.regulations,
         state.characteristics,
-        initialCond
+        initialCond,
+        circuit
       );
       const isSprintQuali = currentSession === 'sprint_qualifying';
       const phase1 = isSprintQuali ? 'SQ1' : 'Q1';

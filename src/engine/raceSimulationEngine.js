@@ -1,4 +1,5 @@
 import { getRegulationPitWallCapabilities } from './teamPrincipalEngine.js';
+import { evaluateTrackMatch } from './rdDesignEngine.js';
 
 export const MIN_TEAM_HOLD_RACES = 3;
 
@@ -571,7 +572,8 @@ export function simulateRaceLap({
         (1 - (d.reliability || 85) / 115) *
         lengthScale *
         modeScale *
-        paceMechMult;
+        paceMechMult *
+        (d.designModifiers?.mechDnfMult ?? 1);
       const mechRoll = rng();
       if (mechRoll < dnfProb) {
         runningCount -= 1;
@@ -648,7 +650,8 @@ export function simulateRaceLap({
         scSlowdown *
         (mods.tyreWearMultiplier ?? 1) *
         traitWearMult *
-        paceWearMult;
+        paceWearMult *
+        (d.designModifiers?.tyreWearMult ?? 1);
       newWear = Math.max(12, Math.round(d.tyreWear - wearLoss));
 
       // Sudden puncture risk if running critically worn tyres or heavy track debris in green conditions
@@ -1071,9 +1074,12 @@ export function simulateQualifyingSession({
     lapPaceMultiplier: trackCondition === 'Wet' ? 1.12 : trackCondition === 'Damp' ? 1.05 : 1,
   };
 
-  const teamScores = activeTeams.map(
-    (t) => ((t.performance?.engine ?? 80) + (t.performance?.aero ?? 80) + (t.performance?.chassis ?? 80)) / 3
-  );
+  const teamScores = activeTeams.map((t) => {
+    const base =
+      ((t.performance?.engine ?? 80) + (t.performance?.aero ?? 80) + (t.performance?.chassis ?? 80)) / 3;
+    const matchDelta = circuit ? evaluateTrackMatch(t, circuit, regulations).effectiveCarScoreDelta : 0;
+    return base + matchDelta;
+  });
   const avgCarScore =
     teamScores.length > 0 ? teamScores.reduce((s, v) => s + v, 0) / teamScores.length : 82;
 
@@ -1082,9 +1088,8 @@ export function simulateQualifyingSession({
 
   // Q1: All drivers set a time
   const q1Entries = [];
-  activeTeams.forEach((team) => {
-    const rawCar =
-      ((team.performance?.engine ?? 80) + (team.performance?.aero ?? 80) + (team.performance?.chassis ?? 80)) / 3;
+  activeTeams.forEach((team, teamIdx) => {
+    const rawCar = teamScores[teamIdx];
     const carScore = rawCar + (avgCarScore - rawCar) * (effectiveMods.bopCompression ?? 0);
 
     (team.drivers || []).forEach((driver) => {

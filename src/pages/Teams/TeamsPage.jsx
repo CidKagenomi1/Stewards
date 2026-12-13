@@ -6,6 +6,11 @@ import { MIN_ACTIVE_GRID_TEAMS, MAX_ACTIVE_GRID_TEAMS } from '../../store/initia
 import Icon from '../../components/common/Icon.jsx';
 import TeamLogo from '../../components/common/TeamLogo.jsx';
 import { getTeamResaleInfo, getGridHeatModifier } from '../../engine/raceSimulationEngine.js';
+import {
+  AIRFLOW_MODES,
+  SIDEPOD_DESIGNS,
+  ensureTeamCarDesign,
+} from '../../engine/rdDesignEngine.js';
 
 export default function TeamsPage() {
   const {
@@ -447,6 +452,29 @@ export default function TeamsPage() {
                   <div className="rm-text-purple" style={{ fontSize: '15px', fontWeight: 700, fontFeatureSettings: "'tnum' 1" }}>{activeTeam.performance.chassis} / 100</div>
                 </div>
               </div>
+              {(() => {
+                const design = ensureTeamCarDesign(activeTeam);
+                const airflowLabel = AIRFLOW_MODES[design.chassis.airflowMode]?.id === 'outwash' ? 'Outwash' : 'Inwash';
+                const sidepodLabel = SIDEPOD_DESIGNS[design.chassis.sidepodDesign]?.label?.split(' (')[0] || design.chassis.sidepodDesign;
+                return (
+                  <div
+                    style={{
+                      marginTop: '8px',
+                      background: 'var(--clr-bg-elevated)',
+                      padding: '8px 10px',
+                      borderRadius: 'var(--rm-radius-sharp)',
+                      fontSize: '11px',
+                      color: 'var(--clr-text-secondary)',
+                      lineHeight: 1.5,
+                    }}
+                  >
+                    Sayap F/R: <strong style={{ color: 'var(--clr-heading)' }}>{design.aero.frontWingAngle}/{design.aero.rearWingAngle}</strong> • Airflow:{' '}
+                    <strong style={{ color: 'var(--clr-heading)' }}>{airflowLabel}</strong> • Ride Height:{' '}
+                    <strong style={{ color: 'var(--clr-heading)' }}>{design.chassis.rideHeight}</strong> • Sidepod:{' '}
+                    <strong style={{ color: 'var(--clr-heading)' }}>{sidepodLabel}</strong>
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Pembalap */}

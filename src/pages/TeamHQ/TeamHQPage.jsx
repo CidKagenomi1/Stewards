@@ -8,26 +8,29 @@ import ConfirmModal from '../../components/common/ConfirmModal.jsx';
 import DriversContractTab from './components/DriversContractTab.jsx';
 import TeamSponsorsTab from './components/TeamSponsorsTab.jsx';
 import PoliticsGreyAreaTab from './components/PoliticsGreyAreaTab.jsx';
-import CustomerPartsPanel from './components/CustomerPartsPanel.jsx';
+import RdWorkbenchTab from './components/RdWorkbenchTab.jsx';
+import CarSetupCard from './components/CarSetupCard.jsx';
 import { formatCurrency, formatCompactCurrency } from '../../utils/formatters.js';
 import {
   MAX_CONCURRENT_RD,
   MAX_ACTIVE_TEAM_SPONSORS,
   MAX_PERFORMANCE_STAT,
   RD_DEPARTMENTS,
-  RD_PACKAGES,
   BAILOUT_AMOUNT,
   BAILOUT_SUSPICION_DELTA,
   BAILOUT_REPUTATION_DELTA,
   AUDIT_COST,
   AUDIT_SUSPICION_REDUCTION,
-  getRdProjectQuote,
   getSuspicionTier,
   getBoardConfidenceTier,
-  isFactoryTeam,
 } from '../../engine/teamPrincipalEngine.js';
-
-const PACKAGE_ORDER = ['minor', 'major', 'radical'];
+import {
+  AIRFLOW_MODES,
+  SIDEPOD_DESIGNS,
+  ensureTeamCarDesign,
+  evaluateCarDesign,
+  evaluateTrackMatch,
+} from '../../engine/rdDesignEngine.js';
 
 export default function TeamHQPage() {
   const location = useLocation();
@@ -41,9 +44,14 @@ export default function TeamHQPage() {
     racesCompleted,
     constructorStandings,
     teamPrincipalState,
+    circuits,
+    calendar,
+    currentRoundIndex,
+    raceSetup,
     setManagedTeam,
-    startRdProject,
+    applyDesignRdProject,
     cancelRdProject,
+    updateTeamCarSetup,
     injectFiaBailout,
     orderIndependentAudit,
     setDriverRoleStatus,
@@ -52,8 +60,7 @@ export default function TeamHQPage() {
     poachRivalDriver,
     signTeamSponsor,
     terminateTeamSponsor,
-    installGreyArea,
-    decommissionGreyArea,
+    detuneCarDesignToLegal,
     fileRivalProtest,
     lobbyRegulationChange,
     submitPressResponse,
@@ -69,9 +76,14 @@ export default function TeamHQPage() {
       racesCompleted: state.racesCompleted ?? 0,
       constructorStandings: state.constructorStandings || [],
       teamPrincipalState: state.teamPrincipalState || {},
+      circuits: state.circuits || [],
+      calendar: state.calendar || [],
+      currentRoundIndex: state.currentRoundIndex ?? 0,
+      raceSetup: state.raceSetup || {},
       setManagedTeam: state.setManagedTeam,
-      startRdProject: state.startRdProject,
+      applyDesignRdProject: state.applyDesignRdProject,
       cancelRdProject: state.cancelRdProject,
+      updateTeamCarSetup: state.updateTeamCarSetup,
       injectFiaBailout: state.injectFiaBailout,
       orderIndependentAudit: state.orderIndependentAudit,
       setDriverRoleStatus: state.setDriverRoleStatus,
@@ -80,8 +92,7 @@ export default function TeamHQPage() {
       poachRivalDriver: state.poachRivalDriver,
       signTeamSponsor: state.signTeamSponsor,
       terminateTeamSponsor: state.terminateTeamSponsor,
-      installGreyArea: state.installGreyArea,
-      decommissionGreyArea: state.decommissionGreyArea,
+      detuneCarDesignToLegal: state.detuneCarDesignToLegal,
       fileRivalProtest: state.fileRivalProtest,
       lobbyRegulationChange: state.lobbyRegulationChange,
       submitPressResponse: state.submitPressResponse,
@@ -153,6 +164,13 @@ export default function TeamHQPage() {
 
   const perf = activeTeam.performance || { engine: 0, aero: 0, reliability: 0, chassis: 0 };
   const avgPerf = Math.round((perf.engine + perf.aero + perf.reliability + perf.chassis) / 4);
+  const activeDesign = ensureTeamCarDesign(activeTeam);
+  const activeDesignEval = evaluateCarDesign(activeDesign, regulations);
+  const nextRoundCircuitId =
+    calendar[currentRoundIndex]?.circuitId || raceSetup?.circuitId || circuits[0]?.id;
+  const nextCircuit =
+    circuits.find((c) => c.id === nextRoundCircuitId) || circuits[0] || null;
+  const nextTrackMatch = evaluateTrackMatch(activeTeam, nextCircuit, regulations);
   const standingIdx = constructorStandings.findIndex((c) => c.teamId === activeTeam.id);
   const standingEntry = standingIdx >= 0 ? constructorStandings[standingIdx] : null;
   const standingLabel = standingIdx >= 0 ? `P${standingIdx + 1} (${standingEntry?.points ?? 0} pts)` : 'Bursa Cadangan';
@@ -189,30 +207,6 @@ export default function TeamHQPage() {
     const res = submitPressResponse(choice);
     if (res.ok) {
       setFeedback({ ok: true, text: res.text });
-    } else {
-      setFeedback({ ok: false, text: res.reason });
-    }
-  };
-
-  const handleStartRd = (department, packageId) => {
-    const res = startRdProject(department, packageId);
-    if (res.ok) {
-      setFeedback({
-        ok: true,
-        text: `Proyek ${res.project.label} dimulai (${res.project.totalRaces} seri, biaya ${formatCompactCurrency(res.project.cost)}).`,
-      });
-    } else {
-      setFeedback({ ok: false, text: res.reason });
-    }
-  };
-
-  const handleCancelRd = (projectId) => {
-    const res = cancelRdProject(projectId);
-    if (res.ok) {
-      setFeedback({
-        ok: true,
-        text: `Proyek dibatalkan. Refund 50% (${formatCompactCurrency(res.refund)}) dikembalikan ke kas tim.`,
-      });
     } else {
       setFeedback({ ok: false, text: res.reason });
     }
@@ -381,7 +375,7 @@ export default function TeamHQPage() {
           className={`rm-tab-btn ${activeTab === 'politics' ? 'active' : ''}`}
         >
           <Icon name="scrutineering" size={15} />
-          <span>Politik &amp; Grey Area</span>
+          <span>Politik &amp; Kepatuhan</span>
         </button>
         <button
           type="button"
@@ -402,7 +396,10 @@ export default function TeamHQPage() {
           <div className="rm-card">
             <div className="rm-section-head">
               <h2 className="rm-section-title">PERFORMA TEKNIS MOBIL</h2>
-              <span className="rm-tag rm-tag-info">Avg {avgPerf}/100</span>
+              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                <span className="rm-tag rm-tag-info">Avg {avgPerf}/100</span>
+                <span className="rm-tag rm-tag-purple">Efektif GP: {nextTrackMatch.effectiveRating}</span>
+              </div>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               {RD_DEPARTMENTS.map((dept) => {
@@ -435,7 +432,55 @@ export default function TeamHQPage() {
                 );
               })}
             </div>
+
+            <div
+              style={{
+                marginTop: '14px',
+                paddingTop: '12px',
+                borderTop: '1px solid var(--clr-border-subtle)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '6px',
+                fontSize: '12px',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <strong style={{ color: 'var(--clr-heading)', textTransform: 'uppercase', fontSize: '11px' }}>
+                  Ringkasan Konfigurasi Desain
+                </strong>
+                <span className={`rm-tag ${activeDesignEval.isGreyAreaActive ? 'rm-tag-danger' : 'rm-tag-success'}`}>
+                  {activeDesignEval.isGreyAreaActive
+                    ? `${activeDesignEval.greyAreaViolations.length} Over-Allowance • Risiko Razia ${Math.round(
+                        activeDesignEval.estimatedDetectionProb * 100
+                      )}%`
+                    : '100% Legal FIA'}
+                </span>
+              </div>
+              <div style={{ color: 'var(--clr-text-secondary)', lineHeight: 1.5 }}>
+                Sayap Depan/Belakang: <strong style={{ color: 'var(--clr-heading)' }}>{activeDesign.aero.frontWingAngle}/{activeDesign.aero.rearWingAngle}</strong> (
+                {activeDesignEval.aeroBalance.status === 'optimal'
+                  ? 'Balance Optimal'
+                  : activeDesignEval.aeroBalance.status === 'front_heavy'
+                  ? 'Front-Heavy'
+                  : 'Rear-Heavy'}
+                )
+              </div>
+              <div style={{ color: 'var(--clr-text-secondary)', lineHeight: 1.5 }}>
+                Airflow: <strong style={{ color: 'var(--clr-heading)' }}>{AIRFLOW_MODES[activeDesign.chassis.airflowMode]?.label}</strong> • Ride Height:{' '}
+                <strong style={{ color: 'var(--clr-heading)' }}>{activeDesign.chassis.rideHeight}</strong> • Sidepod:{' '}
+                <strong style={{ color: 'var(--clr-heading)' }}>{SIDEPOD_DESIGNS[activeDesign.chassis.sidepodDesign]?.label?.split(' (')[0]}</strong>
+              </div>
+            </div>
           </div>
+
+          {/* Setup Mobil (Instan Tanpa R&D) */}
+          <CarSetupCard
+            activeTeam={activeTeam}
+            nextCircuit={nextCircuit}
+            regulations={regulations}
+            updateTeamCarSetup={updateTeamCarSetup}
+            onFeedback={setFeedback}
+          />
 
           {/* Conflict of Interest & Integrity */}
           <div className="rm-card-featured">
@@ -700,202 +745,18 @@ export default function TeamHQPage() {
 
       {/* TAB 4: PENGEMBANGAN R&D */}
       {activeTab === 'rd' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          {!isFactoryTeam(activeTeam) && (
-            <CustomerPartsPanel
-              activeTeam={activeTeam}
-              teams={teams}
-              buyManufacturerPart={buyManufacturerPart}
-              onFeedback={setFeedback}
-            />
-          )}
-
-          {/* Active R&D Queue */}
-          <div className="rm-card-featured">
-            <div className="rm-section-head">
-              <h2 className="rm-section-title">PROYEK R&amp;D AKTIF ({rdQueue.length}/{MAX_CONCURRENT_RD} SLOT)</h2>
-              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                <span className={`rm-tag ${isFactoryTeam(activeTeam) ? 'rm-tag-purple' : 'rm-tag-warning'}`}>
-                  {isFactoryTeam(activeTeam)
-                    ? 'Pabrikan (In-House R&D Penuh)'
-                    : 'Privateer (Minor R&D + Customer Parts)'}
-                </span>
-                <span className="rm-tag rm-tag-info">Budget: {formatCompactCurrency(activeTeam.budget ?? 0)}</span>
-              </div>
-            </div>
-            {rdQueue.length === 0 ? (
-              <p style={{ fontSize: '13px', color: 'var(--clr-text-secondary)', margin: 0 }}>
-                Tidak ada proyek R&amp;D berjalan. Pilih paket pengembangan di bawah untuk meningkatkan performa mobil.
-              </p>
-            ) : (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: '10px' }}>
-                {rdQueue.map((proj) => {
-                  const deptInfo = RD_DEPARTMENTS.find((d) => d.id === proj.department);
-                  const pctDone = Math.round(((proj.totalRaces - proj.racesRemaining) / proj.totalRaces) * 100);
-                  return (
-                    <div
-                      key={proj.id}
-                      style={{
-                        background: 'var(--clr-bg-elevated)',
-                        border: '1px solid var(--clr-border-subtle)',
-                        borderRadius: 'var(--rm-radius-sharp)',
-                        padding: '12px',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: '8px',
-                      }}
-                    >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <strong style={{ fontSize: '13px', color: 'var(--clr-heading)' }}>
-                          {deptInfo?.label || proj.department}
-                        </strong>
-                        <span className="rm-tag rm-tag-warning">Sisa {proj.racesRemaining} Seri</span>
-                      </div>
-                      <div style={{ fontSize: '12px', color: 'var(--clr-text-secondary)' }}>
-                        {proj.label} • Target +{proj.gainMin}–{proj.gainMax} pts • Korelasi {Math.round(proj.correlationSuccessRate * 100)}%
-                      </div>
-                      <div style={{ height: '6px', background: 'var(--clr-bg-primary)', borderRadius: '999px', overflow: 'hidden' }}>
-                        <div style={{ width: `${Math.max(12, pctDone)}%`, height: '100%', background: 'var(--clr-status-blue)' }} />
-                      </div>
-                      <button
-                        type="button"
-                        className="rm-btn rm-btn-outline"
-                        onClick={() => handleCancelRd(proj.id)}
-                        style={{ padding: '6px 10px', fontSize: '11px' }}
-                      >
-                        Batalkan Proyek (Refund 50%: {formatCompactCurrency(Math.round(proj.cost * 0.5))})
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-          {/* 4 Department Cards */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))', gap: '16px' }}>
-            {RD_DEPARTMENTS.map((dept) => {
-              const currentStat = Number(perf[dept.id] ?? 0);
-              const isDeptBusy = rdQueue.some((p) => p.department === dept.id);
-              const isQueueFull = rdQueue.length >= MAX_CONCURRENT_RD;
-
-              return (
-                <div key={dept.id} className="rm-card">
-                  <div className="rm-section-head">
-                    <h3 className="rm-section-title">{dept.label.toUpperCase()}</h3>
-                    <span className={`rm-tag ${currentStat >= MAX_PERFORMANCE_STAT ? 'rm-tag-success' : 'rm-tag-info'}`}>
-                      {currentStat} / {MAX_PERFORMANCE_STAT}
-                    </span>
-                  </div>
-                  <p style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', marginBottom: '12px' }}>
-                    {dept.description}
-                  </p>
-
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                    {PACKAGE_ORDER.map((pkgKey) => {
-                      const quote = getRdProjectQuote(activeTeam, dept.id, pkgKey);
-                      const pkg = RD_PACKAGES[pkgKey];
-                      const canAfford = quote.ok && (activeTeam.budget ?? 0) >= quote.cost;
-                      const disabled = !quote.ok || isDeptBusy || isQueueFull || !canAfford;
-
-                      let disabledReason = '';
-                      if (!quote.ok) disabledReason = quote.reason;
-                      else if (isDeptBusy) disabledReason = 'Departemen ini sedang riset.';
-                      else if (isQueueFull) disabledReason = 'Slot R&D penuh (2/2).';
-                      else if (!canAfford) disabledReason = 'Budget tim tidak cukup.';
-
-                      return (
-                        <div
-                          key={pkgKey}
-                          style={{
-                            background: 'var(--clr-bg-elevated)',
-                            border: '1px solid var(--clr-border-subtle)',
-                            borderRadius: 'var(--rm-radius-sharp)',
-                            padding: '10px',
-                            display: 'flex',
-                            justifyContent: 'space-between',
-                            alignItems: 'center',
-                            gap: '10px',
-                          }}
-                        >
-                          <div>
-                            <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--clr-heading)' }}>
-                              {pkg.label} ({pkg.durationRaces} Seri)
-                            </div>
-                            <div style={{ fontSize: '11px', color: 'var(--clr-text-secondary)' }}>
-                              Gain +{pkg.gainMin}–{pkg.gainMax} • Sukses {Math.round(pkg.correlationSuccessRate * 100)}%
-                            </div>
-                            {disabledReason && (
-                              <div style={{ fontSize: '10px', color: 'var(--clr-status-yellow)', marginTop: '2px' }}>
-                                {disabledReason}
-                              </div>
-                            )}
-                          </div>
-                          <button
-                            type="button"
-                            className="rm-btn rm-btn-primary"
-                            disabled={disabled}
-                            onClick={() => handleStartRd(dept.id, pkgKey)}
-                            style={{
-                              padding: '7px 11px',
-                              fontSize: '11px',
-                              whiteSpace: 'nowrap',
-                              opacity: disabled ? 0.5 : 1,
-                            }}
-                          >
-                            Riset ({quote.ok ? formatCompactCurrency(quote.cost) : 'Maks'})
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          {/* R&D History */}
-          <div className="rm-card">
-            <div className="rm-section-head">
-              <h2 className="rm-section-title">RIWAYAT PENGEMBANGAN R&amp;D</h2>
-              <span className="rm-tag rm-tag-info">{rdHistory.length} Catatan</span>
-            </div>
-            {rdHistory.length === 0 ? (
-              <p style={{ fontSize: '13px', color: 'var(--clr-text-secondary)', margin: 0 }}>
-                Belum ada proyek R&amp;D yang selesai.
-              </p>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                {rdHistory.map((item) => (
-                  <div
-                    key={item.id}
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      background: 'var(--clr-bg-elevated)',
-                      padding: '8px 12px',
-                      borderRadius: 'var(--rm-radius-sharp)',
-                      fontSize: '12px',
-                    }}
-                  >
-                    <div>
-                      <strong>{RD_DEPARTMENTS.find((d) => d.id === item.department)?.label || item.department}</strong> — {item.label}{' '}
-                      <span style={{ color: 'var(--clr-text-muted)' }}>(Seri #{item.completedAtRace})</span>
-                    </div>
-                    {item.failedCorrelation ? (
-                      <span className="rm-tag rm-tag-danger">Gagal Korelasi (+0)</span>
-                    ) : (
-                      <span className="rm-tag rm-tag-success">
-                        +{item.actualGain} ({item.previousStat} → {item.nextStat})
-                      </span>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
+        <RdWorkbenchTab
+          activeTeam={activeTeam}
+          teams={teams}
+          regulations={regulations}
+          rdQueue={rdQueue}
+          rdHistory={rdHistory}
+          applyDesignRdProject={applyDesignRdProject}
+          cancelRdProject={cancelRdProject}
+          detuneCarDesignToLegal={detuneCarDesignToLegal}
+          buyManufacturerPart={buyManufacturerPart}
+          onFeedback={setFeedback}
+        />
       )}
 
       {/* TAB 5: POLITIK & GREY AREA */}
@@ -906,8 +767,8 @@ export default function TeamHQPage() {
           regulations={regulations}
           racesCompleted={racesCompleted}
           teamPrincipalState={teamPrincipalState}
-          installGreyArea={installGreyArea}
-          decommissionGreyArea={decommissionGreyArea}
+          detuneCarDesignToLegal={detuneCarDesignToLegal}
+          onOpenRdTab={() => setActiveTab('rd')}
           fileRivalProtest={fileRivalProtest}
           lobbyRegulationChange={lobbyRegulationChange}
           onFeedback={setFeedback}

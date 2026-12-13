@@ -1,4 +1,21 @@
 import { evaluateRegulationTelemetry } from './regulationModifiers.js';
+import {
+  ensureTeamCarDesign,
+  evaluateCarDesign,
+  quoteDesignRdProject,
+  applyStatToCarDesignDepartment,
+  syncTeamLoopholesWithDesign,
+  MAX_RD_DURATION_RACES,
+  RD_DETUNE_COST_PER_COMPONENT,
+  RD_DETUNE_MAX_COST,
+} from './rdDesignEngine.js';
+
+export {
+  quoteDesignRdProject,
+  MAX_RD_DURATION_RACES,
+  RD_DETUNE_COST_PER_COMPONENT,
+  RD_DETUNE_MAX_COST,
+};
 
 export const MAX_CONCURRENT_RD = 2;
 export const MAX_PERFORMANCE_STAT = 99;
@@ -223,15 +240,59 @@ export function createRdProject(team, department, packageId, currentRace = 0) {
 }
 
 /**
+ * Create a dynamic sub-component Design R&D project ready for rdQueue.
+ */
+export function createDesignRdProject(
+  team,
+  department,
+  targetDepartmentDesign,
+  regulations = {},
+  currentRace = 0
+) {
+  const quote = quoteDesignRdProject(team, department, targetDepartmentDesign, regulations);
+  if (!quote.ok) {
+    return { ok: false, reason: quote.reason };
+  }
+
+  const project = {
+    id: `rd_design_${team.id}_${department}_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+    kind: 'design_rd',
+    teamId: team.id,
+    department,
+    label: quote.label,
+    cost: quote.cost,
+    totalRaces: quote.durationRaces,
+    racesRemaining: quote.durationRaces,
+    correlationSuccessRate: quote.correlationSuccessRate,
+    targetDepartmentDesign: quote.targetDepartmentDesign,
+    changes: quote.changes,
+    philosophyChanges: quote.philosophyChanges,
+    entersGreyArea: quote.entersGreyArea,
+    projectedDominantStat: quote.projectedDominantStat,
+    startedAtRace: currentRace,
+  };
+
+  return { ok: true, project, quote };
+}
+
+/**
  * Advance R&D projects for a managed team after a Grand Prix finishes.
  * Projects belonging to other teams are left untouched.
  */
-export function advanceTeamRdProjects(team, rdQueue = [], rng = Math.random) {
+export function advanceTeamRdProjects(
+  team,
+  rdQueue = [],
+  rng = Math.random,
+  regulations = {}
+) {
   if (!team) {
     return { updatedTeam: team, remainingQueue: rdQueue, completedReports: [] };
   }
 
-  const updatedPerformance = { ...(team.performance || {}) };
+  let updatedPerformance = { ...(team.performance || {}) };
+  let updatedCarDesign = ensureTeamCarDesign(team);
+  let updatedCompliance = team.complianceRating ?? 85;
+  let updatedLoopholes = [...(team.activeLoopholes || [])];
   const remainingQueue = [];
   const completedReports = [];
 
@@ -254,20 +315,60 @@ export function advanceTeamRdProjects(team, rdQueue = [], rng = Math.random) {
     const success = rng() <= (project.correlationSuccessRate ?? 0.8);
 
     if (success) {
-      const span = (project.gainMax ?? 1) - (project.gainMin ?? 1) + 1;
-      const rolledGain = (project.gainMin ?? 1) + Math.floor(rng() * span);
-      const nextVal = Math.min(MAX_PERFORMANCE_STAT, current + rolledGain);
-      updatedPerformance[project.department] = nextVal;
+      if (project.kind === 'design_rd' && project.targetDepartmentDesign) {
+        const prevEval = evaluateCarDesign(updatedCarDesign, regulations);
+        updatedCarDesign = {
+          ...updatedCarDesign,
+          [project.department]: {
+            ...(updatedCarDesign[project.department] || {}),
+            ...project.targetDepartmentDesign,
+          },
+        };
+        const evalRes = evaluateCarDesign(updatedCarDesign, regulations);
+        updatedPerformance = {
+          ...updatedPerformance,
+          ...evalRes.dominantStats,
+        };
+        const nextVal = Number(updatedPerformance[project.department] ?? current);
+        const penaltyDelta = evalRes.totalCompliancePenalty - prevEval.totalCompliancePenalty;
+        updatedCompliance = Math.max(20, Math.min(98, Math.round(updatedCompliance - penaltyDelta)));
+        updatedLoopholes = syncTeamLoopholesWithDesign(
+          updatedLoopholes,
+          evalRes.greyAreaViolations
+        );
 
-      completedReports.push({
-        ...project,
-        racesRemaining: 0,
-        status: 'completed',
-        actualGain: nextVal - current,
-        previousStat: current,
-        nextStat: nextVal,
-        failedCorrelation: false,
-      });
+        completedReports.push({
+          ...project,
+          racesRemaining: 0,
+          status: 'completed',
+          actualGain: nextVal - current,
+          previousStat: current,
+          nextStat: nextVal,
+          failedCorrelation: false,
+          entersGreyArea: Boolean(project.entersGreyArea),
+          greyAreaViolations: evalRes.greyAreaViolations,
+        });
+      } else {
+        const span = (project.gainMax ?? 1) - (project.gainMin ?? 1) + 1;
+        const rolledGain = (project.gainMin ?? 1) + Math.floor(rng() * span);
+        const nextVal = Math.min(MAX_PERFORMANCE_STAT, current + rolledGain);
+        updatedPerformance[project.department] = nextVal;
+        updatedCarDesign = applyStatToCarDesignDepartment(
+          updatedCarDesign,
+          project.department,
+          nextVal
+        );
+
+        completedReports.push({
+          ...project,
+          racesRemaining: 0,
+          status: 'completed',
+          actualGain: nextVal - current,
+          previousStat: current,
+          nextStat: nextVal,
+          failedCorrelation: false,
+        });
+      }
     } else {
       completedReports.push({
         ...project,
@@ -285,6 +386,9 @@ export function advanceTeamRdProjects(team, rdQueue = [], rng = Math.random) {
     updatedTeam: {
       ...team,
       performance: updatedPerformance,
+      carDesign: updatedCarDesign,
+      complianceRating: updatedCompliance,
+      activeLoopholes: updatedLoopholes,
     },
     remainingQueue,
     completedReports,
@@ -488,8 +592,8 @@ export const TEAM_SPONSOR_CATALOG = [
   // Tier 1 (minAvgPerf: 0)
   {
     id: 'sp_richie',
-    name: 'Richie Energy',
-    parodyOf: 'Rich Energy',
+    name: 'Celsius',
+    parodyOf: 'Celsius',
     industry: 'Energy Drink',
     tier: 1,
     minAvgPerf: 0,
@@ -498,11 +602,11 @@ export const TEAM_SPONSOR_CATALOG = [
     targetType: 'both_cars_finish',
     targetLabel: 'Kedua mobil finis tanpa DNF',
     durationRaces: 6,
-    description: 'Minuman energi berkaleng hitam-emas yang gemar sensasi paddock dan menuntut kedua mobil menyentuh garis finis.',
+    description: 'Brand minuman energi kebugaran yang aktif di motorsport dan menuntut kedua mobil menyentuh garis finis.',
   },
   {
     id: 'sp_pirellino',
-    name: 'Pirellino Tyres',
+    name: 'Pirelli',
     parodyOf: 'Pirelli',
     industry: 'Motorsport Tyres',
     tier: 1,
@@ -516,7 +620,7 @@ export const TEAM_SPONSOR_CATALOG = [
   },
   {
     id: 'sp_bwter',
-    name: 'BWTer Pink Water',
+    name: 'BWT',
     parodyOf: 'BWT',
     industry: 'Water Tech',
     tier: 1,
@@ -526,11 +630,11 @@ export const TEAM_SPONSOR_CATALOG = [
     targetType: 'both_cars_finish',
     targetLabel: 'Kedua mobil finis tanpa DNF',
     durationRaces: 6,
-    description: 'Brand teknologi air serba pink yang mengutamakan durabilitas mesin dan eksposur sepanjang lomba.',
+    description: 'Brand teknologi pengolahan air asal Austria yang mengutamakan durabilitas mesin dan eksposur sepanjang lomba.',
   },
   {
     id: 'sp_kikstream',
-    name: 'Kik-Stream Live',
+    name: 'Kick',
     parodyOf: 'Kick',
     industry: 'Streaming',
     tier: 1,
@@ -544,7 +648,7 @@ export const TEAM_SPONSOR_CATALOG = [
   },
   {
     id: 'sp_castrolix',
-    name: 'Castrolix Oils',
+    name: 'Castrol',
     parodyOf: 'Castrol',
     industry: 'Lubricants',
     tier: 1,
@@ -560,9 +664,9 @@ export const TEAM_SPONSOR_CATALOG = [
   // Tier 2 (minAvgPerf: 78)
   {
     id: 'sp_reddbullz',
-    name: 'Redd Bullz Energy',
-    parodyOf: 'Red Bull',
-    industry: 'Energy Drink',
+    name: 'Prime Hydration',
+    parodyOf: 'Prime Hydration',
+    industry: 'Sports Beverage',
     tier: 2,
     minAvgPerf: 78,
     basePerRace: 2_200_000,
@@ -570,13 +674,13 @@ export const TEAM_SPONSOR_CATALOG = [
     targetType: 'score_10_points',
     targetLabel: 'Tim mencetak minimal 10 poin GP',
     durationRaces: 7,
-    description: 'Raksasa minuman berenergi penuh adrenalin dengan target raihan poin ganda setiap akhir pekan.',
+    description: 'Brand minuman hidrasi global dengan jangkauan audiens muda dan target raihan poin ganda setiap akhir pekan.',
   },
   {
     id: 'sp_monstarr',
-    name: 'Monstarr Claw',
-    parodyOf: 'Monster Energy',
-    industry: 'Energy Drink',
+    name: 'Oakley',
+    parodyOf: 'Oakley',
+    industry: 'Performance Eyewear',
     tier: 2,
     minAvgPerf: 78,
     basePerRace: 2_100_000,
@@ -584,11 +688,11 @@ export const TEAM_SPONSOR_CATALOG = [
     targetType: 'finish_top_10',
     targetLabel: 'Minimal 1 mobil finis Top 10',
     durationRaces: 7,
-    description: 'Sponsor ikonik berlogo cakar hijau yang siap mengucurkan dana besar untuk tim kompetitif.',
+    description: 'Brand kacamata dan perlengkapan balap performa tinggi yang siap mendanai tim kompetitif.',
   },
   {
     id: 'sp_shella',
-    name: 'Shella V-Boost',
+    name: 'Shell V-Power',
     parodyOf: 'Shell',
     industry: 'Fuel & Energy',
     tier: 2,
@@ -602,9 +706,9 @@ export const TEAM_SPONSOR_CATALOG = [
   },
   {
     id: 'sp_petronix',
-    name: 'Petronix Fluids',
-    parodyOf: 'Petronas',
-    industry: 'Petrochemical',
+    name: 'Mobil 1',
+    parodyOf: 'Mobil 1',
+    industry: 'Synthetic Lubricants',
     tier: 2,
     minAvgPerf: 78,
     basePerRace: 2_500_000,
@@ -612,11 +716,11 @@ export const TEAM_SPONSOR_CATALOG = [
     targetType: 'score_10_points',
     targetLabel: 'Tim mencetak minimal 10 poin GP',
     durationRaces: 8,
-    description: 'Konglomerat petrokimia Asia Tenggara dengan bonus besar untuk performa tim papan atas.',
+    description: 'Produsen pelumas sintetis motorsport terkemuka dengan bonus besar untuk performa tim papan atas.',
   },
   {
     id: 'sp_dhexpress',
-    name: 'DH-Express Global',
+    name: 'DHL',
     parodyOf: 'DHL',
     industry: 'Logistics',
     tier: 2,
@@ -632,8 +736,8 @@ export const TEAM_SPONSOR_CATALOG = [
   // Tier 3 (minAvgPerf: 85)
   {
     id: 'sp_oracel',
-    name: 'Oracel Cloud DB',
-    parodyOf: 'Oracle',
+    name: 'AWS',
+    parodyOf: 'AWS',
     industry: 'Enterprise Cloud',
     tier: 3,
     minAvgPerf: 85,
@@ -642,11 +746,11 @@ export const TEAM_SPONSOR_CATALOG = [
     targetType: 'score_15_points',
     targetLabel: 'Tim mencetak minimal 15 poin GP',
     durationRaces: 8,
-    description: 'Perusahaan cloud & telemetri raksasa yang mencari mitra penantang gelar juara konstruktor.',
+    description: 'Platform cloud & analitik telemetri balap yang mencari mitra penantang gelar juara konstruktor.',
   },
   {
     id: 'sp_hpinkjet',
-    name: 'HP-Inkjet Systems',
+    name: 'HP',
     parodyOf: 'HP',
     industry: 'Tech Hardware',
     tier: 3,
@@ -656,11 +760,11 @@ export const TEAM_SPONSOR_CATALOG = [
     targetType: 'score_10_points',
     targetLabel: 'Tim mencetak minimal 10 poin GP',
     durationRaces: 8,
-    description: 'Brand komputasi legendaris dengan stiker logo mencolok dan ekspektasi poin rutin.',
+    description: 'Brand komputasi legendaris dengan ekspektasi raihan poin rutin di setiap Grand Prix.',
   },
   {
     id: 'sp_crocsy',
-    name: 'Crocsy.com Crypto',
+    name: 'Crypto.com',
     parodyOf: 'Crypto.com',
     industry: 'Digital Exchange',
     tier: 3,
@@ -670,12 +774,12 @@ export const TEAM_SPONSOR_CATALOG = [
     targetType: 'podium_finish',
     targetLabel: 'Minimal 1 mobil naik Podium (Top 3)',
     durationRaces: 6,
-    description: 'Bursa aset digital yang berani membayar mahal demi eksposur langsung di atas panggung podium.',
+    description: 'Bursa aset digital global yang berani membayar mahal demi eksposur langsung di atas panggung podium.',
   },
   {
     id: 'sp_tagheuerz',
-    name: 'Tag Heuerz Chrono',
-    parodyOf: 'TAG Heuer',
+    name: 'Richard Mille',
+    parodyOf: 'Richard Mille',
     industry: 'Luxury Watches',
     tier: 3,
     minAvgPerf: 85,
@@ -684,11 +788,11 @@ export const TEAM_SPONSOR_CATALOG = [
     targetType: 'podium_finish',
     targetLabel: 'Minimal 1 mobil naik Podium (Top 3)',
     durationRaces: 8,
-    description: 'Pembuat kronograf presisi asal Swiss yang hanya berpartner dengan tim pemburu trofi.',
+    description: 'Pembuat jam tangan mewah ultra-ringan asal Swiss yang hanya berpartner dengan tim pemburu trofi.',
   },
   {
     id: 'sp_santandero',
-    name: 'Santandero Bank',
+    name: 'Santander',
     parodyOf: 'Santander',
     industry: 'Global Banking',
     tier: 3,
@@ -704,7 +808,7 @@ export const TEAM_SPONSOR_CATALOG = [
   // Tier 4 (minAvgPerf: 90 or Top 3 Constructors)
   {
     id: 'sp_aramko',
-    name: 'Aramko Global Energy',
+    name: 'Aramco',
     parodyOf: 'Aramco',
     industry: 'Mega Energy',
     tier: 4,
@@ -714,11 +818,11 @@ export const TEAM_SPONSOR_CATALOG = [
     targetType: 'podium_finish',
     targetLabel: 'Minimal 1 mobil naik Podium (Top 3)',
     durationRaces: 10,
-    description: 'Raksasa energi global dengan anggaran tak terbatas bagi tim elite papan atas.',
+    description: 'Raksasa energi global dengan anggaran besar bagi tim elite papan atas.',
   },
   {
     id: 'sp_rollexx',
-    name: 'Rollexx Oyster',
+    name: 'Rolex',
     parodyOf: 'Rolex',
     industry: 'Ultra Luxury Watches',
     tier: 4,
@@ -732,7 +836,7 @@ export const TEAM_SPONSOR_CATALOG = [
   },
   {
     id: 'sp_emirattes',
-    name: 'Emirattes Fly First',
+    name: 'Emirates',
     parodyOf: 'Emirates',
     industry: 'Global Aviation',
     tier: 4,
@@ -1064,11 +1168,70 @@ export const GREY_AREA_CATALOG = [
 ];
 
 /**
- * Evaluate post-race scrutineering detection risk for active grey-area upgrades.
+ * Evaluate post-race scrutineering detection risk for over-allowance R&D designs
+ * (primary) or legacy active grey-area catalog items (fallback).
  */
-export function evaluateGreyAreaDetection(team, _regulations = {}, rng = Math.random) {
+export function evaluateGreyAreaDetection(team, regulations = {}, rng = Math.random) {
+  if (!team) {
+    return { caught: false, item: null, fineAmount: 0, prob: 0 };
+  }
+
+  if (team.carDesign) {
+    const evalRes = evaluateCarDesign(team.carDesign, regulations);
+    if (evalRes.greyAreaViolations.length > 0) {
+      const prob = Math.max(
+        0.1,
+        Math.min(
+          0.88,
+          evalRes.estimatedDetectionProb + Math.max(0, (85 - (team.complianceRating ?? 85)) * 0.005)
+        )
+      );
+
+      if (rng() < prob) {
+        const totalWeight = evalRes.greyAreaViolations.reduce(
+          (sum, v) => sum + Math.max(1, v.excess),
+          0
+        );
+        let roll = rng() * totalWeight;
+        let violation = evalRes.greyAreaViolations[0];
+        for (const v of evalRes.greyAreaViolations) {
+          roll -= Math.max(1, v.excess);
+          if (roll <= 0) {
+            violation = v;
+            break;
+          }
+        }
+        const fineAmount =
+          Math.round((5_500_000 + violation.excess * 1_200_000) / 100_000) * 100_000;
+
+        return {
+          caught: true,
+          source: 'rd_design',
+          violation,
+          item: {
+            id: violation.subId,
+            name: violation.label,
+            loopholeLabel: violation.loopholeLabel,
+            compliancePenalty: violation.compliancePenalty,
+          },
+          fineAmount,
+          prob: Number(prob.toFixed(2)),
+        };
+      }
+
+      return {
+        caught: false,
+        source: 'rd_design',
+        violation: null,
+        item: null,
+        fineAmount: 0,
+        prob: Number(prob.toFixed(2)),
+      };
+    }
+  }
+
   const activeIds = team?.activeGreyAreas || [];
-  if (!team || activeIds.length === 0) {
+  if (activeIds.length === 0) {
     return { caught: false, item: null, fineAmount: 0, prob: 0 };
   }
 
@@ -1084,6 +1247,7 @@ export function evaluateGreyAreaDetection(team, _regulations = {}, rng = Math.ra
       GREY_AREA_CATALOG.find((g) => g.id === pickedId) || GREY_AREA_CATALOG[0];
     return {
       caught: true,
+      source: 'legacy_catalog',
       item,
       fineAmount: 8_000_000,
       prob: Number(prob.toFixed(2)),

@@ -1,7 +1,9 @@
+import { createCarDesignFromPerformance } from '../engine/rdDesignEngine.js';
+
 export const MIN_ACTIVE_GRID_TEAMS = 1;
 export const MAX_ACTIVE_GRID_TEAMS = 12;
 
-export const INITIAL_TEAMS = [
+const RAW_INITIAL_TEAMS = [
   {
     id: 'team_apex',
     name: 'McLaren',
@@ -454,8 +456,8 @@ export const INITIAL_TEAMS = [
   },
   {
     id: 'team_garuda',
-    name: 'Indodax Racing',
-    country: 'Indonesia',
+    name: 'Red Bull Racing',
+    country: 'Austria',
     tier: 'Privateer',
     color: '#DC2626',
     valuation: 78_000_000,
@@ -464,7 +466,7 @@ export const INITIAL_TEAMS = [
     drivers: [],
     complianceRating: 94,
     activeLoopholes: [],
-    owner: 'PT Indodax Nasional Indonesia',
+    owner: 'Red Bull GmbH',
     isOwnedByPlayer: false,
     forSale: true,
     askingPrice: 75_000_000,
@@ -472,8 +474,8 @@ export const INITIAL_TEAMS = [
   },
   {
     id: 'team_samba',
-    name: 'Nubank Racing',
-    country: 'Brazil',
+    name: 'Monster Energy GP',
+    country: 'United States',
     tier: 'Privateer',
     color: '#22C55E',
     valuation: 72_000_000,
@@ -482,7 +484,7 @@ export const INITIAL_TEAMS = [
     drivers: [],
     complianceRating: 87,
     activeLoopholes: [],
-    owner: 'Nu Holdings Ltd.',
+    owner: 'Monster Beverage Corp.',
     isOwnedByPlayer: false,
     forSale: true,
     askingPrice: 70_000_000,
@@ -490,8 +492,8 @@ export const INITIAL_TEAMS = [
   },
   {
     id: 'team_maple',
-    name: 'Kraken Racing',
-    country: 'Canada',
+    name: 'Oracle Racing',
+    country: 'United States',
     tier: 'Privateer',
     color: '#FB7185',
     valuation: 82_000_000,
@@ -500,7 +502,7 @@ export const INITIAL_TEAMS = [
     drivers: [],
     complianceRating: 97,
     activeLoopholes: [],
-    owner: 'Payward Inc.',
+    owner: 'Oracle Corporation',
     isOwnedByPlayer: false,
     forSale: true,
     askingPrice: 80_000_000,
@@ -508,8 +510,8 @@ export const INITIAL_TEAMS = [
   },
   {
     id: 'team_desert',
-    name: 'Binance GP',
-    country: 'United Arab Emirates',
+    name: 'Gulf Racing',
+    country: 'United Kingdom',
     tier: 'Privateer',
     color: '#FBBF24',
     valuation: 88_000_000,
@@ -518,7 +520,7 @@ export const INITIAL_TEAMS = [
     drivers: [],
     complianceRating: 89,
     activeLoopholes: [],
-    owner: 'Binance Holdings',
+    owner: 'Gulf Oil International',
     isOwnedByPlayer: false,
     forSale: true,
     askingPrice: 92_000_000,
@@ -526,8 +528,8 @@ export const INITIAL_TEAMS = [
   },
   {
     id: 'team_aztec',
-    name: 'Bitso Racing',
-    country: 'Mexico',
+    name: 'Petronas Motorsport',
+    country: 'Malaysia',
     tier: 'Privateer',
     color: '#06B6D4',
     valuation: 74_000_000,
@@ -536,7 +538,7 @@ export const INITIAL_TEAMS = [
     drivers: [],
     complianceRating: 92,
     activeLoopholes: [],
-    owner: 'Bitso S.A.P.I.',
+    owner: 'Petronas',
     isOwnedByPlayer: false,
     forSale: true,
     askingPrice: 72_000_000,
@@ -544,7 +546,7 @@ export const INITIAL_TEAMS = [
   },
   {
     id: 'team_iberian',
-    name: 'Santander GP',
+    name: 'Repsol Racing',
     country: 'Spain',
     tier: 'Privateer',
     color: '#FB923C',
@@ -554,7 +556,7 @@ export const INITIAL_TEAMS = [
     drivers: [],
     complianceRating: 91,
     activeLoopholes: [],
-    owner: 'Banco Santander S.A.',
+    owner: 'Repsol S.A.',
     isOwnedByPlayer: false,
     forSale: true,
     askingPrice: 66_000_000,
@@ -562,8 +564,8 @@ export const INITIAL_TEAMS = [
   },
   {
     id: 'team_alpine_stars',
-    name: 'Ledger Motorsport',
-    country: 'France',
+    name: 'Martini Racing',
+    country: 'Italy',
     tier: 'Privateer',
     color: '#60A5FA',
     valuation: 60_000_000,
@@ -572,7 +574,7 @@ export const INITIAL_TEAMS = [
     drivers: [],
     complianceRating: 95,
     activeLoopholes: [],
-    owner: 'Ledger SAS',
+    owner: 'Martini & Rossi',
     isOwnedByPlayer: false,
     forSale: true,
     askingPrice: 58_000_000,
@@ -598,8 +600,8 @@ export const INITIAL_TEAMS = [
   },
   {
     id: 'team_celtic',
-    name: 'Stripe Motorsport',
-    country: 'Ireland',
+    name: 'Nvidia Motorsport',
+    country: 'United States',
     tier: 'Privateer',
     color: '#34D399',
     valuation: 52_000_000,
@@ -608,7 +610,7 @@ export const INITIAL_TEAMS = [
     drivers: [],
     complianceRating: 86,
     activeLoopholes: [],
-    owner: 'Stripe Inc.',
+    owner: 'NVIDIA Corporation',
     isOwnedByPlayer: false,
     forSale: true,
     askingPrice: 48_000_000,
@@ -616,8 +618,8 @@ export const INITIAL_TEAMS = [
   },
   {
     id: 'team_pampas',
-    name: 'OKX Racing',
-    country: 'Argentina',
+    name: 'TAG Heuer Racing',
+    country: 'Switzerland',
     tier: 'Privateer',
     color: '#38BDF8',
     valuation: 50_000_000,
@@ -626,13 +628,18 @@ export const INITIAL_TEAMS = [
     drivers: [],
     complianceRating: 90,
     activeLoopholes: [],
-    owner: 'OKX Group',
+    owner: 'TAG Heuer / LVMH',
     isOwnedByPlayer: false,
     forSale: true,
     askingPrice: 45_000_000,
     licenseActive: false
   }
 ];
+
+export const INITIAL_TEAMS = RAW_INITIAL_TEAMS.map((team) => ({
+  ...team,
+  carDesign: team.carDesign || createCarDesignFromPerformance(team.performance),
+}));
 
 export const INITIAL_FREE_AGENTS = [
   {

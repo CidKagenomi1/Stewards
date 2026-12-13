@@ -24,6 +24,7 @@ import {
   createTeamPrincipalSlice,
   INITIAL_TEAM_PRINCIPAL_STATE,
 } from './slices/teamPrincipalSlice.js';
+import { ensureTeamCarDesign } from '../engine/rdDesignEngine.js';
 
 export const useRaceManagerStore = create(
   persist(
@@ -34,7 +35,7 @@ export const useRaceManagerStore = create(
     }),
     {
       name: 'race_manager_save',
-      version: 15,
+      version: 16,
       partialize: (state) => {
         const { circuits: _circuits, ...rest } = state;
         return rest;
@@ -460,6 +461,20 @@ export const useRaceManagerStore = create(
           };
         }
 
+        if (version < 16) {
+          nextState = {
+            ...nextState,
+            teams: (nextState.teams || []).map((team) =>
+              team
+                ? {
+                    ...team,
+                    carDesign: ensureTeamCarDesign(team),
+                  }
+                : team
+            ),
+          };
+        }
+
         return nextState;
       },
       merge: (persistedState, currentState) => {
@@ -492,9 +507,19 @@ export const useRaceManagerStore = create(
           ? baseRaceSetup.circuitId
           : fallbackId;
 
+        const rawTeams = Array.isArray(persistedState?.teams)
+          ? persistedState.teams
+          : currentState.teams;
+        const hydratedTeams = Array.isArray(rawTeams)
+          ? rawTeams.map((team) =>
+              team ? { ...team, carDesign: ensureTeamCarDesign(team) } : team
+            )
+          : rawTeams;
+
         return {
           ...currentState,
           ...(persistedState || {}),
+          teams: hydratedTeams,
           selectedCircuitId: mergedSelectedId,
           raceSetup: baseRaceSetup
             ? { ...baseRaceSetup, circuitId: mergedSetupCircuitId }
