@@ -16,6 +16,11 @@ import {
   classifyCircuitProfile,
   getRecommendedCarSetup,
   evaluateTrackMatch,
+  levelToWingAngleDeg,
+  levelToRideHeightMm,
+  formatSubsystemMetric,
+  formatSubsystemDelta,
+  isTurboAllowedByRegulations,
 } from '../src/engine/rdDesignEngine.js';
 import {
   createDesignRdProject,
@@ -151,7 +156,7 @@ describe('rdDesignEngine', () => {
         sidepodDesign: 'zeropod',
         sidepodLevel: 93,
       },
-      engine: { powerUnit: 98 },
+      engine: { intakeSize: 98, turboSize: 98, exhaustHeader: 98 },
       reliability: { coolingDurability: 96 },
     };
 
@@ -163,10 +168,10 @@ describe('rdDesignEngine', () => {
     assert.ok(overEval.handlingProfile.porpoisingRisk > 0);
 
     // Single sub-component detune leaves other violations intact
-    const partialDetune = detuneDesignToLegal(overDesign, INITIAL_REGULATIONS, 'powerUnit');
+    const partialDetune = detuneDesignToLegal(overDesign, INITIAL_REGULATIONS, 'turboSize');
     const partialEval = evaluateCarDesign(partialDetune, INITIAL_REGULATIONS);
     assert.equal(
-      partialEval.greyAreaViolations.some((v) => v.subId === 'powerUnit'),
+      partialEval.greyAreaViolations.some((v) => v.subId === 'turboSize'),
       false
     );
     assert.equal(partialEval.isGreyAreaActive, true);
@@ -261,7 +266,12 @@ describe('rdDesignEngine', () => {
       carDesign: createCarDesignFromPerformance({ engine: 78, aero: 78, reliability: 78, chassis: 78 }),
     };
 
-    const engRes = quoteDesignRdProject(privateerTeam, 'engine', { powerUnit: 79 }, INITIAL_REGULATIONS);
+    const engRes = quoteDesignRdProject(
+      privateerTeam,
+      'engine',
+      { intakeSize: 79, turboSize: 79, exhaustHeader: 79 },
+      INITIAL_REGULATIONS
+    );
     assert.equal(engRes.ok, false);
 
     const bigAero = quoteDesignRdProject(privateerTeam, 'aero', { frontWingAngle: 81, rearWingAngle: 80 }, INITIAL_REGULATIONS);
@@ -514,5 +524,123 @@ describe('rdDesignEngine', () => {
 
     assert.ok(tunedDriver.designModifiers);
     assert.ok(tunedDriver.carScore > mistunedDriver.carScore);
+  });
+
+  it('converts internal design levels into F1 physical metrics (degrees, mm, %, HP, °C)', () => {
+    assert.equal(levelToWingAngleDeg(40), 5);
+    assert.equal(levelToWingAngleDeg(60), 10);
+    assert.equal(levelToWingAngleDeg(84), 16);
+    assert.equal(levelToWingAngleDeg(88), 17);
+    assert.equal(levelToWingAngleDeg(90), 17.5);
+    assert.equal(levelToWingAngleDeg(105), 21.25);
+
+    assert.equal(levelToRideHeightMm(80), 22);
+    assert.equal(levelToRideHeightMm(95), 18);
+
+    assert.equal(formatSubsystemMetric('frontWingAngle', 88), '17.0°');
+    assert.equal(formatSubsystemMetric('rearWingAngle', 90), '17.5°');
+    assert.equal(formatSubsystemMetric('chassisAirflow', 88), '16.0°');
+    assert.equal(formatSubsystemMetric('rideHeight', 80), '22 mm');
+    assert.equal(formatSubsystemMetric('sidepod', 80), '84%');
+    assert.equal(formatSubsystemMetric('powerUnit', 90), '980 HP');
+    assert.equal(formatSubsystemMetric('coolingDurability', 80), '+10.0°C');
+
+    assert.equal(formatSubsystemDelta('frontWingAngle', 84, 88), '+1.0°');
+    assert.equal(formatSubsystemDelta('frontWingAngle', 84, 85), '+0.25°');
+    assert.equal(formatSubsystemDelta('rideHeight', 80, 95), '-4 mm');
+    assert.equal(formatSubsystemDelta('powerUnit', 85, 90), '+16 HP');
+    assert.equal(formatSubsystemMetric('intakeSize', 80), '88 mm');
+    assert.equal(formatSubsystemMetric('turboSize', 80), '76 mm');
+    assert.equal(formatSubsystemMetric('exhaustHeader', 80), '54 mm');
+    assert.equal(formatSubsystemDelta('exhaustHeader', 80, 90), '+4 mm');
+  });
+
+  it('models intakeSize, turboSize, and exhaustHeader effects on HP, weight kg, temp °C, and Reliability', () => {
+    const baseDesign = createCarDesignFromPerformance({
+      engine: 82,
+      aero: 82,
+      reliability: 85,
+      chassis: 82,
+    });
+    const baseEval = evaluateCarDesign(baseDesign, INITIAL_REGULATIONS);
+
+    // Oversized turbo + intake with small exhaust -> higher HP, heavier, hotter °C, lower reliability
+    const hotTurboEval = evaluateCarDesign(
+      {
+        ...baseDesign,
+        engine: { intakeSize: 92, turboSize: 98, exhaustHeader: 78 },
+      },
+      INITIAL_REGULATIONS
+    );
+    assert.ok(hotTurboEval.engineTelemetry.horsepower > baseEval.engineTelemetry.horsepower);
+    assert.ok(hotTurboEval.engineTelemetry.engineWeightKg > baseEval.engineTelemetry.engineWeightKg);
+    assert.ok(hotTurboEval.engineTelemetry.operatingTempC > baseEval.engineTelemetry.operatingTempC);
+    assert.ok(hotTurboEval.dominantStats.reliability < baseEval.dominantStats.reliability);
+
+    // Upgraded Inconel exhaust header -> lighter engine kg, cooler °C, better reliability & chassis weight bonus
+    const coolExhaustEval = evaluateCarDesign(
+      {
+        ...baseDesign,
+        engine: { intakeSize: 82, turboSize: 82, exhaustHeader: 96 },
+      },
+      INITIAL_REGULATIONS
+    );
+    assert.ok(coolExhaustEval.engineTelemetry.engineWeightKg < baseEval.engineTelemetry.engineWeightKg);
+    assert.ok(coolExhaustEval.engineTelemetry.operatingTempC < baseEval.engineTelemetry.operatingTempC);
+    assert.ok(coolExhaustEval.dominantStats.reliability > baseEval.dominantStats.reliability);
+  });
+
+  it('disables turboSize under Naturally Aspirated & Electric rules and migrates legacy powerUnit saves', () => {
+    const naRegs = {
+      ...INITIAL_REGULATIONS,
+      engineFormula: 'Naturally Aspirated V10 (3.0L)',
+      engineAspiration: 'Naturally Aspirated',
+    };
+    const evRegs = {
+      ...INITIAL_REGULATIONS,
+      engineFormula: 'Full Electric E-Drive',
+      engineLayout: 'Electric',
+      engineAspiration: 'Electric',
+    };
+
+    assert.equal(isTurboAllowedByRegulations(INITIAL_REGULATIONS), true);
+    assert.equal(isTurboAllowedByRegulations(naRegs), false);
+    assert.equal(isTurboAllowedByRegulations(evRegs), false);
+
+    // Legacy powerUnit shape normalizes cleanly into 3 engine fields
+    const legacyTeam = {
+      id: 'team_legacy_engine',
+      name: 'Legacy Engine GP',
+      tier: 'Factory',
+      budget: 100_000_000,
+      performance: { engine: 84, aero: 84, reliability: 84, chassis: 84 },
+      carDesign: {
+        aero: { frontWingAngle: 84, rearWingAngle: 84 },
+        chassis: { airflowMode: 'inwash', airflowLevel: 84, rideHeight: 84, sidepodDesign: 'downwash', sidepodLevel: 84 },
+        engine: { powerUnit: 84 },
+        reliability: { coolingDurability: 84 },
+      },
+    };
+    const normalized = ensureTeamCarDesign(legacyTeam);
+    assert.equal(normalized.engine.intakeSize, 84);
+    assert.equal(normalized.engine.turboSize, 84);
+    assert.equal(normalized.engine.exhaustHeader, 84);
+
+    // Under NA regulations, turboSize over-allowance is ignored in Grey Area violations and R&D quotes
+    const naWithHighTurbo = {
+      ...normalized,
+      engine: { intakeSize: 84, turboSize: 99, exhaustHeader: 84 },
+    };
+    const naEval = evaluateCarDesign(naWithHighTurbo, naRegs);
+    assert.equal(naEval.engineTelemetry.turboEnabled, false);
+    assert.equal(naEval.greyAreaViolations.some((v) => v.subId === 'turboSize'), false);
+
+    const turboOnlyQuote = quoteDesignRdProject(
+      legacyTeam,
+      'engine',
+      { intakeSize: 84, turboSize: 88, exhaustHeader: 84 },
+      naRegs
+    );
+    assert.equal(turboOnlyQuote.ok, false);
   });
 });

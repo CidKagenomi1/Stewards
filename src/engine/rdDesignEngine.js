@@ -140,11 +140,25 @@ export const RD_SUBSYSTEMS = [
     loopholeLabel: 'Non-Compliant Sidepod Cooling & Impact Structure',
   },
   {
-    id: 'powerUnit',
+    id: 'intakeSize',
     department: 'engine',
-    label: 'Power Unit & Fuel Flow',
-    shortLabel: 'Power Unit',
-    loopholeLabel: 'Fuel-Flow Sensor / Compression Bypass',
+    label: 'Intake Size (Airbox Plenum)',
+    shortLabel: 'Intake',
+    loopholeLabel: 'Variable Geometry Intake Plenum Bypass',
+  },
+  {
+    id: 'turboSize',
+    department: 'engine',
+    label: 'Turbo Size (Compressor)',
+    shortLabel: 'Turbo',
+    loopholeLabel: 'Over-Boost Turbo Pressure / Waste-Gate Trick',
+  },
+  {
+    id: 'exhaustHeader',
+    department: 'engine',
+    label: 'Header Exhaust (Inconel)',
+    shortLabel: 'Header Exhaust',
+    loopholeLabel: 'Blown Exhaust Routing / Thin-Wall Bypass',
   },
   {
     id: 'coolingDurability',
@@ -154,6 +168,26 @@ export const RD_SUBSYSTEMS = [
     loopholeLabel: 'Party Mode ECU / Thermal Bypass',
   },
 ];
+
+/**
+ * Determine whether Turbo Size R&D is permitted under current FIA engine aspiration rules.
+ */
+export function isTurboAllowedByRegulations(regulations = {}) {
+  const layout = String(regulations.engineLayout || '');
+  const aspiration = String(regulations.engineAspiration || '');
+  const formula = String(regulations.engineFormula || '');
+
+  if (layout === 'Electric' || aspiration === 'Electric' || formula.includes('Electric')) {
+    return false;
+  }
+  if (
+    aspiration === 'Naturally Aspirated' ||
+    (!aspiration && formula.includes('Naturally Aspirated'))
+  ) {
+    return false;
+  }
+  return true;
+}
 
 const STRICTNESS_DETECTION_BASE = {
   Lenient: 0.08,
@@ -184,8 +218,14 @@ function getSubsystemLevel(design, subId) {
       return design.chassis.rideHeight;
     case 'sidepod':
       return design.chassis.sidepodLevel;
+    case 'intakeSize':
+      return design.engine.intakeSize;
+    case 'turboSize':
+      return design.engine.turboSize;
+    case 'exhaustHeader':
+      return design.engine.exhaustHeader;
     case 'powerUnit':
-      return design.engine.powerUnit;
+      return design.engine.intakeSize;
     case 'coolingDurability':
       return design.reliability.coolingDurability;
     default:
@@ -211,8 +251,19 @@ function setSubsystemLevel(design, subId, nextLevel) {
     case 'sidepod':
       design.chassis.sidepodLevel = clamped;
       break;
+    case 'intakeSize':
+      design.engine.intakeSize = clamped;
+      break;
+    case 'turboSize':
+      design.engine.turboSize = clamped;
+      break;
+    case 'exhaustHeader':
+      design.engine.exhaustHeader = clamped;
+      break;
     case 'powerUnit':
-      design.engine.powerUnit = clamped;
+      design.engine.intakeSize = clamped;
+      design.engine.turboSize = clamped;
+      design.engine.exhaustHeader = clamped;
       break;
     case 'coolingDurability':
       design.reliability.coolingDurability = clamped;
@@ -232,7 +283,9 @@ export function getRegulationDesignAllowances(regulations = {}) {
   const strictness = regulations.scrutineeringStrictness || 'Strict';
   const weightKg = regulations.minCarWeightKg ?? 798;
   const engineLayout = regulations.engineLayout || '';
+  const engineAspiration = String(regulations.engineAspiration || '');
   const engineFormula = String(regulations.engineFormula || '');
+  const exhaustRule = String(regulations.exhaustRule || '');
   const fuelFlow = regulations.fuelFlowLimitKgH ?? 105;
   const rpmLimit = String(regulations.rpmLimit || '');
   const isElectric = engineLayout === 'Electric' || engineFormula.includes('Electric');
@@ -271,6 +324,15 @@ export function getRegulationDesignAllowances(regulations = {}) {
   }
   powerUnitAllowance = clampInt(powerUnitAllowance, 84, 99);
 
+  let turboAllowance = powerUnitAllowance;
+  if (engineAspiration === 'Quad-Turbo') turboAllowance += 2;
+  else if (engineAspiration === 'Single Turbo') turboAllowance -= 1;
+  turboAllowance = clampInt(turboAllowance, 84, 99);
+
+  let exhaustAllowance = powerUnitAllowance;
+  if (exhaustRule.includes('Free') || exhaustRule.includes('Open')) exhaustAllowance += 2;
+  exhaustAllowance = clampInt(exhaustAllowance, 84, 99);
+
   let coolingAllowance = 92;
   if (strictness === 'Lenient') coolingAllowance += 3;
   else if (strictness === 'Zero-Tolerance') coolingAllowance -= 2;
@@ -282,6 +344,9 @@ export function getRegulationDesignAllowances(regulations = {}) {
     chassisAirflow: airflowAllowance,
     rideHeight: rideHeightAllowance,
     sidepod: sidepodAllowance,
+    intakeSize: powerUnitAllowance,
+    turboSize: turboAllowance,
+    exhaustHeader: exhaustAllowance,
     powerUnit: powerUnitAllowance,
     coolingDurability: coolingAllowance,
   };
@@ -329,7 +394,21 @@ export function createCarDesignFromPerformance(performance = {}, overrides = {})
       sidepodLevel: clampInt(overrides.sidepodLevel ?? baseChassis, MIN_DESIGN_LEVEL, MAX_DESIGN_LEVEL),
     },
     engine: {
-      powerUnit: clampInt(overrides.powerUnit ?? targetEngine, MIN_DESIGN_LEVEL, MAX_DESIGN_LEVEL),
+      intakeSize: clampInt(
+        overrides.intakeSize ?? overrides.powerUnit ?? targetEngine,
+        MIN_DESIGN_LEVEL,
+        MAX_DESIGN_LEVEL
+      ),
+      turboSize: clampInt(
+        overrides.turboSize ?? overrides.powerUnit ?? targetEngine,
+        MIN_DESIGN_LEVEL,
+        MAX_DESIGN_LEVEL
+      ),
+      exhaustHeader: clampInt(
+        overrides.exhaustHeader ?? overrides.powerUnit ?? targetEngine,
+        MIN_DESIGN_LEVEL,
+        MAX_DESIGN_LEVEL
+      ),
     },
     reliability: {
       coolingDurability: clampInt(overrides.coolingDurability ?? baseCooling, MIN_DESIGN_LEVEL, MAX_DESIGN_LEVEL),
@@ -385,8 +464,18 @@ function normalizeCarDesign(carDesign, fallbackPerformance = {}) {
       ),
     },
     engine: {
-      powerUnit: clampInt(
-        engine.powerUnit ?? fallback.engine.powerUnit,
+      intakeSize: clampInt(
+        engine.intakeSize ?? engine.powerUnit ?? fallback.engine.intakeSize,
+        MIN_DESIGN_LEVEL,
+        MAX_DESIGN_LEVEL
+      ),
+      turboSize: clampInt(
+        engine.turboSize ?? engine.powerUnit ?? fallback.engine.turboSize,
+        MIN_DESIGN_LEVEL,
+        MAX_DESIGN_LEVEL
+      ),
+      exhaustHeader: clampInt(
+        engine.exhaustHeader ?? engine.powerUnit ?? fallback.engine.exhaustHeader,
         MIN_DESIGN_LEVEL,
         MAX_DESIGN_LEVEL
       ),
@@ -418,15 +507,60 @@ export function evaluateCarDesign(carDesign, regulations = {}) {
   const airflowMeta = AIRFLOW_MODES[design.chassis.airflowMode];
   const sidepodMeta = SIDEPOD_DESIGNS[design.chassis.sidepodDesign];
 
+  const turboEnabled = isTurboAllowedByRegulations(regulations);
+
   const effectiveAllowances = {
     frontWingAngle: baseAllowances.frontWingAngle,
     rearWingAngle: baseAllowances.rearWingAngle,
     chassisAirflow: clampInt(baseAllowances.chassisAirflow + airflowMeta.legalityOffset, 78, 99),
     rideHeight: baseAllowances.rideHeight,
     sidepod: clampInt(baseAllowances.sidepod + sidepodMeta.legalityOffset, 78, 99),
+    intakeSize: baseAllowances.intakeSize,
+    turboSize: baseAllowances.turboSize,
+    exhaustHeader: baseAllowances.exhaustHeader,
     powerUnit: baseAllowances.powerUnit,
     coolingDurability: baseAllowances.coolingDurability,
   };
+
+  const { intakeSize, turboSize, exhaustHeader } = design.engine;
+  const dominantEngine = clampInt(
+    turboEnabled
+      ? intakeSize * 0.35 + turboSize * 0.4 + exhaustHeader * 0.25
+      : intakeSize * 0.58 + exhaustHeader * 0.42,
+    MIN_DESIGN_LEVEL,
+    MAX_DOMINANT_STAT
+  );
+
+  const horsepower = turboEnabled
+    ? Math.round(
+        800 +
+          (intakeSize - MIN_DESIGN_LEVEL) * 1.4 +
+          (turboSize - MIN_DESIGN_LEVEL) * 2.0 +
+          (exhaustHeader - MIN_DESIGN_LEVEL) * 1.0
+      )
+    : Math.round(
+        780 +
+          (intakeSize - MIN_DESIGN_LEVEL) * 2.4 +
+          (exhaustHeader - MIN_DESIGN_LEVEL) * 1.7
+      );
+
+  const weightDeltaKg = Number(
+    (
+      (intakeSize - 80) * 0.12 +
+      (turboEnabled ? (turboSize - 80) * 0.18 : 0) -
+      (exhaustHeader - 80) * 0.22
+    ).toFixed(1)
+  );
+  const engineWeightKg = Number((150 + weightDeltaKg).toFixed(1));
+  const thermalImbalance =
+    (turboEnabled ? (turboSize - exhaustHeader) * 0.32 : 0) +
+    (intakeSize - exhaustHeader) * 0.16;
+  const operatingTempC = Number(
+    (102 + thermalImbalance * 1.4 + Math.max(0, (dominantEngine - 92) * 0.4)).toFixed(1)
+  );
+  const reliabilityTempDelta = clampInt(-thermalImbalance * 0.45, -4, 3);
+  const chassisWeightDelta =
+    Math.abs(weightDeltaKg) >= 2.0 ? clampInt(-weightDeltaKg * 0.25, -2, 2) : 0;
 
   const frontWing = design.aero.frontWingAngle;
   const rearWing = design.aero.rearWingAngle;
@@ -447,22 +581,21 @@ export function evaluateCarDesign(carDesign, regulations = {}) {
       design.chassis.rideHeight * 0.35 +
       design.chassis.sidepodLevel * 0.3) *
       airflowMeta.downforceMultiplier +
-    sidepodMeta.chassisBonus;
+    sidepodMeta.chassisBonus +
+    chassisWeightDelta;
   const dominantChassis = clampInt(rawChassis, MIN_DESIGN_LEVEL, MAX_DOMINANT_STAT);
 
-  const dominantEngine = clampInt(
-    design.engine.powerUnit,
-    MIN_DESIGN_LEVEL,
-    MAX_DOMINANT_STAT
-  );
   const dominantReliability = clampInt(
-    design.reliability.coolingDurability + sidepodMeta.coolingDelta * 0.5,
+    design.reliability.coolingDurability + sidepodMeta.coolingDelta * 0.5 + reliabilityTempDelta,
     MIN_DESIGN_LEVEL,
     MAX_DOMINANT_STAT
   );
 
   const greyAreaViolations = [];
   for (const sub of RD_SUBSYSTEMS) {
+    if (sub.id === 'turboSize' && !turboEnabled) {
+      continue;
+    }
     const currentLevel = getSubsystemLevel(design, sub.id);
     const allowance = effectiveAllowances[sub.id];
     if (currentLevel > allowance) {
@@ -537,6 +670,16 @@ export function evaluateCarDesign(carDesign, regulations = {}) {
       coolingMargin: sidepodMeta.coolingDelta,
       porpoisingRisk,
     },
+    engineTelemetry: {
+      turboEnabled,
+      horsepower,
+      engineWeightKg,
+      weightDeltaKg,
+      operatingTempC,
+      thermalImbalance: Number(thermalImbalance.toFixed(2)),
+      reliabilityTempDelta,
+      chassisWeightDelta,
+    },
   };
 }
 
@@ -559,7 +702,10 @@ export function detuneDesignToLegal(carDesign, regulations = {}, subId = null) {
   return nextDesign;
 }
 
-const RD_LOOPHOLE_LABELS = new Set(RD_SUBSYSTEMS.map((s) => s.loopholeLabel));
+const RD_LOOPHOLE_LABELS = new Set([
+  ...RD_SUBSYSTEMS.map((s) => s.loopholeLabel),
+  'Fuel-Flow Sensor / Compression Bypass',
+]);
 
 /**
  * Sync activeLoopholes with current R&D over-allowance violations while preserving unrelated labels.
@@ -617,7 +763,21 @@ function mergeDepartmentDesign(currentDesign, department, targetDepartmentDesign
   }
   if (department === 'engine') {
     return {
-      powerUnit: clampInt(patch.powerUnit ?? curDept.powerUnit, MIN_DESIGN_LEVEL, MAX_DESIGN_LEVEL),
+      intakeSize: clampInt(
+        patch.intakeSize ?? patch.powerUnit ?? curDept.intakeSize,
+        MIN_DESIGN_LEVEL,
+        MAX_DESIGN_LEVEL
+      ),
+      turboSize: clampInt(
+        patch.turboSize ?? patch.powerUnit ?? curDept.turboSize,
+        MIN_DESIGN_LEVEL,
+        MAX_DESIGN_LEVEL
+      ),
+      exhaustHeader: clampInt(
+        patch.exhaustHeader ?? patch.powerUnit ?? curDept.exhaustHeader,
+        MIN_DESIGN_LEVEL,
+        MAX_DESIGN_LEVEL
+      ),
     };
   }
   return {
@@ -658,6 +818,9 @@ export function quoteDesignRdProject(team, department, targetDepartmentDesign, r
 
   const currentDesign = ensureTeamCarDesign(team);
   const nextDept = mergeDepartmentDesign(currentDesign, department, targetDepartmentDesign);
+  if (department === 'engine' && !isTurboAllowedByRegulations(regulations)) {
+    nextDept.turboSize = currentDesign.engine.turboSize;
+  }
   const projectedDesign = {
     ...currentDesign,
     [department]: nextDept,
@@ -976,7 +1139,11 @@ export function evaluateTrackMatch(team, circuit = null, regulations = {}, setup
     (evalRes.aeroBalance.penalty > 0 ? 0.03 : 0);
   const tyreWearMult = Number(clampNumber(rawWear, 0.9, 1.14).toFixed(2));
 
-  const rawMech = 1 - sidepodMeta.coolingDelta * 0.025 - setup.coolingTrim * 0.07;
+  const rawMech =
+    1 -
+    sidepodMeta.coolingDelta * 0.025 -
+    setup.coolingTrim * 0.07 +
+    (evalRes.engineTelemetry?.thermalImbalance || 0) * 0.015;
   const mechDnfMult = Number(clampNumber(rawMech, 0.78, 1.28).toFixed(2));
 
   const overtakeBonus = Number(
@@ -1023,4 +1190,115 @@ export function evaluateTrackMatch(team, circuit = null, regulations = {}, setup
     overtakeBonus,
     highlights: highlights.slice(0, 2),
   };
+}
+
+/**
+ * Convert internal 40..105 wing design level to physical F1 Angle of Attack in degrees (5.0°..21.25°).
+ */
+export function levelToWingAngleDeg(level) {
+  const clamped = clampNumber(level, MIN_DESIGN_LEVEL, MAX_DESIGN_LEVEL);
+  return Number((5 + (clamped - MIN_DESIGN_LEVEL) * 0.25).toFixed(2));
+}
+
+/**
+ * Convert internal 40..105 airflow design level to physical deflection angle in degrees (4.0°..20.25°).
+ */
+export function levelToAirflowAngleDeg(level) {
+  const clamped = clampNumber(level, MIN_DESIGN_LEVEL, MAX_DESIGN_LEVEL);
+  return Number((4 + (clamped - MIN_DESIGN_LEVEL) * 0.25).toFixed(2));
+}
+
+/**
+ * Convert internal 40..105 ride height design level to physical ground clearance in mm.
+ */
+export function levelToRideHeightMm(level) {
+  const clamped = clampNumber(level, MIN_DESIGN_LEVEL, MAX_DESIGN_LEVEL);
+  return Math.max(12, Math.round(48 - clamped * 0.32));
+}
+
+function getSubsystemPhysicalValue(subId, level) {
+  const clamped = clampNumber(level, MIN_DESIGN_LEVEL, MAX_DESIGN_LEVEL);
+  switch (subId) {
+    case 'frontWingAngle':
+    case 'rearWingAngle':
+      return levelToWingAngleDeg(clamped);
+    case 'chassisAirflow':
+      return levelToAirflowAngleDeg(clamped);
+    case 'rideHeight':
+      return levelToRideHeightMm(clamped);
+    case 'sidepod':
+      return Math.round(62 + (clamped - MIN_DESIGN_LEVEL) * 0.55);
+    case 'intakeSize':
+      return Math.round(68 + (clamped - MIN_DESIGN_LEVEL) * 0.5);
+    case 'turboSize':
+      return Math.round(52 + (clamped - MIN_DESIGN_LEVEL) * 0.6);
+    case 'exhaustHeader':
+      return Math.round(38 + (clamped - MIN_DESIGN_LEVEL) * 0.4);
+    case 'powerUnit':
+      return Math.round(820 + (clamped - MIN_DESIGN_LEVEL) * 3.2);
+    case 'coolingDurability':
+      return Number(((clamped - MIN_DESIGN_LEVEL) * 0.25).toFixed(2));
+    default:
+      return Math.round(clamped);
+  }
+}
+
+/**
+ * Format an internal sub-component level into an F1 engineering physical metric string.
+ */
+export function formatSubsystemMetric(subId, level) {
+  const val = getSubsystemPhysicalValue(subId, level);
+  switch (subId) {
+    case 'frontWingAngle':
+    case 'rearWingAngle':
+    case 'chassisAirflow':
+      return `${val.toFixed(1)}°`;
+    case 'rideHeight':
+    case 'intakeSize':
+    case 'turboSize':
+    case 'exhaustHeader':
+      return `${val} mm`;
+    case 'sidepod':
+      return `${val}%`;
+    case 'powerUnit':
+      return `${val} HP`;
+    case 'coolingDurability':
+      return `+${val.toFixed(1)}°C`;
+    default:
+      return `${val}`;
+  }
+}
+
+/**
+ * Format the signed physical delta between two internal levels of a sub-component.
+ */
+export function formatSubsystemDelta(subId, fromLevel, toLevel) {
+  const fromVal = getSubsystemPhysicalValue(subId, fromLevel);
+  const toVal = getSubsystemPhysicalValue(subId, toLevel);
+  const diff = Number((toVal - fromVal).toFixed(2));
+  const sign = diff > 0 ? '+' : '';
+
+  switch (subId) {
+    case 'frontWingAngle':
+    case 'rearWingAngle':
+    case 'chassisAirflow': {
+      const decimals = Number.isInteger(Number((diff * 10).toFixed(4))) ? 1 : 2;
+      return `${sign}${diff.toFixed(decimals)}°`;
+    }
+    case 'rideHeight':
+    case 'intakeSize':
+    case 'turboSize':
+    case 'exhaustHeader':
+      return `${sign}${Math.round(diff)} mm`;
+    case 'sidepod':
+      return `${sign}${Math.round(diff)}%`;
+    case 'powerUnit':
+      return `${sign}${Math.round(diff)} HP`;
+    case 'coolingDurability': {
+      const decimals = Number.isInteger(Number((diff * 10).toFixed(4))) ? 1 : 2;
+      return `${sign}${diff.toFixed(decimals)}°C`;
+    }
+    default:
+      return `${sign}${Math.round(diff)}`;
+  }
 }

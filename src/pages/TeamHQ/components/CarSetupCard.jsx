@@ -7,6 +7,20 @@ import {
   evaluateTrackMatch,
 } from '../../../engine/rdDesignEngine.js';
 
+function formatWingTrimDeg(val, labels) {
+  const num = Number(val) || 0;
+  const deg = (num * 0.5).toFixed(1);
+  const prefix = num > 0 ? '+' : '';
+  return `${prefix}${deg}° (${labels[num] || 'Seimbang'})`;
+}
+
+function formatRideHeightTrimMm(val, labels) {
+  const num = Number(val) || 0;
+  const mm = num * 2;
+  const prefix = mm > 0 ? '+' : '';
+  return `${prefix}${mm} mm (${labels[num] || 'Standar'})`;
+}
+
 function formatTrimValue(val, labels) {
   const num = Number(val) || 0;
   const prefix = num > 0 ? `+${num}` : `${num}`;
@@ -141,9 +155,9 @@ export default function CarSetupCard({
       <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginBottom: '12px' }}>
         <div>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', marginBottom: '4px' }}>
-            <span style={{ fontWeight: 600, color: 'var(--clr-heading)' }}>Trim Sayap / Aero</span>
+            <span style={{ fontWeight: 600, color: 'var(--clr-heading)' }}>Trim Sayap / Aero (AoA)</span>
             <span className="rm-text-blue" style={{ fontWeight: 700, fontFeatureSettings: "'tnum' 1" }}>
-              {formatTrimValue(setup.wingTrim, WING_LABELS)}
+              {formatWingTrimDeg(setup.wingTrim, WING_LABELS)}
             </span>
           </div>
           <input
@@ -157,9 +171,9 @@ export default function CarSetupCard({
             aria-label="Trim Sayap Aero"
           />
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '10px', color: 'var(--clr-text-muted)' }}>
-            <span>-3 Low Drag</span>
-            <span>0 Seimbang</span>
-            <span>+3 High Downforce</span>
+            <span>-1.5° Low Drag</span>
+            <span>0.0° Seimbang</span>
+            <span>+1.5° High Downforce</span>
           </div>
         </div>
 
@@ -167,7 +181,7 @@ export default function CarSetupCard({
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', marginBottom: '4px' }}>
             <span style={{ fontWeight: 600, color: 'var(--clr-heading)' }}>Trim Ride Height</span>
             <span className="rm-text-purple" style={{ fontWeight: 700, fontFeatureSettings: "'tnum' 1" }}>
-              {formatTrimValue(setup.rideHeightTrim, RIDE_HEIGHT_LABELS)}
+              {formatRideHeightTrimMm(setup.rideHeightTrim, RIDE_HEIGHT_LABELS)}
             </span>
           </div>
           <input
@@ -181,9 +195,9 @@ export default function CarSetupCard({
             aria-label="Trim Ride Height"
           />
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '10px', color: 'var(--clr-text-muted)' }}>
-            <span>-2 Rendah (Agresif)</span>
-            <span>0 Standar</span>
-            <span>+2 Tinggi (Aman)</span>
+            <span>-4 mm Rendah (Agresif)</span>
+            <span>0 mm Standar</span>
+            <span>+4 mm Tinggi (Aman)</span>
           </div>
         </div>
 

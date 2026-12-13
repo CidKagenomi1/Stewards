@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import CustomerPartsPanel from './CustomerPartsPanel.jsx';
+import AeroAngleVisualizer from './AeroAngleVisualizer.jsx';
+import SidepodTopViewVisualizer from './SidepodTopViewVisualizer.jsx';
 import { formatCompactCurrency } from '../../../utils/formatters.js';
 import {
   MAX_CONCURRENT_RD,
@@ -17,6 +19,12 @@ import {
   ensureTeamCarDesign,
   evaluateCarDesign,
   quoteDesignRdProject,
+  isTurboAllowedByRegulations,
+  levelToWingAngleDeg,
+  levelToAirflowAngleDeg,
+  levelToRideHeightMm,
+  formatSubsystemMetric,
+  formatSubsystemDelta,
 } from '../../../engine/rdDesignEngine.js';
 
 const DEPT_ORDER = ['aero', 'chassis', 'engine', 'reliability'];
@@ -36,6 +44,8 @@ function SubComponentControl({
   allowance,
   disabled,
   teamBudget,
+  useAngleVisualizer = false,
+  angleVariant = 'front',
   onChange,
   onDetune,
 }) {
@@ -45,6 +55,15 @@ function SubComponentControl({
   const allowancePct = toScalePct(allowance);
   const draftPct = toScalePct(draftValue);
   const canDetune = isCommittedOver && teamBudget >= RD_DETUNE_COST_PER_COMPONENT;
+
+  const toAngle = angleVariant === 'airflow' ? levelToAirflowAngleDeg : levelToWingAngleDeg;
+  const committedMetric = formatSubsystemMetric(subId, committedValue);
+  const draftMetric = formatSubsystemMetric(subId, draftValue);
+  const deltaMetric = formatSubsystemDelta(subId, committedValue, draftValue);
+  const allowanceMetric = formatSubsystemMetric(subId, allowance);
+  const overMetric = formatSubsystemDelta(subId, allowance, draftValue);
+  const decLabel = useAngleVisualizer ? '-0.25°' : '-1';
+  const incLabel = useAngleVisualizer ? '+0.25°' : '+1';
 
   return (
     <div
@@ -69,37 +88,47 @@ function SubComponentControl({
         </div>
         <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
           <span className={`rm-tag ${isDraftOver ? 'rm-tag-danger' : 'rm-tag-success'}`}>
-            {isDraftOver ? `GREY AREA (+${draftValue - allowance})` : 'LEGAL FIA'}
+            {isDraftOver ? `GREY AREA (${overMetric})` : 'LEGAL FIA'}
           </span>
           <span className="rm-tag rm-tag-info" style={{ fontFeatureSettings: "'tnum' 1" }}>
-            {committedValue}
-            {delta !== 0 ? ` → ${draftValue} (${delta > 0 ? `+${delta}` : delta})` : ''} / Batas {allowance}
+            {committedMetric}
+            {delta !== 0 ? ` → ${draftMetric} (${deltaMetric})` : ''} / Batas {allowanceMetric}
           </span>
         </div>
       </div>
 
-      {/* Visual bar with FIA Allowance marker */}
-      <div style={{ position: 'relative', height: '10px', background: 'var(--clr-bg-primary)', borderRadius: '999px', overflow: 'hidden' }}>
-        <div
-          style={{
-            width: `${draftPct}%`,
-            height: '100%',
-            background: isDraftOver ? 'var(--clr-status-red)' : 'var(--clr-status-blue)',
-            transition: 'width 0.15s ease',
-          }}
+      {/* AoA CFD Airfoil Visualizer OR Horizontal Bar */}
+      {useAngleVisualizer ? (
+        <AeroAngleVisualizer
+          angleDeg={toAngle(draftValue)}
+          allowanceDeg={toAngle(allowance)}
+          committedDeg={toAngle(committedValue)}
+          isGreyArea={isDraftOver}
+          variant={angleVariant}
         />
-        <div
-          title={`Batas Allowance FIA: ${allowance}`}
-          style={{
-            position: 'absolute',
-            top: 0,
-            bottom: 0,
-            left: `${allowancePct}%`,
-            width: '2px',
-            background: 'var(--clr-status-yellow)',
-          }}
-        />
-      </div>
+      ) : (
+        <div style={{ position: 'relative', height: '10px', background: 'var(--clr-bg-primary)', borderRadius: '999px', overflow: 'hidden' }}>
+          <div
+            style={{
+              width: `${draftPct}%`,
+              height: '100%',
+              background: isDraftOver ? 'var(--clr-status-red)' : 'var(--clr-status-blue)',
+              transition: 'width 0.15s ease',
+            }}
+          />
+          <div
+            title={`Batas Allowance FIA: ${allowanceMetric}`}
+            style={{
+              position: 'absolute',
+              top: 0,
+              bottom: 0,
+              left: `${allowancePct}%`,
+              width: '2px',
+              background: 'var(--clr-status-yellow)',
+            }}
+          />
+        </div>
+      )}
 
       {/* Slider + +/- steppers */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -108,9 +137,9 @@ function SubComponentControl({
           className="rm-btn rm-btn-outline"
           disabled={disabled || draftValue <= MIN_DESIGN_LEVEL}
           onClick={() => onChange(Math.max(MIN_DESIGN_LEVEL, draftValue - 1))}
-          style={{ padding: '4px 10px', fontSize: '12px', minWidth: '34px' }}
+          style={{ padding: '4px 10px', fontSize: '12px', minWidth: '42px' }}
         >
-          -1
+          {decLabel}
         </button>
         <input
           type="range"
@@ -129,15 +158,15 @@ function SubComponentControl({
           className="rm-btn rm-btn-outline"
           disabled={disabled || draftValue >= MAX_DESIGN_LEVEL}
           onClick={() => onChange(Math.min(MAX_DESIGN_LEVEL, draftValue + 1))}
-          style={{ padding: '4px 10px', fontSize: '12px', minWidth: '34px' }}
+          style={{ padding: '4px 10px', fontSize: '12px', minWidth: '42px' }}
         >
-          +1
+          {incLabel}
         </button>
       </div>
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', fontSize: '11px', color: 'var(--clr-text-muted)' }}>
         <span>
-          Zona Legal: {MIN_DESIGN_LEVEL}–{allowance} • Zona Grey Area: {allowance + 1}–{MAX_DESIGN_LEVEL}
+          Zona Legal: {formatSubsystemMetric(subId, MIN_DESIGN_LEVEL)}–{allowanceMetric} • Zona Grey Area: {formatSubsystemMetric(subId, allowance + 1)}–{formatSubsystemMetric(subId, MAX_DESIGN_LEVEL)}
         </span>
         {isCommittedOver && (
           <button
@@ -259,7 +288,7 @@ export default function RdWorkbenchTab({
   else if (!canAffordQuote) blockReason = 'Kas operasional tim tidak mencukupi.';
 
   const deptMeta = RD_DEPARTMENTS.find((d) => d.id === selectedDept);
-  const rideHeightMm = Math.max(12, Math.round(48 - draftDesign.chassis.rideHeight * 0.32));
+  const rideHeightMm = levelToRideHeightMm(draftDesign.chassis.rideHeight);
   const porpoisingPct = Math.round((draftEval.handlingProfile?.porpoisingRisk || 0) * 100);
 
   return (
@@ -411,25 +440,29 @@ export default function RdWorkbenchTab({
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))', gap: '12px' }}>
               <SubComponentControl
                 subId="frontWingAngle"
-                label="Sudut Sayap Depan (Front Wing)"
-                hint="Menentukan grip bagian depan saat masuk tikungan (turn-in)."
+                label="Sudut Sayap Depan (Front Wing AoA)"
+                hint="Mengatur Angle of Attack sayap depan untuk grip masuk tikungan (turn-in)."
                 committedValue={committedDesign.aero.frontWingAngle}
                 draftValue={draftDesign.aero.frontWingAngle}
                 allowance={allowances.frontWingAngle}
                 disabled={isDeptBusy}
                 teamBudget={activeTeam.budget ?? 0}
+                useAngleVisualizer
+                angleVariant="front"
                 onChange={(val) => updateDeptField('aero', 'frontWingAngle', val)}
                 onDetune={handleDetuneSub}
               />
               <SubComponentControl
                 subId="rearWingAngle"
-                label="Sudut Sayap Belakang (Rear Wing)"
-                hint="Menentukan puncak downforce belakang vs hambatan drag di trek lurus."
+                label="Sudut Sayap Belakang (Rear Wing AoA)"
+                hint="Mengatur Angle of Attack sayap belakang: downforce puncak vs drag trek lurus."
                 committedValue={committedDesign.aero.rearWingAngle}
                 draftValue={draftDesign.aero.rearWingAngle}
                 allowance={allowances.rearWingAngle}
                 disabled={isDeptBusy}
                 teamBudget={activeTeam.budget ?? 0}
+                useAngleVisualizer
+                angleVariant="rear"
                 onChange={(val) => updateDeptField('aero', 'rearWingAngle', val)}
                 onDetune={handleDetuneSub}
               />
@@ -453,7 +486,7 @@ export default function RdWorkbenchTab({
                   Keseimbangan Aerodinamika (Aero Balance) &amp; Nilai Aero Dominan
                 </div>
                 <div style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', marginTop: '2px' }}>
-                  Selisih Depan/Belakang: <strong>{draftEval.aeroBalance.absDiff} pts</strong> (
+                  Selisih Sudut Depan/Belakang: <strong>{(draftEval.aeroBalance.absDiff * 0.25).toFixed(1)}°</strong> (
                   {draftEval.aeroBalance.status === 'optimal'
                     ? 'Seimbang Optimal'
                     : draftEval.aeroBalance.status === 'front_heavy'
@@ -513,13 +546,15 @@ export default function RdWorkbenchTab({
               </div>
               <SubComponentControl
                 subId="chassisAirflow"
-                label="Level Pengembangan Airflow Sasis"
+                label="Sudut Defleksi Airflow Sasis"
                 hint={`Mode terpilih: ${AIRFLOW_MODES[draftDesign.chassis.airflowMode]?.label} • Dirty Air Factor: ${draftEval.handlingProfile.dirtyAirFactor}x`}
                 committedValue={committedDesign.chassis.airflowLevel}
                 draftValue={draftDesign.chassis.airflowLevel}
                 allowance={allowances.chassisAirflow}
                 disabled={isDeptBusy}
                 teamBudget={activeTeam.budget ?? 0}
+                useAngleVisualizer
+                angleVariant="airflow"
                 onChange={(val) => updateDeptField('chassis', 'airflowLevel', val)}
                 onDetune={handleDetuneSub}
               />
@@ -584,6 +619,15 @@ export default function RdWorkbenchTab({
                   );
                 })}
               </div>
+              <div style={{ marginBottom: '10px' }}>
+                <SidepodTopViewVisualizer
+                  sidepodDesign={draftDesign.chassis.sidepodDesign}
+                  sidepodLevel={draftDesign.chassis.sidepodLevel}
+                  allowance={allowances.sidepod}
+                  airflowMode={draftDesign.chassis.airflowMode}
+                  teamColor={activeTeam.color}
+                />
+              </div>
               <SubComponentControl
                 subId="sidepod"
                 label="Level Kemasan & Efisiensi Sidepod"
@@ -617,18 +661,121 @@ export default function RdWorkbenchTab({
                 Tim Privateer tidak memiliki pabrik mesin in-house. Gunakan bursa Customer Parts di atas untuk mengontrak Power Unit dari tim Pabrikan.
               </div>
             )}
+
+            {!(draftEval.engineTelemetry?.turboEnabled ?? isTurboAllowedByRegulations(regulations)) && (
+              <div
+                style={{
+                  background: 'var(--clr-bg-elevated)',
+                  border: '1px solid var(--clr-status-blue)',
+                  borderRadius: 'var(--rm-radius-sharp)',
+                  padding: '10px 12px',
+                  fontSize: '12px',
+                  color: 'var(--clr-text-secondary)',
+                }}
+              >
+                <strong className="rm-text-blue">Regulasi Aspirasi ({regulations?.engineAspiration || 'Naturally Aspirated'}):</strong>{' '}
+                Komponen <strong>Turbo Size</strong> otomatis dinonaktifkan karena regulasi mesin saat ini tanpa turbocharger.
+              </div>
+            )}
+
             <SubComponentControl
-              subId="powerUnit"
-              label="Power Unit & Pemetaan Fuel-Flow"
-              hint="Menaikkan output melebihi batas allowance mengaktifkan pemetaan Grey Area berisiko razia FIA."
-              committedValue={committedDesign.engine.powerUnit}
-              draftValue={draftDesign.engine.powerUnit}
-              allowance={allowances.powerUnit}
+              subId="intakeSize"
+              label="Intake Size (Airbox Plenum)"
+              hint="Mengatur volume udara masuk ke ruang bakar (HP meningkat, bobot naik ringan & suhu kerja naik)."
+              committedValue={committedDesign.engine.intakeSize}
+              draftValue={draftDesign.engine.intakeSize}
+              allowance={allowances.intakeSize}
               disabled={isDeptBusy || !isFactory}
               teamBudget={activeTeam.budget ?? 0}
-              onChange={(val) => updateDeptField('engine', 'powerUnit', val)}
+              onChange={(val) => updateDeptField('engine', 'intakeSize', val)}
               onDetune={handleDetuneSub}
             />
+
+            <SubComponentControl
+              subId="turboSize"
+              label="Turbo Size (Compressor Wheel)"
+              hint={
+                draftEval.engineTelemetry?.turboEnabled ?? isTurboAllowedByRegulations(regulations)
+                  ? 'Memompa tekanan boost & tenaga puncak (HP), namun menaikkan suhu operasi (°C) serta bobot mesin.'
+                  : 'NONAKTIF — Regulasi Naturally Aspirated / Electric tidak menggunakan turbocharger.'
+              }
+              committedValue={committedDesign.engine.turboSize}
+              draftValue={draftDesign.engine.turboSize}
+              allowance={allowances.turboSize}
+              disabled={
+                isDeptBusy ||
+                !isFactory ||
+                !(draftEval.engineTelemetry?.turboEnabled ?? isTurboAllowedByRegulations(regulations))
+              }
+              teamBudget={activeTeam.budget ?? 0}
+              onChange={(val) => updateDeptField('engine', 'turboSize', val)}
+              onDetune={handleDetuneSub}
+            />
+
+            <SubComponentControl
+              subId="exhaustHeader"
+              label="Header Exhaust (Inconel)"
+              hint="Pipa pembuangan ringan berkinerja tinggi: mengurangi bobot mesin (kg), menurunkan suhu (°C), dan menjaga reliabilitas."
+              committedValue={committedDesign.engine.exhaustHeader}
+              draftValue={draftDesign.engine.exhaustHeader}
+              allowance={allowances.exhaustHeader}
+              disabled={isDeptBusy || !isFactory}
+              teamBudget={activeTeam.budget ?? 0}
+              onChange={(val) => updateDeptField('engine', 'exhaustHeader', val)}
+              onDetune={handleDetuneSub}
+            />
+
+            {/* Engine Physical Telemetry Bar */}
+            {(() => {
+              const comTel = committedEval.engineTelemetry;
+              const drfTel = draftEval.engineTelemetry;
+              if (!comTel || !drfTel) return null;
+              return (
+                <div
+                  style={{
+                    background: 'var(--clr-bg-elevated)',
+                    border: '1px solid var(--clr-border-subtle)',
+                    borderRadius: 'var(--rm-radius-sharp)',
+                    padding: '12px',
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 160px), 1fr))',
+                    gap: '10px',
+                  }}
+                >
+                  <div>
+                    <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)' }}>Output Tenaga</div>
+                    <div className="rm-text-yellow" style={{ fontSize: '14px', fontWeight: 800, fontFeatureSettings: "'tnum' 1" }}>
+                      {comTel.horsepower} → {drfTel.horsepower} HP
+                    </div>
+                  </div>
+                  <div>
+                    <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)' }}>Bobot Unit Tenaga</div>
+                    <div style={{ fontSize: '14px', fontWeight: 800, color: 'var(--clr-heading)', fontFeatureSettings: "'tnum' 1" }}>
+                      {comTel.engineWeightKg} → {drfTel.engineWeightKg} kg
+                      {drfTel.chassisWeightDelta !== 0 && (
+                        <span className={drfTel.chassisWeightDelta > 0 ? 'rm-text-green' : 'rm-text-red'} style={{ fontSize: '11px', marginLeft: '6px' }}>
+                          (Sasis {drfTel.chassisWeightDelta > 0 ? `+${drfTel.chassisWeightDelta}` : drfTel.chassisWeightDelta})
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <div>
+                    <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)' }}>Suhu Operasi &amp; Reliabilitas</div>
+                    <div
+                      className={drfTel.operatingTempC >= 106 ? 'rm-text-red' : 'rm-text-green'}
+                      style={{ fontSize: '14px', fontWeight: 800, fontFeatureSettings: "'tnum' 1" }}
+                    >
+                      {comTel.operatingTempC}°C → {drfTel.operatingTempC}°C
+                      {drfTel.reliabilityTempDelta !== 0 && (
+                        <span style={{ fontSize: '11px', marginLeft: '6px' }}>
+                          (Rel {drfTel.reliabilityTempDelta > 0 ? `+${drfTel.reliabilityTempDelta}` : drfTel.reliabilityTempDelta})
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         )}
 
@@ -707,7 +854,12 @@ export default function RdWorkbenchTab({
                   }}
                 >
                   <strong className="rm-text-red">PERINGATAN GREY AREA FIA:</strong> Target desain melewati batas allowance pada{' '}
-                  <strong>{quote.departmentViolations.map((v) => `${v.label} (+${v.excess})`).join(', ')}</strong>. Proyeksi risiko razia pasca-GP naik menjadi{' '}
+                  <strong>
+                    {quote.departmentViolations
+                      .map((v) => `${v.label} (${formatSubsystemDelta(v.subId, v.allowance, v.currentLevel)})`)
+                      .join(', ')}
+                  </strong>
+                  . Proyeksi risiko razia pasca-GP naik menjadi{' '}
                   <strong>{Math.round((quote.projectedEval.estimatedDetectionProb || 0) * 100)}%</strong>.
                 </div>
               )}

@@ -10,6 +10,8 @@ import {
 import {
   ensureTeamCarDesign,
   evaluateCarDesign,
+  formatSubsystemMetric,
+  formatSubsystemDelta,
   RD_DETUNE_COST_PER_COMPONENT,
   RD_DETUNE_MAX_COST,
 } from '../../../engine/rdDesignEngine.js';
@@ -173,11 +175,17 @@ export default function PoliticsGreyAreaTab({
                     <div>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
                         <strong style={{ fontSize: '13px', color: 'var(--clr-heading)' }}>{v.label}</strong>
-                        <span className="rm-tag rm-tag-danger">+{v.excess} Over-Allowance</span>
+                        <span className="rm-tag rm-tag-danger">
+                          {formatSubsystemDelta(v.subId, v.allowance, v.currentLevel)} Over-Allowance
+                        </span>
                       </div>
                       <div style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', marginBottom: '4px' }}>
-                        Level Saat Ini: <strong style={{ color: 'var(--clr-heading)' }}>{v.currentLevel}</strong> • Batas Legal FIA:{' '}
-                        <strong>{v.allowance}</strong>
+                        Spek Saat Ini:{' '}
+                        <strong style={{ color: 'var(--clr-heading)' }}>
+                          {formatSubsystemMetric(v.subId, v.currentLevel)}
+                        </strong>{' '}
+                        • Batas Legal FIA:{' '}
+                        <strong>{formatSubsystemMetric(v.subId, v.allowance)}</strong>
                       </div>
                       <div style={{ fontSize: '11px', color: 'var(--clr-status-yellow)' }}>
                         Celah: {v.loopholeLabel} (-{v.compliancePenalty} Kepatuhan Teknis)

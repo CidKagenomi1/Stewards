@@ -10,6 +10,7 @@ import {
   AIRFLOW_MODES,
   SIDEPOD_DESIGNS,
   ensureTeamCarDesign,
+  formatSubsystemMetric,
 } from '../../engine/rdDesignEngine.js';
 
 export default function TeamsPage() {
@@ -468,10 +469,16 @@ export default function TeamsPage() {
                       lineHeight: 1.5,
                     }}
                   >
-                    Sayap F/R: <strong style={{ color: 'var(--clr-heading)' }}>{design.aero.frontWingAngle}/{design.aero.rearWingAngle}</strong> • Airflow:{' '}
-                    <strong style={{ color: 'var(--clr-heading)' }}>{airflowLabel}</strong> • Ride Height:{' '}
-                    <strong style={{ color: 'var(--clr-heading)' }}>{design.chassis.rideHeight}</strong> • Sidepod:{' '}
-                    <strong style={{ color: 'var(--clr-heading)' }}>{sidepodLabel}</strong>
+                    Sayap F/R:{' '}
+                    <strong style={{ color: 'var(--clr-heading)' }}>
+                      {formatSubsystemMetric('frontWingAngle', design.aero.frontWingAngle)} /{' '}
+                      {formatSubsystemMetric('rearWingAngle', design.aero.rearWingAngle)}
+                    </strong>{' '}
+                    • Airflow: <strong style={{ color: 'var(--clr-heading)' }}>{airflowLabel}</strong> • Ride Height:{' '}
+                    <strong style={{ color: 'var(--clr-heading)' }}>
+                      {formatSubsystemMetric('rideHeight', design.chassis.rideHeight)}
+                    </strong>{' '}
+                    • Sidepod: <strong style={{ color: 'var(--clr-heading)' }}>{sidepodLabel}</strong>
                   </div>
                 );
               })()}

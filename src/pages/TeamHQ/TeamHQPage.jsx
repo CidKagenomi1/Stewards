@@ -30,6 +30,7 @@ import {
   ensureTeamCarDesign,
   evaluateCarDesign,
   evaluateTrackMatch,
+  formatSubsystemMetric,
 } from '../../engine/rdDesignEngine.js';
 
 export default function TeamHQPage() {
@@ -455,7 +456,12 @@ export default function TeamHQPage() {
                 </span>
               </div>
               <div style={{ color: 'var(--clr-text-secondary)', lineHeight: 1.5 }}>
-                Sayap Depan/Belakang: <strong style={{ color: 'var(--clr-heading)' }}>{activeDesign.aero.frontWingAngle}/{activeDesign.aero.rearWingAngle}</strong> (
+                Sayap Depan/Belakang:{' '}
+                <strong style={{ color: 'var(--clr-heading)' }}>
+                  {formatSubsystemMetric('frontWingAngle', activeDesign.aero.frontWingAngle)} /{' '}
+                  {formatSubsystemMetric('rearWingAngle', activeDesign.aero.rearWingAngle)}
+                </strong>{' '}
+                (
                 {activeDesignEval.aeroBalance.status === 'optimal'
                   ? 'Balance Optimal'
                   : activeDesignEval.aeroBalance.status === 'front_heavy'
@@ -464,10 +470,36 @@ export default function TeamHQPage() {
                 )
               </div>
               <div style={{ color: 'var(--clr-text-secondary)', lineHeight: 1.5 }}>
-                Airflow: <strong style={{ color: 'var(--clr-heading)' }}>{AIRFLOW_MODES[activeDesign.chassis.airflowMode]?.label}</strong> • Ride Height:{' '}
-                <strong style={{ color: 'var(--clr-heading)' }}>{activeDesign.chassis.rideHeight}</strong> • Sidepod:{' '}
-                <strong style={{ color: 'var(--clr-heading)' }}>{SIDEPOD_DESIGNS[activeDesign.chassis.sidepodDesign]?.label?.split(' (')[0]}</strong>
+                Airflow:{' '}
+                <strong style={{ color: 'var(--clr-heading)' }}>
+                  {AIRFLOW_MODES[activeDesign.chassis.airflowMode]?.label}
+                </strong>{' '}
+                • Ride Height:{' '}
+                <strong style={{ color: 'var(--clr-heading)' }}>
+                  {formatSubsystemMetric('rideHeight', activeDesign.chassis.rideHeight)}
+                </strong>{' '}
+                • Sidepod:{' '}
+                <strong style={{ color: 'var(--clr-heading)' }}>
+                  {SIDEPOD_DESIGNS[activeDesign.chassis.sidepodDesign]?.label?.split(' (')[0]}
+                </strong>
               </div>
+              {activeDesignEval.engineTelemetry && (
+                <div style={{ color: 'var(--clr-text-secondary)', lineHeight: 1.5 }}>
+                  Unit Tenaga:{' '}
+                  <strong style={{ color: 'var(--clr-heading)' }}>
+                    {activeDesignEval.engineTelemetry.horsepower} HP
+                  </strong>{' '}
+                  • Bobot:{' '}
+                  <strong style={{ color: 'var(--clr-heading)' }}>
+                    {activeDesignEval.engineTelemetry.engineWeightKg} kg
+                  </strong>{' '}
+                  • Suhu:{' '}
+                  <strong style={{ color: 'var(--clr-heading)' }}>
+                    {activeDesignEval.engineTelemetry.operatingTempC}°C
+                  </strong>{' '}
+                  ({activeDesignEval.engineTelemetry.turboEnabled ? 'Turbo' : 'NA/EV'})
+                </div>
+              )}
             </div>
           </div>
 
