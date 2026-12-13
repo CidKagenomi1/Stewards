@@ -28,6 +28,7 @@ import {
   evaluateGreyAreaDetection,
 } from '../src/engine/teamPrincipalEngine.js';
 import { buildWeekendDriverPool } from '../src/engine/weekendEngine.js';
+import { buildUpgradePosterSpec } from '../src/utils/upgradePosterGenerator.js';
 import { INITIAL_TEAMS, INITIAL_REGULATIONS, INITIAL_CHARACTERISTICS } from '../src/store/initialState.js';
 
 describe('rdDesignEngine', () => {
@@ -642,5 +643,45 @@ describe('rdDesignEngine', () => {
       naRegs
     );
     assert.equal(turboOnlyQuote.ok, false);
+  });
+
+  it('builds structured F1 upgrade poster spec with sanitized filename and physical telemetry', () => {
+    const team = INITIAL_TEAMS[0];
+    const report = {
+      id: 'rd_test_poster',
+      department: 'aero',
+      label: 'Upgrade Aero (+2 Sayap Depan, +2 Sayap Belakang)',
+      previousStat: 90,
+      nextStat: 92,
+      actualGain: 2,
+      failedCorrelation: false,
+      entersGreyArea: false,
+      cost: 12_400_000,
+      totalRaces: 2,
+      completedAtRace: 4,
+      changes: [
+        { subId: 'frontWingAngle', label: 'Sayap Depan', from: 90, to: 92, delta: 2 },
+        { subId: 'rearWingAngle', label: 'Sayap Belakang', from: 90, to: 92, delta: 2 },
+      ],
+      philosophyChanges: [],
+    };
+
+    const spec = buildUpgradePosterSpec({
+      team,
+      report,
+      regulations: INITIAL_REGULATIONS,
+      season: 2,
+    });
+
+    assert.equal(spec.filename, 'steward-upgrade-mclaren-aero-s2-r4.png');
+    assert.equal(spec.season, 2);
+    assert.equal(spec.round, 4);
+    assert.equal(spec.previousStat, 90);
+    assert.equal(spec.nextStat, 92);
+    assert.equal(spec.actualGain, 2);
+    assert.ok(spec.changeLines.some((line) => line.includes('17.5° → 18.0°')));
+    assert.ok(spec.telemetry.frontWingText.endsWith('°'));
+    assert.ok(spec.telemetry.rideHeightText.endsWith('mm'));
+    assert.ok(spec.telemetry.horsepower > 800);
   });
 });

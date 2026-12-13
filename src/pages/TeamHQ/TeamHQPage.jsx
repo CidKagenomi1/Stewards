@@ -11,6 +11,7 @@ import PoliticsGreyAreaTab from './components/PoliticsGreyAreaTab.jsx';
 import RdWorkbenchTab from './components/RdWorkbenchTab.jsx';
 import CarSetupCard from './components/CarSetupCard.jsx';
 import { formatCurrency, formatCompactCurrency } from '../../utils/formatters.js';
+import { downloadUpgradePoster } from '../../utils/upgradePosterGenerator.js';
 import {
   MAX_CONCURRENT_RD,
   MAX_ACTIVE_TEAM_SPONSORS,
@@ -41,6 +42,7 @@ export default function TeamHQPage() {
     funds,
     reputation,
     regulations,
+    season,
     racesCompleted,
     constructorStandings,
     teamPrincipalState,
@@ -73,6 +75,7 @@ export default function TeamHQPage() {
       funds: state.funds ?? 0,
       reputation: state.reputation ?? 80,
       regulations: state.regulations || {},
+      season: state.season || 1,
       racesCompleted: state.racesCompleted ?? 0,
       constructorStandings: state.constructorStandings || [],
       teamPrincipalState: state.teamPrincipalState || {},
@@ -658,15 +661,50 @@ export default function TeamHQPage() {
                   </div>
                 )}
                 {lastRaceSummary.completedRd?.length > 0 && (
-                  <div style={{ fontSize: '11px', color: 'var(--clr-text-secondary)', marginTop: '4px' }}>
-                    <strong>Hasil R&amp;D:</strong>{' '}
-                    {lastRaceSummary.completedRd
-                      .map((r) =>
-                        r.failedCorrelation
-                          ? `${r.department} gagal korelasi (+0)`
-                          : `${r.department} +${r.actualGain} (${r.nextStat})`
-                      )
-                      .join(' • ')}
+                  <div style={{ fontSize: '11px', color: 'var(--clr-text-secondary)', marginTop: '4px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                    <strong>Hasil R&amp;D:</strong>
+                    {lastRaceSummary.completedRd.map((r) => (
+                      <div
+                        key={r.id || `${r.department}_${r.nextStat}`}
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          flexWrap: 'wrap',
+                          gap: '8px',
+                          background: 'var(--clr-bg-elevated)',
+                          padding: '6px 9px',
+                          borderRadius: 'var(--rm-radius-sharp)',
+                        }}
+                      >
+                        <span>
+                          {r.failedCorrelation
+                            ? `${r.department} gagal korelasi (+0)`
+                            : `${r.label || r.department}: +${r.actualGain} (${r.previousStat} → ${r.nextStat})`}
+                        </span>
+                        <button
+                          type="button"
+                          className="rm-btn rm-btn-outline"
+                          onClick={() => {
+                            const res = downloadUpgradePoster({
+                              team: activeTeam,
+                              report: { ...r, completedAtRace: lastRaceSummary.round },
+                              regulations,
+                              season,
+                            });
+                            if (res.ok) {
+                              setFeedback({
+                                ok: true,
+                                text: `Poster upgrade berhasil diunduh (${res.filename}).`,
+                              });
+                            }
+                          }}
+                          style={{ padding: '3px 8px', fontSize: '10px', whiteSpace: 'nowrap' }}
+                        >
+                          Poster .PNG
+                        </button>
+                      </div>
+                    ))}
                   </div>
                 )}
                 {lastRaceSummary.caughtGreyReport && (
@@ -779,6 +817,7 @@ export default function TeamHQPage() {
           activeTeam={activeTeam}
           teams={teams}
           regulations={regulations}
+          season={season}
           rdQueue={rdQueue}
           rdHistory={rdHistory}
           applyDesignRdProject={applyDesignRdProject}

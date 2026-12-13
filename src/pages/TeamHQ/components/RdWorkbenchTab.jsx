@@ -3,6 +3,7 @@ import CustomerPartsPanel from './CustomerPartsPanel.jsx';
 import AeroAngleVisualizer from './AeroAngleVisualizer.jsx';
 import SidepodTopViewVisualizer from './SidepodTopViewVisualizer.jsx';
 import { formatCompactCurrency } from '../../../utils/formatters.js';
+import { downloadUpgradePoster } from '../../../utils/upgradePosterGenerator.js';
 import {
   MAX_CONCURRENT_RD,
   MAX_PERFORMANCE_STAT,
@@ -193,6 +194,7 @@ export default function RdWorkbenchTab({
   activeTeam,
   teams,
   regulations,
+  season = 1,
   rdQueue,
   rdHistory,
   applyDesignRdProject,
@@ -929,7 +931,7 @@ export default function RdWorkbenchTab({
                   <strong>{RD_DEPARTMENTS.find((d) => d.id === item.department)?.label || item.department}</strong> — {item.label}{' '}
                   <span style={{ color: 'var(--clr-text-muted)' }}>(Seri #{item.completedAtRace})</span>
                 </div>
-                <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
                   {item.entersGreyArea && <span className="rm-tag rm-tag-warning">Grey Area</span>}
                   {item.failedCorrelation ? (
                     <span className="rm-tag rm-tag-danger">Gagal Korelasi (+0)</span>
@@ -938,6 +940,27 @@ export default function RdWorkbenchTab({
                       {item.actualGain >= 0 ? `+${item.actualGain}` : item.actualGain} ({item.previousStat} → {item.nextStat})
                     </span>
                   )}
+                  <button
+                    type="button"
+                    className="rm-btn rm-btn-outline"
+                    onClick={() => {
+                      const res = downloadUpgradePoster({
+                        team: activeTeam,
+                        report: item,
+                        regulations,
+                        season,
+                      });
+                      if (res.ok && onFeedback) {
+                        onFeedback({
+                          ok: true,
+                          text: `Poster upgrade berhasil diunduh (${res.filename}).`,
+                        });
+                      }
+                    }}
+                    style={{ padding: '4px 9px', fontSize: '11px', whiteSpace: 'nowrap' }}
+                  >
+                    Download Poster
+                  </button>
                 </div>
               </div>
             ))}
