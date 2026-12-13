@@ -32,7 +32,10 @@ import {
   getCustomerSubsystemCatalog,
 } from '../src/engine/teamPrincipalEngine.js';
 import { buildWeekendDriverPool } from '../src/engine/weekendEngine.js';
-import { buildUpgradePosterSpec } from '../src/utils/upgradePosterGenerator.js';
+import {
+  buildUpgradePosterSpec,
+  getPosterCarAssetPath,
+} from '../src/utils/upgradePosterGenerator.js';
 import { INITIAL_TEAMS, INITIAL_REGULATIONS, INITIAL_CHARACTERISTICS } from '../src/store/initialState.js';
 
 describe('rdDesignEngine', () => {
@@ -678,6 +681,9 @@ describe('rdDesignEngine', () => {
     });
 
     assert.equal(spec.filename, 'steward-upgrade-mclaren-aero-s2-r4.png');
+    assert.ok(spec.carAssetPath.endsWith('assets/f1-pre2021-hero.png'));
+    assert.ok(getPosterCarAssetPath('chassis').endsWith('assets/f1-pre2021-topdown.png'));
+    assert.ok(getPosterCarAssetPath('engine').endsWith('assets/f1-pre2021-hero.png'));
     assert.equal(spec.season, 2);
     assert.equal(spec.round, 4);
     assert.equal(spec.previousStat, 90);

@@ -21,6 +21,40 @@ const BASE_POD_WIDTH = {
   inwash_bathtub: 0.78,
 };
 
+export const POSTER_CAR_ASSETS = {
+  hero: 'assets/f1-pre2021-hero.png',
+  topdown: 'assets/f1-pre2021-topdown.png',
+};
+
+const imageCache = new Map();
+
+export function getPosterCarAssetPath(department) {
+  const rawBase = import.meta?.env?.BASE_URL || '/';
+  const base = rawBase.endsWith('/') ? rawBase : `${rawBase}/`;
+  const relPath = department === 'chassis' ? POSTER_CAR_ASSETS.topdown : POSTER_CAR_ASSETS.hero;
+  return `${base}${relPath}`;
+}
+
+export function loadPosterCarImage(src) {
+  if (!src || typeof Image === 'undefined') {
+    return Promise.resolve(null);
+  }
+  if (imageCache.has(src)) {
+    return imageCache.get(src);
+  }
+
+  const promise = new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img.naturalWidth > 0 ? img : null);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+
+  imageCache.set(src, promise);
+  return promise;
+}
+
 function sanitizeSlug(text) {
   return String(text || 'team')
     .toLowerCase()
@@ -90,6 +124,7 @@ export function buildUpgradePosterSpec({
 
   return {
     filename,
+    carAssetPath: getPosterCarAssetPath(dept),
     teamName: safeTeam.name || 'Steward Racing',
     teamColor: safeTeam.color || '#ef4444',
     teamTier: safeTeam.tier || 'Factory',
@@ -333,10 +368,125 @@ function drawBlueprintCar(ctx, spec) {
   ctx.restore();
 }
 
+function drawStudioCarShowcase(ctx, spec, carImage) {
+  const boxX = 64;
+  const boxY = 234;
+  const boxW = 952;
+  const boxH = 412;
+  const radius = 16;
+  const accentColor = spec.entersGreyArea ? '#ef4444' : spec.teamColor;
+
+  ctx.save();
+  ctx.beginPath();
+  drawRoundedRect(ctx, boxX, boxY, boxW, boxH, radius);
+  ctx.fillStyle = '#090d15';
+  ctx.fill();
+  ctx.clip();
+
+  // Subtle team/status ambient studio glow behind the car
+  const glow = ctx.createRadialGradient(
+    boxX + boxW * 0.5,
+    boxY + boxH * 0.52,
+    40,
+    boxX + boxW * 0.5,
+    boxY + boxH * 0.52,
+    boxW * 0.52
+  );
+  glow.addColorStop(0, `${accentColor}30`);
+  glow.addColorStop(0.55, `${accentColor}10`);
+  glow.addColorStop(1, 'rgba(9, 13, 21, 0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(boxX, boxY, boxW, boxH);
+
+  // Aspect-preserving cover placement so the entire car stays centered and unclipped
+  const imgW = carImage.naturalWidth || carImage.width || boxW;
+  const imgH = carImage.naturalHeight || carImage.height || boxH;
+  const scale = Math.max(boxW / imgW, boxH / imgH);
+  const drawW = imgW * scale;
+  const drawH = imgH * scale;
+  const dx = boxX + (boxW - drawW) * 0.5;
+  const dy = boxY + (boxH - drawH) * 0.52;
+  ctx.drawImage(carImage, dx, dy, drawW, drawH);
+
+  // Soft radial + vertical edge vignette blending into dark card
+  const vignette = ctx.createRadialGradient(
+    boxX + boxW * 0.5,
+    boxY + boxH * 0.5,
+    boxH * 0.36,
+    boxX + boxW * 0.5,
+    boxY + boxH * 0.5,
+    boxW * 0.62
+  );
+  vignette.addColorStop(0, 'rgba(10, 14, 22, 0)');
+  vignette.addColorStop(0.75, 'rgba(10, 14, 22, 0.24)');
+  vignette.addColorStop(1, 'rgba(10, 14, 22, 0.88)');
+  ctx.fillStyle = vignette;
+  ctx.fillRect(boxX, boxY, boxW, boxH);
+
+  const edgeFade = ctx.createLinearGradient(0, boxY, 0, boxY + boxH);
+  edgeFade.addColorStop(0, 'rgba(10, 14, 22, 0.45)');
+  edgeFade.addColorStop(0.16, 'rgba(10, 14, 22, 0)');
+  edgeFade.addColorStop(0.84, 'rgba(10, 14, 22, 0)');
+  edgeFade.addColorStop(1, 'rgba(10, 14, 22, 0.72)');
+  ctx.fillStyle = edgeFade;
+  ctx.fillRect(boxX, boxY, boxW, boxH);
+
+  // Subtle corner HUD telemetry ticks
+  const pad = 16;
+  const tick = 14;
+  ctx.strokeStyle = `${accentColor}99`;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  // Top-left
+  ctx.moveTo(boxX + pad, boxY + pad + tick);
+  ctx.lineTo(boxX + pad, boxY + pad);
+  ctx.lineTo(boxX + pad + tick, boxY + pad);
+  // Top-right
+  ctx.moveTo(boxX + boxW - pad - tick, boxY + pad);
+  ctx.lineTo(boxX + boxW - pad, boxY + pad);
+  ctx.lineTo(boxX + boxW - pad, boxY + pad + tick);
+  // Bottom-left
+  ctx.moveTo(boxX + pad, boxY + boxH - pad - tick);
+  ctx.lineTo(boxX + pad, boxY + boxH - pad);
+  ctx.lineTo(boxX + pad + tick, boxY + boxH - pad);
+  // Bottom-right
+  ctx.moveTo(boxX + boxW - pad - tick, boxY + boxH - pad);
+  ctx.lineTo(boxX + boxW - pad, boxY + boxH - pad);
+  ctx.lineTo(boxX + boxW - pad, boxY + boxH - pad - tick);
+  ctx.stroke();
+
+  // Micro-badge bottom-left
+  const viewTag = spec.department === 'chassis' ? 'TOP-DOWN CHASSIS VIEW' : 'STUDIO 3/4 VIEW';
+  const microLabel = `PRE-2021 CARBON SPEC • ${viewTag}`;
+  ctx.font = '700 13px ui-monospace, SFMono-Regular, monospace';
+  const pillW = ctx.measureText(microLabel).width + 24;
+  const pillX = boxX + 24;
+  const pillY = boxY + boxH - 42;
+  ctx.fillStyle = 'rgba(9, 13, 21, 0.78)';
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  drawRoundedRect(ctx, pillX, pillY, pillW, 26, 6);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#cbd5e1';
+  ctx.fillText(microLabel, pillX + 12, pillY + 17);
+  ctx.restore();
+
+  // Outer card border
+  ctx.save();
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.24)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  drawRoundedRect(ctx, boxX, boxY, boxW, boxH, radius);
+  ctx.stroke();
+  ctx.restore();
+}
+
 /**
  * Render an F1 Technical Upgrade Briefing Poster (1080x1350) onto a Canvas element.
  */
-export function renderUpgradePosterCanvas(canvas, spec) {
+export function renderUpgradePosterCanvas(canvas, spec, carImage = null) {
   const W = 1080;
   const H = 1350;
   canvas.width = W;
@@ -431,8 +581,12 @@ export function renderUpgradePosterCanvas(canvas, spec) {
   ctx.lineTo(W - 64, 212);
   ctx.stroke();
 
-  // Top-View F1 Car Blueprint
-  drawBlueprintCar(ctx, spec);
+  // Studio Pre-2021 F1 Car Render (or fallback wireframe if unavailable)
+  if (carImage && carImage.naturalWidth > 0) {
+    drawStudioCarShowcase(ctx, spec, carImage);
+  } else {
+    drawBlueprintCar(ctx, spec);
+  }
 
   // Upgrade Impact Panel
   const panelX = 64;
@@ -590,7 +744,6 @@ export function downloadUpgradePoster({
 
   const spec = buildUpgradePosterSpec({ team, report, regulations, season });
   const canvas = document.createElement('canvas');
-  renderUpgradePosterCanvas(canvas, spec);
 
   const triggerDownload = (url) => {
     const link = document.createElement('a');
@@ -601,16 +754,20 @@ export function downloadUpgradePoster({
     document.body.removeChild(link);
   };
 
-  if (typeof canvas.toBlob === 'function') {
-    canvas.toBlob((blob) => {
-      if (!blob) return;
-      const blobUrl = URL.createObjectURL(blob);
-      triggerDownload(blobUrl);
-      setTimeout(() => URL.revokeObjectURL(blobUrl), 2500);
-    }, 'image/png');
-  } else {
-    triggerDownload(canvas.toDataURL('image/png'));
-  }
+  loadPosterCarImage(spec.carAssetPath).then((carImage) => {
+    renderUpgradePosterCanvas(canvas, spec, carImage);
+
+    if (typeof canvas.toBlob === 'function') {
+      canvas.toBlob((blob) => {
+        if (!blob) return;
+        const blobUrl = URL.createObjectURL(blob);
+        triggerDownload(blobUrl);
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 2500);
+      }, 'image/png');
+    } else {
+      triggerDownload(canvas.toDataURL('image/png'));
+    }
+  });
 
   return { ok: true, filename: spec.filename, spec };
 }
