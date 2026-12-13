@@ -12,7 +12,7 @@ import {
   RIVAL_PROTEST_COST,
   REGULATION_LOBBY_COST,
   POLITICS_COOLDOWN_RACES,
-  RD_DEPARTMENTS,
+  ALL_RD_DEPARTMENTS,
   TEAM_SPONSOR_CATALOG,
   createRdProject,
   createDesignRdProject,
@@ -57,7 +57,7 @@ export const INITIAL_TEAM_PRINCIPAL_STATE = {
 };
 
 function getDeptLabel(department) {
-  return RD_DEPARTMENTS.find((d) => d.id === department)?.label || department;
+  return ALL_RD_DEPARTMENTS.find((d) => d.id === department)?.label || department;
 }
 
 function validateRdQueueSlot(state, department) {
@@ -1399,7 +1399,14 @@ export const createTeamPrincipalSlice = (set, get) => ({
 
     const currentDesign = ensureTeamCarDesign(team);
     const currentSubLevel = getSubsystemLevelValue(currentDesign, subId);
-    if (offer.customerSpecLevel <= currentSubLevel) {
+    const changesPhilosophy =
+      (subId === 'sidepod' &&
+        Boolean(offer.philosophyOverride?.sidepodDesign) &&
+        offer.philosophyOverride.sidepodDesign !== currentDesign.chassis.sidepodDesign) ||
+      (subId === 'chassisAirflow' &&
+        Boolean(offer.philosophyOverride?.airflowMode) &&
+        offer.philosophyOverride.airflowMode !== currentDesign.chassis.airflowMode);
+    if (offer.customerSpecLevel <= currentSubLevel && !changesPhilosophy) {
       return {
         ok: false,
         reason: `Spek ${offer.shortLabel} Anda sudah setara atau lebih tinggi dari tawaran pemasok ini (${offer.customerSpecMetric}).`,
@@ -1409,10 +1416,11 @@ export const createTeamPrincipalSlice = (set, get) => ({
       return { ok: false, reason: 'Kas operasional tim tidak mencukupi untuk membeli komponen ini.' };
     }
 
+    const appliedLevel = Math.max(currentSubLevel, offer.customerSpecLevel);
     const nextDesign = applySubsystemValueToCarDesign(
       currentDesign,
       subId,
-      offer.customerSpecLevel,
+      appliedLevel,
       offer.philosophyOverride
     );
     const nextEval = evaluateCarDesign(nextDesign, regulations);
@@ -1455,7 +1463,7 @@ export const createTeamPrincipalSlice = (set, get) => ({
                 supplierName: supplier.name,
                 subId,
                 department: offer.department,
-                specLevel: offer.customerSpecLevel,
+                specLevel: appliedLevel,
                 specMetric: offer.customerSpecMetric,
                 contractSeason: currentSeason,
                 seasonsRemaining: 1,

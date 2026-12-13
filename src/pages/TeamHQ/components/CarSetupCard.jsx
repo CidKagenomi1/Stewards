@@ -5,7 +5,20 @@ import {
   ensureTeamCarDesign,
   getRecommendedCarSetup,
   evaluateTrackMatch,
+  isErsAllowedByRegulations,
 } from '../../../engine/rdDesignEngine.js';
+
+const START_ENGINE_OPTIONS = [
+  { id: 'conserve', label: 'Save' },
+  { id: 'balanced', label: 'Balance' },
+  { id: 'push', label: 'Push' },
+];
+
+const START_ENERGY_OPTIONS = [
+  { id: 'harvest', label: 'Harvest' },
+  { id: 'balanced', label: 'Balance' },
+  { id: 'deploy', label: 'Deploy' },
+];
 
 function formatWingTrimDeg(val, labels) {
   const num = Number(val) || 0;
@@ -99,6 +112,7 @@ export default function CarSetupCard({
   const wearDeltaPct = Math.round((match.tyreWearMult - 1) * 100);
   const mechDeltaPct = Math.round((match.mechDnfMult - 1) * 100);
   const overtakePct = Math.round(match.overtakeBonus * 100);
+  const ersEnabled = isErsAllowedByRegulations(regulations);
 
   return (
     <div className="rm-card">
@@ -141,6 +155,19 @@ export default function CarSetupCard({
             Rating Efektif: {match.effectiveRating}
           </span>
         </div>
+
+        {match.archetype && (
+          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+            <span className="rm-tag rm-tag-info" style={{ fontSize: '10px' }}>
+              Arketipe: {match.archetype}
+            </span>
+            {(match.activeSynergies || []).map((syn) => (
+              <span key={syn.id} className="rm-tag rm-tag-success" style={{ fontSize: '10px' }}>
+                Sinergi: {syn.label}
+              </span>
+            ))}
+          </div>
+        )}
 
         {match.highlights.length > 0 && (
           <div style={{ fontSize: '11px', color: 'var(--clr-text-secondary)', lineHeight: 1.45 }}>
@@ -222,6 +249,58 @@ export default function CarSetupCard({
             <span>-2 Tertutup (Top Speed)</span>
             <span>0 Standar</span>
             <span>+2 Max Cooling</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Start ECU & Energy Mapping Selectors */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: '10px', marginBottom: '12px' }}>
+        <div style={{ background: 'var(--clr-bg-elevated)', border: '1px solid var(--clr-border-subtle)', borderRadius: 'var(--rm-radius-sharp)', padding: '8px 10px' }}>
+          <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--clr-heading)', marginBottom: '6px' }}>
+            Start Engine Mapping
+          </div>
+          <div style={{ display: 'flex', gap: '6px' }}>
+            {START_ENGINE_OPTIONS.map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                className={`rm-btn ${setup.startEngineMode === opt.id ? 'rm-btn-primary' : 'rm-btn-outline'}`}
+                onClick={() => handlePatch({ startEngineMode: opt.id })}
+                style={{ flex: 1, padding: '5px 8px', fontSize: '11px' }}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div style={{ background: 'var(--clr-bg-elevated)', border: '1px solid var(--clr-border-subtle)', borderRadius: 'var(--rm-radius-sharp)', padding: '8px 10px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+            <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--clr-heading)' }}>
+              Start Energy Mapping (ERS)
+            </span>
+            {!ersEnabled && (
+              <span style={{ fontSize: '10px', color: 'var(--clr-text-muted)' }}>Nonaktif (Pure ICE)</span>
+            )}
+          </div>
+          <div style={{ display: 'flex', gap: '6px' }}>
+            {START_ENERGY_OPTIONS.map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                disabled={!ersEnabled}
+                className={`rm-btn ${setup.startEnergyMode === opt.id ? 'rm-btn-primary' : 'rm-btn-outline'}`}
+                onClick={() => handlePatch({ startEnergyMode: opt.id })}
+                style={{
+                  flex: 1,
+                  padding: '5px 8px',
+                  fontSize: '11px',
+                  opacity: ersEnabled ? 1 : 0.45,
+                }}
+              >
+                {opt.label}
+              </button>
+            ))}
           </div>
         </div>
       </div>

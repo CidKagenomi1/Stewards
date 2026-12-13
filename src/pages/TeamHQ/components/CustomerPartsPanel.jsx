@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import TeamLogo from '../../../components/common/TeamLogo.jsx';
+import DesignDiagnosisCard from './DesignDiagnosisCard.jsx';
 import { formatCompactCurrency } from '../../../utils/formatters.js';
 import {
-  RD_DEPARTMENTS,
+  ALL_RD_DEPARTMENTS,
   getCustomerSubsystemCatalog,
 } from '../../../engine/teamPrincipalEngine.js';
 import {
@@ -11,27 +12,45 @@ import {
   SIDEPOD_DESIGNS,
   ensureTeamCarDesign,
   getSubsystemLevelValue,
+  applySubsystemValueToCarDesign,
+  diagnoseCarDesignChange,
   isTurboAllowedByRegulations,
+  isErsAllowedByRegulations,
   formatSubsystemMetric,
   formatSubsystemDelta,
 } from '../../../engine/rdDesignEngine.js';
 
-const DEPT_ORDER = ['engine', 'aero', 'chassis', 'reliability'];
+const DEPT_ORDER = ['engine', 'aero', 'chassis', 'reliability', 'system'];
 
 export default function CustomerPartsPanel({
   activeTeam,
   teams,
   regulations,
+  initialDept = 'engine',
+  initialSubId = 'intakeSize',
   buyManufacturerSubsystem,
   onFeedback,
 }) {
-  const [selectedDept, setSelectedDept] = useState('engine');
+  const [selectedDept, setSelectedDept] = useState(initialDept || 'engine');
   const [selectedSubByDept, setSelectedSubByDept] = useState({
     engine: 'intakeSize',
     aero: 'frontWingAngle',
     chassis: 'chassisAirflow',
     reliability: 'coolingDurability',
+    system: 'engineMapping',
+    ...(initialDept && initialSubId ? { [initialDept]: initialSubId } : {}),
   });
+  const [philosophyFilter, setPhilosophyFilter] = useState('all');
+
+  useEffect(() => {
+    if (initialDept) {
+      setSelectedDept(initialDept);
+      if (initialSubId) {
+        setSelectedSubByDept((prev) => ({ ...prev, [initialDept]: initialSubId }));
+      }
+      setPhilosophyFilter('all');
+    }
+  }, [initialDept, initialSubId]);
 
   const deptSubsystems = RD_SUBSYSTEMS.filter((s) => s.department === selectedDept);
   const activeSubId = selectedSubByDept[selectedDept] || deptSubsystems[0]?.id || 'intakeSize';
@@ -41,10 +60,13 @@ export default function CustomerPartsPanel({
   const currentSubLevel = getSubsystemLevelValue(currentDesign, activeSubId);
   const currentSubMetric = formatSubsystemMetric(activeSubId, currentSubLevel);
   const turboAllowed = isTurboAllowedByRegulations(regulations);
+  const ersAllowed = isErsAllowedByRegulations(regulations);
   const isTurboDisabled = activeSubId === 'turboSize' && !turboAllowed;
+  const isErsDisabled = activeSubId === 'energyMapping' && !ersAllowed;
+  const isLockedByRegulation = isTurboDisabled || isErsDisabled;
 
   const partSuppliers = activeTeam.partSuppliers || {};
-  const catalog = isTurboDisabled
+  const catalog = isLockedByRegulation
     ? []
     : getCustomerSubsystemCatalog(teams, activeSubId, activeTeam, regulations);
 
@@ -54,11 +76,24 @@ export default function CustomerPartsPanel({
 
   const handleSelectDept = (deptId) => {
     setSelectedDept(deptId);
+    setPhilosophyFilter('all');
   };
 
   const handleSelectSub = (subId) => {
     setSelectedSubByDept((prev) => ({ ...prev, [selectedDept]: subId }));
+    setPhilosophyFilter('all');
   };
+
+  const filteredCatalog = catalog.filter((offer) => {
+    if (philosophyFilter === 'all') return true;
+    if (activeSubId === 'sidepod') {
+      return offer.philosophyOverride?.sidepodDesign === philosophyFilter;
+    }
+    if (activeSubId === 'chassisAirflow') {
+      return offer.philosophyOverride?.airflowMode === philosophyFilter;
+    }
+    return true;
+  });
 
   const handleBuySubsystem = (offer) => {
     const res = buyManufacturerSubsystem(offer.supplierId, offer.subId);
@@ -111,7 +146,7 @@ export default function CustomerPartsPanel({
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 200px), 1fr))', gap: '8px' }}>
             {activeContracts.map(([key, sup]) => {
               const subMeta = RD_SUBSYSTEMS.find((s) => s.id === key);
-              const deptMeta = RD_DEPARTMENTS.find((d) => d.id === key);
+              const deptMeta = ALL_RD_DEPARTMENTS.find((d) => d.id === key);
               const label = subMeta?.shortLabel || deptMeta?.shortLabel || key;
               const specText = sup.specMetric || (sup.specStat ? `${sup.specStat}/99` : '');
               return (
@@ -146,7 +181,7 @@ export default function CustomerPartsPanel({
         </div>
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '14px' }}>
           {DEPT_ORDER.map((deptId) => {
-            const dept = RD_DEPARTMENTS.find((d) => d.id === deptId);
+            const dept = ALL_RD_DEPARTMENTS.find((d) => d.id === deptId);
             const active = selectedDept === deptId;
             return (
               <button
@@ -164,7 +199,7 @@ export default function CustomerPartsPanel({
 
         {/* Step 2: Sub-Components within Selected Category */}
         <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--clr-text-muted)', textTransform: 'uppercase', marginBottom: '8px' }}>
-          2. Pilih Sub-Komponen ({RD_DEPARTMENTS.find((d) => d.id === selectedDept)?.label})
+          2. Pilih Sub-Komponen ({ALL_RD_DEPARTMENTS.find((d) => d.id === selectedDept)?.label})
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 190px), 1fr))', gap: '8px', marginBottom: '16px' }}>
           {deptSubsystems.map((sub) => {
@@ -172,7 +207,9 @@ export default function CustomerPartsPanel({
             const subMetric = formatSubsystemMetric(sub.id, subLevel);
             const isSelected = activeSubId === sub.id;
             const contracted = Boolean(partSuppliers[sub.id]?.contractSeason);
-            const lockedByReg = sub.id === 'turboSize' && !turboAllowed;
+            const lockedByReg =
+              (sub.id === 'turboSize' && !turboAllowed) ||
+              (sub.id === 'energyMapping' && !ersAllowed);
 
             return (
               <button
@@ -220,8 +257,42 @@ export default function CustomerPartsPanel({
           </h3>
           <span className="rm-tag rm-tag-info">
             Spek Anda Saat Ini: {currentSubMetric}
+            {activeSubId === 'sidepod'
+              ? ` (${SIDEPOD_DESIGNS[currentDesign.chassis.sidepodDesign]?.label?.split(' (')[0]})`
+              : activeSubId === 'chassisAirflow'
+              ? ` (${currentDesign.chassis.airflowMode === 'outwash' ? 'Outwash' : 'Inwash'})`
+              : ''}
           </span>
         </div>
+
+        {(activeSubId === 'sidepod' || activeSubId === 'chassisAirflow') && (
+          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '12px', alignItems: 'center' }}>
+            <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--clr-text-muted)', marginRight: '4px' }}>
+              Filter Konsep:
+            </span>
+            <button
+              type="button"
+              className={`rm-btn ${philosophyFilter === 'all' ? 'rm-btn-primary' : 'rm-btn-outline'}`}
+              style={{ padding: '4px 10px', fontSize: '11px' }}
+              onClick={() => setPhilosophyFilter('all')}
+            >
+              Semua Varian ({catalog.length})
+            </button>
+            {(activeSubId === 'sidepod' ? Object.values(SIDEPOD_DESIGNS) : Object.values(AIRFLOW_MODES)).map(
+              (item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={`rm-btn ${philosophyFilter === item.id ? 'rm-btn-primary' : 'rm-btn-outline'}`}
+                  style={{ padding: '4px 10px', fontSize: '11px' }}
+                  onClick={() => setPhilosophyFilter(item.id)}
+                >
+                  {item.label.split(' (')[0]}
+                </button>
+              )
+            )}
+          </div>
+        )}
 
         {isTurboDisabled ? (
           <div
@@ -237,26 +308,61 @@ export default function CustomerPartsPanel({
             Komponen <strong>Turbo Size</strong> tidak tersedia di Supply Market karena regulasi mesin saat ini menggunakan{' '}
             <strong>{regulations?.engineAspiration || 'Naturally Aspirated'}</strong>.
           </div>
+        ) : isErsDisabled ? (
+          <div
+            style={{
+              background: 'var(--clr-bg-elevated)',
+              border: '1px solid var(--clr-status-blue)',
+              borderRadius: 'var(--rm-radius-sharp)',
+              padding: '12px',
+              fontSize: '12px',
+              color: 'var(--clr-text-secondary)',
+            }}
+          >
+            Komponen <strong>Energy Mapping (ERS)</strong> tidak tersedia di Supply Market karena regulasi saat ini memakai{' '}
+            <strong>{regulations?.ersHybridSystem || 'Pure ICE (Tanpa Hybrid)'}</strong>.
+          </div>
+        ) : filteredCatalog.length === 0 ? (
+          <div
+            style={{
+              background: 'var(--clr-bg-elevated)',
+              border: '1px dashed var(--clr-border-subtle)',
+              borderRadius: 'var(--rm-radius-sharp)',
+              padding: '12px',
+              fontSize: '12px',
+              color: 'var(--clr-text-secondary)',
+            }}
+          >
+            Tidak ada pemasok pabrikan untuk filter konsep ini. Pilih <strong>Semua Varian</strong> untuk melihat seluruh pemasok.
+          </div>
         ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 285px), 1fr))', gap: '10px' }}>
-            {catalog.map((offer) => {
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 330px), 1fr))', gap: '10px' }}>
+            {filteredCatalog.map((offer) => {
               const delta = offer.customerSpecLevel - currentSubLevel;
               const isUpgrade = delta > 0;
+              const changesPhilosophy =
+                (offer.subId === 'sidepod' &&
+                  Boolean(offer.philosophyOverride?.sidepodDesign) &&
+                  offer.philosophyOverride.sidepodDesign !== currentDesign.chassis.sidepodDesign) ||
+                (offer.subId === 'chassisAirflow' &&
+                  Boolean(offer.philosophyOverride?.airflowMode) &&
+                  offer.philosophyOverride.airflowMode !== currentDesign.chassis.airflowMode);
               const subLocked = Boolean(
                 partSuppliers[activeSubId]?.contractSeason ||
                   partSuppliers[offer.department]?.contractSeason
               );
               const canAfford = (activeTeam.budget ?? 0) >= offer.cost;
-              const disabled = subLocked || !isUpgrade || !canAfford;
+              const canBuy = isUpgrade || changesPhilosophy;
+              const disabled = subLocked || !canBuy || !canAfford;
 
-              const philoNote =
-                offer.subId === 'chassisAirflow' && offer.philosophyOverride?.airflowMode
-                  ? AIRFLOW_MODES[offer.philosophyOverride.airflowMode]?.id === 'outwash'
-                    ? 'Outwash'
-                    : 'Inwash'
-                  : offer.subId === 'sidepod' && offer.philosophyOverride?.sidepodDesign
-                  ? SIDEPOD_DESIGNS[offer.philosophyOverride.sidepodDesign]?.label?.split(' (')[0]
-                  : '';
+              const simulatedLevel = Math.max(currentSubLevel, offer.customerSpecLevel);
+              const simulatedDesign = applySubsystemValueToCarDesign(
+                currentDesign,
+                offer.subId,
+                simulatedLevel,
+                offer.philosophyOverride
+              );
+              const offerDiagnosis = diagnoseCarDesignChange(currentDesign, simulatedDesign, regulations);
 
               return (
                 <div
@@ -265,59 +371,66 @@ export default function CustomerPartsPanel({
                     background: 'var(--clr-bg-elevated)',
                     border: '1px solid var(--clr-border-subtle)',
                     borderRadius: 'var(--rm-radius-sharp)',
-                    padding: '10px 12px',
+                    padding: '12px',
                     display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    flexWrap: 'wrap',
+                    flexDirection: 'column',
                     gap: '10px',
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, flex: '1 1 160px' }}>
-                    <TeamLogo
-                      teamId={offer.supplierId}
-                      teamName={offer.supplierName}
-                      color={offer.supplierColor}
-                      size={28}
-                    />
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--clr-heading)' }}>
-                        {offer.supplierName}
-                      </div>
-                      <div style={{ fontSize: '11px', color: 'var(--clr-text-secondary)' }}>
-                        Spek: <strong>{offer.customerSpecMetric}</strong>{' '}
-                        {isUpgrade ? (
-                          <span className="rm-text-green">
-                            ({formatSubsystemDelta(offer.subId, currentSubLevel, offer.customerSpecLevel)})
-                          </span>
-                        ) : (
-                          <span style={{ color: 'var(--clr-text-muted)' }}>(Setara/kalah)</span>
-                        )}
-                      </div>
-                      {philoNote && (
-                        <div style={{ fontSize: '10px', color: 'var(--clr-text-muted)' }}>
-                          Filosofi: {philoNote}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px', flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, flex: '1 1 170px' }}>
+                      <TeamLogo
+                        teamId={offer.supplierId}
+                        teamName={offer.supplierName}
+                        color={offer.supplierColor}
+                        size={30}
+                      />
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--clr-heading)' }}>
+                          {offer.supplierName}
                         </div>
-                      )}
+                        <div style={{ fontSize: '11px', color: 'var(--clr-text-secondary)' }}>
+                          Spek: <strong>{offer.customerSpecMetric}</strong>{' '}
+                          {isUpgrade ? (
+                            <span className="rm-text-green">
+                              ({formatSubsystemDelta(offer.subId, currentSubLevel, offer.customerSpecLevel)})
+                            </span>
+                          ) : changesPhilosophy ? (
+                            <span className="rm-text-blue">(Adopsi Konsep • Level dipertahankan)</span>
+                          ) : (
+                            <span style={{ color: 'var(--clr-text-muted)' }}>(Setara/kalah)</span>
+                          )}
+                        </div>
+                      </div>
                     </div>
+
+                    <button
+                      type="button"
+                      className="rm-btn rm-btn-primary"
+                      disabled={disabled}
+                      onClick={() => handleBuySubsystem(offer)}
+                      style={{
+                        padding: '6px 11px',
+                        fontSize: '11px',
+                        whiteSpace: 'nowrap',
+                        opacity: disabled ? 0.5 : 1,
+                      }}
+                    >
+                      {subLocked
+                        ? 'Terkontrak'
+                        : `Kontrak (${formatCompactCurrency(offer.cost)})`}
+                    </button>
                   </div>
 
-                  <button
-                    type="button"
-                    className="rm-btn rm-btn-primary"
-                    disabled={disabled}
-                    onClick={() => handleBuySubsystem(offer)}
-                    style={{
-                      padding: '6px 10px',
-                      fontSize: '11px',
-                      whiteSpace: 'nowrap',
-                      opacity: disabled ? 0.5 : 1,
-                    }}
-                  >
-                    {subLocked
-                      ? 'Terkontrak'
-                      : `Kontrak (${formatCompactCurrency(offer.cost)})`}
-                  </button>
+                  {offer.supplierPhilosophyTag && (
+                    <div>
+                      <span className="rm-tag rm-tag-purple" style={{ fontSize: '10px' }}>
+                        {offer.supplierPhilosophyTag}
+                      </span>
+                    </div>
+                  )}
+
+                  {canBuy && <DesignDiagnosisCard diagnosis={offerDiagnosis} compact />}
                 </div>
               );
             })}

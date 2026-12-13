@@ -1,4 +1,132 @@
-import { createCarDesignFromPerformance } from '../engine/rdDesignEngine.js';
+import {
+  MIN_DESIGN_LEVEL,
+  MAX_DESIGN_LEVEL,
+  createCarDesignFromPerformance,
+} from '../engine/rdDesignEngine.js';
+
+export const FACTORY_DESIGN_PROFILES = {
+  team_apex: {
+    airflowMode: 'outwash',
+    sidepodDesign: 'aggressive_undercut',
+    frontWingDelta: 2,
+    rearWingDelta: -2,
+    intakeDelta: 1,
+    turboDelta: 0,
+    exhaustDelta: -1,
+  },
+  team_scuderia: {
+    airflowMode: 'inwash',
+    sidepodDesign: 'inwash_bathtub',
+    frontWingDelta: -2,
+    rearWingDelta: 2,
+    intakeDelta: 2,
+    turboDelta: -1,
+    exhaustDelta: -1,
+  },
+  team_silver: {
+    airflowMode: 'outwash',
+    sidepodDesign: 'zeropod',
+    frontWingDelta: 1,
+    rearWingDelta: -1,
+    intakeDelta: -1,
+    turboDelta: 1,
+    exhaustDelta: 0,
+  },
+  team_nordic: {
+    airflowMode: 'outwash',
+    sidepodDesign: 'zeropod',
+    frontWingDelta: -1,
+    rearWingDelta: 1,
+    intakeDelta: 0,
+    turboDelta: 1,
+    exhaustDelta: -1,
+  },
+  team_trident: {
+    airflowMode: 'inwash',
+    sidepodDesign: 'downwash',
+    frontWingDelta: -1,
+    rearWingDelta: 1,
+    intakeDelta: 1,
+    turboDelta: 0,
+    exhaustDelta: -1,
+  },
+  team_solaris: {
+    airflowMode: 'inwash',
+    sidepodDesign: 'inwash_bathtub',
+    frontWingDelta: 1,
+    rearWingDelta: -1,
+    intakeDelta: -1,
+    turboDelta: 0,
+    exhaustDelta: 1,
+  },
+  team_sakura: {
+    airflowMode: 'inwash',
+    sidepodDesign: 'downwash',
+    frontWingDelta: 0,
+    rearWingDelta: 0,
+    intakeDelta: -1,
+    turboDelta: 0,
+    exhaustDelta: 1,
+  },
+  team_valkyrie: {
+    airflowMode: 'outwash',
+    sidepodDesign: 'aggressive_undercut',
+    frontWingDelta: 2,
+    rearWingDelta: -2,
+    intakeDelta: 0,
+    turboDelta: 1,
+    exhaustDelta: -1,
+  },
+  team_helvetia: {
+    airflowMode: 'inwash',
+    sidepodDesign: 'downwash',
+    frontWingDelta: 1,
+    rearWingDelta: -1,
+    intakeDelta: 0,
+    turboDelta: -1,
+    exhaustDelta: 1,
+  },
+  team_meridian: {
+    airflowMode: 'inwash',
+    sidepodDesign: 'aggressive_undercut',
+    frontWingDelta: -2,
+    rearWingDelta: 2,
+    intakeDelta: 0,
+    turboDelta: -1,
+    exhaustDelta: 1,
+  },
+};
+
+function clampDesign(val) {
+  return Math.max(MIN_DESIGN_LEVEL, Math.min(MAX_DESIGN_LEVEL, Math.round(val)));
+}
+
+/**
+ * Build a team's initial carDesign using its Factory engineering DNA profile when applicable.
+ */
+export function buildTeamInitialCarDesign(team) {
+  if (team?.carDesign) return team.carDesign;
+  const profile = team?.tier === 'Factory' ? FACTORY_DESIGN_PROFILES[team.id] : null;
+  if (!profile) {
+    return createCarDesignFromPerformance(team?.performance);
+  }
+  const base = createCarDesignFromPerformance(team.performance, {
+    airflowMode: profile.airflowMode,
+    sidepodDesign: profile.sidepodDesign,
+  });
+  return {
+    ...base,
+    aero: {
+      frontWingAngle: clampDesign(base.aero.frontWingAngle + (profile.frontWingDelta || 0)),
+      rearWingAngle: clampDesign(base.aero.rearWingAngle + (profile.rearWingDelta || 0)),
+    },
+    engine: {
+      intakeSize: clampDesign(base.engine.intakeSize + (profile.intakeDelta || 0)),
+      turboSize: clampDesign(base.engine.turboSize + (profile.turboDelta || 0)),
+      exhaustHeader: clampDesign(base.engine.exhaustHeader + (profile.exhaustDelta || 0)),
+    },
+  };
+}
 
 export const MIN_ACTIVE_GRID_TEAMS = 1;
 export const MAX_ACTIVE_GRID_TEAMS = 12;
@@ -638,7 +766,7 @@ const RAW_INITIAL_TEAMS = [
 
 export const INITIAL_TEAMS = RAW_INITIAL_TEAMS.map((team) => ({
   ...team,
-  carDesign: team.carDesign || createCarDesignFromPerformance(team.performance),
+  carDesign: buildTeamInitialCarDesign(team),
 }));
 
 export const INITIAL_FREE_AGENTS = [

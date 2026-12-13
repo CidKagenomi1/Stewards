@@ -1,5 +1,9 @@
 import { getRegulationPitWallCapabilities } from './teamPrincipalEngine.js';
-import { evaluateTrackMatch } from './rdDesignEngine.js';
+import {
+  evaluateTrackMatch,
+  ensureTeamCarDesign,
+  evaluateCarDesign,
+} from './rdDesignEngine.js';
 
 export const MIN_TEAM_HOLD_RACES = 3;
 
@@ -560,9 +564,29 @@ export function simulateRaceLap({
     }
 
     const paceMode = d.paceMode || 'balanced';
-    const paceDeltaSec = paceMode === 'push' ? -0.45 : paceMode === 'conserve' ? 0.35 : 0;
-    const paceWearMult = paceMode === 'push' ? 1.35 : paceMode === 'conserve' ? 0.7 : 1.0;
-    const paceMechMult = paceMode === 'push' ? 1.25 : paceMode === 'conserve' ? 0.85 : 1.0;
+    const engMap = d.designModifiers?.systemTelemetry?.engineMap;
+    const mapKey = paceMode === 'conserve' ? 'save' : paceMode === 'push' ? 'push' : 'balanced';
+    const paceDeltaSec = engMap
+      ? engMap[mapKey].lapDeltaSec
+      : paceMode === 'push'
+      ? -0.45
+      : paceMode === 'conserve'
+      ? 0.35
+      : 0;
+    const paceWearMult = engMap
+      ? engMap[mapKey].wearMult
+      : paceMode === 'push'
+      ? 1.35
+      : paceMode === 'conserve'
+      ? 0.7
+      : 1.0;
+    const paceMechMult = engMap
+      ? engMap[mapKey].mechMult
+      : paceMode === 'push'
+      ? 1.25
+      : paceMode === 'conserve'
+      ? 0.85
+      : 1.0;
 
     if (runningCount > minRunningForMechDnf && safetyCar !== 'Safety Car') {
       const lengthScale = totalLaps > 20 ? Math.min(1, 20 / Math.max(15, totalLaps)) : 1;
@@ -719,14 +743,26 @@ export function simulateRaceLap({
     let ersDeltaSec = 0;
     if (pitWallCaps.ersEnabled && managedTeamId && d.teamId === managedTeamId) {
       const ersMode = d.ersMode || 'balanced';
+      const ersMap = d.designModifiers?.systemTelemetry?.energyMap;
+      const highPowerBonus = pitWallCaps.isHighPowerErs ? -0.2 : 0;
       if (ersMode === 'deploy' && ersCharge >= 10 && isGreen) {
-        ersDeltaSec = pitWallCaps.ersDeployBonusSec;
-        ersCharge = Math.max(0, ersCharge - pitWallCaps.ersDeployDrain);
+        ersDeltaSec = ersMap
+          ? Number((ersMap.deploy.lapDeltaSec + highPowerBonus).toFixed(2))
+          : pitWallCaps.ersDeployBonusSec;
+        const drain = ersMap
+          ? Math.max(10, ersMap.deploy.batteryDrain + (pitWallCaps.isHighPowerErs ? 5 : 0))
+          : pitWallCaps.ersDeployDrain;
+        ersCharge = Math.max(0, ersCharge - drain);
       } else if (ersMode === 'harvest') {
-        ersDeltaSec = pitWallCaps.ersHarvestPenaltySec;
-        ersCharge = Math.min(100, ersCharge + pitWallCaps.ersHarvestGain);
+        ersDeltaSec = ersMap ? ersMap.harvest.lapDeltaSec : pitWallCaps.ersHarvestPenaltySec;
+        const gain = ersMap
+          ? ersMap.harvest.batteryGain + (pitWallCaps.isHighPowerErs ? 5 : 0)
+          : pitWallCaps.ersHarvestGain;
+        ersCharge = Math.min(100, ersCharge + gain);
       } else {
-        ersCharge = Math.min(100, ersCharge + 5);
+        ersDeltaSec = ersMap ? ersMap.balanced.lapDeltaSec : 0;
+        const gain = ersMap ? ersMap.balanced.batteryGain : 5;
+        ersCharge = Math.min(100, ersCharge + gain);
       }
     }
 
@@ -1078,7 +1114,10 @@ export function simulateQualifyingSession({
     const base =
       ((t.performance?.engine ?? 80) + (t.performance?.aero ?? 80) + (t.performance?.chassis ?? 80)) / 3;
     const matchDelta = circuit ? evaluateTrackMatch(t, circuit, regulations).effectiveCarScoreDelta : 0;
-    return base + matchDelta;
+    const sysRating =
+      evaluateCarDesign(ensureTeamCarDesign(t), regulations).systemTelemetry?.systemRating ?? 80;
+    const sysDelta = (sysRating - 80) * 0.03;
+    return base + matchDelta + sysDelta;
   });
   const avgCarScore =
     teamScores.length > 0 ? teamScores.reduce((s, v) => s + v, 0) / teamScores.length : 82;

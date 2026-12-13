@@ -1,5 +1,9 @@
 import { getSimulationModifiers } from './regulationModifiers.js';
-import { evaluateTrackMatch } from './rdDesignEngine.js';
+import {
+  evaluateTrackMatch,
+  ensureTeamCarDesign,
+  evaluateCarDesign,
+} from './rdDesignEngine.js';
 import {
   advanceDynamicWeather,
   getGridHeatModifier,
@@ -64,13 +68,14 @@ export function buildWeekendDriverPool(
     const rawCarScore = teamCarScores[idx];
     const carScore = rawCarScore + (avgCarScore - rawCarScore) * (mods.bopCompression ?? 0);
     const trackMatch = teamEvaluations.get(team.id) || null;
-    const designModifiers = trackMatch
-      ? {
-          tyreWearMult: trackMatch.tyreWearMult,
-          mechDnfMult: trackMatch.mechDnfMult,
-          overtakeBonus: trackMatch.overtakeBonus,
-        }
-      : null;
+    const designEval = evaluateCarDesign(ensureTeamCarDesign(team), regulations);
+    const designModifiers = {
+      tyreWearMult: trackMatch?.tyreWearMult ?? 1,
+      mechDnfMult: trackMatch?.mechDnfMult ?? 1,
+      overtakeBonus: trackMatch?.overtakeBonus ?? 0,
+      systemTelemetry: designEval.systemTelemetry,
+      synergyProfile: designEval.synergyProfile,
+    };
 
     (team.drivers || []).forEach((driver) => {
       const pace =

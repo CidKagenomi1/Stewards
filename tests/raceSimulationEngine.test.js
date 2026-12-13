@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { INITIAL_TEAMS, INITIAL_REGULATIONS } from '../src/store/initialState.js';
+import { createCarDesignFromPerformance, evaluateCarDesign } from '../src/engine/rdDesignEngine.js';
 import { formatPreciseLapTime } from '../src/utils/formatters.js';
 import { calculateRaceClassificationPoints } from '../src/engine/championshipEngine.js';
 import {
@@ -475,5 +476,88 @@ describe('raceSimulationEngine (G2 & G3)', () => {
     assert.equal(repairedCar.tyre, 'Medium');
     assert.equal(repairedCar.tyreWear, 100);
     assert.equal(blownCar.dnf, true);
+  });
+
+  it('applies calibrated 3-state engineMapping & energyMapping curves dynamically in simulateRaceLap', () => {
+    const baseDesign = createCarDesignFromPerformance({ engine: 85, aero: 85, reliability: 85, chassis: 85 });
+    const highSysEval = evaluateCarDesign(
+      { ...baseDesign, system: { engineMapping: 95, energyMapping: 95 } },
+      INITIAL_REGULATIONS
+    );
+    const lowSysEval = evaluateCarDesign(
+      { ...baseDesign, system: { engineMapping: 50, energyMapping: 50 } },
+      INITIAL_REGULATIONS
+    );
+
+    const makeDriver = (id, sysEval, paceMode, ersMode) => ({
+      id,
+      name: id,
+      teamId: 'team_sys',
+      teamName: 'Sys Team',
+      teamColor: '#38bdf8',
+      position: 1,
+      pace: 88,
+      skill: 88,
+      consistency: 90,
+      wetSkill: 85,
+      trait: 'Calm',
+      reliability: 95,
+      tyre: 'Soft',
+      tyreWear: 100,
+      pitStops: 0,
+      dnf: false,
+      totalRaceTimeSec: 0,
+      penaltySeconds: 0,
+      paceMode,
+      ersMode,
+      ersCharge: 80,
+      designModifiers: {
+        tyreWearMult: 1,
+        mechDnfMult: 1,
+        overtakeBonus: 0,
+        systemTelemetry: sysEval.systemTelemetry,
+      },
+    });
+
+    let pushDrivers = [
+      makeDriver('d_high_push', highSysEval, 'push', 'deploy'),
+      makeDriver('d_low_push', lowSysEval, 'push', 'deploy'),
+    ];
+    for (let lap = 5; lap <= 7; lap += 1) {
+      const stepPush = simulateRaceLap({
+        drivers: pushDrivers,
+        lap,
+        totalLaps: 50,
+        trackCondition: 'Dry',
+        regulations: INITIAL_REGULATIONS,
+        managedTeamId: 'team_sys',
+        rng: () => 0.5,
+      });
+      pushDrivers = stepPush.drivers;
+    }
+
+    const highPush = pushDrivers.find((d) => d.id === 'd_high_push');
+    const lowPush = pushDrivers.find((d) => d.id === 'd_low_push');
+    assert.ok(highPush.lastLapTimeSec < lowPush.lastLapTimeSec);
+    assert.ok(highPush.tyreWear > lowPush.tyreWear);
+    assert.ok(highPush.ersCharge > lowPush.ersCharge);
+
+    const stepHarvest = simulateRaceLap({
+      drivers: [
+        makeDriver('d_high_harvest', highSysEval, 'balanced', 'harvest'),
+        makeDriver('d_low_harvest', lowSysEval, 'balanced', 'harvest'),
+      ],
+      lap: 6,
+      totalLaps: 50,
+      trackCondition: 'Dry',
+      regulations: INITIAL_REGULATIONS,
+      managedTeamId: 'team_sys',
+      rng: () => 0.5,
+    });
+
+    const highHarv = stepHarvest.drivers.find((d) => d.id === 'd_high_harvest');
+    const lowHarv = stepHarvest.drivers.find((d) => d.id === 'd_low_harvest');
+    assert.ok(highHarv.ersCharge > lowHarv.ersCharge);
+    assert.ok(highHarv.lastLapTimeSec < lowHarv.lastLapTimeSec);
   });
 });

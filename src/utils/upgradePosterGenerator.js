@@ -12,6 +12,7 @@ const DEPT_LABELS = {
   aero: 'AERODINAMIKA',
   chassis: 'SASIS & SUSPENSI',
   reliability: 'RELIABILITAS',
+  system: 'SISTEM (ECU & ENERGY)',
 };
 
 const BASE_POD_WIDTH = {
@@ -121,6 +122,8 @@ export function buildUpgradePosterSpec({
   const sidepodMeta = SIDEPOD_DESIGNS[design.chassis.sidepodDesign] || SIDEPOD_DESIGNS.downwash;
   const airflowMeta = AIRFLOW_MODES[design.chassis.airflowMode] || AIRFLOW_MODES.inwash;
   const engTel = evalRes.engineTelemetry || {};
+  const sysTel = evalRes.systemTelemetry || {};
+  const fallbackStat = dept === 'system' ? sysTel.systemRating ?? 80 : dom[dept] ?? 80;
 
   return {
     filename,
@@ -133,8 +136,8 @@ export function buildUpgradePosterSpec({
     department: dept,
     departmentLabel: DEPT_LABELS[dept] || dept.toUpperCase(),
     upgradeLabel: safeReport.label || 'Paket Pengembangan Teknis',
-    previousStat: Number(safeReport.previousStat ?? dom[dept] ?? 80),
-    nextStat: Number(safeReport.nextStat ?? dom[dept] ?? 80),
+    previousStat: Number(safeReport.previousStat ?? fallbackStat),
+    nextStat: Number(safeReport.nextStat ?? fallbackStat),
     actualGain: Number(safeReport.actualGain ?? 0),
     failedCorrelation: Boolean(safeReport.failedCorrelation),
     entersGreyArea: Boolean(safeReport.entersGreyArea),
@@ -142,6 +145,8 @@ export function buildUpgradePosterSpec({
     totalRaces: Number(safeReport.totalRaces ?? 1),
     changeLines: changeLines.slice(0, 5),
     dominantStats: dom,
+    systemRating: sysTel.systemRating ?? 80,
+    archetype: evalRes.synergyProfile?.archetype || 'Balanced All-Rounder',
     avgPerf,
     telemetry: {
       frontWingText: formatSubsystemMetric('frontWingAngle', design.aero.frontWingAngle),
@@ -457,7 +462,8 @@ function drawStudioCarShowcase(ctx, spec, carImage) {
 
   // Micro-badge bottom-left
   const viewTag = spec.department === 'chassis' ? 'TOP-DOWN CHASSIS VIEW' : 'STUDIO 3/4 VIEW';
-  const microLabel = `PRE-2021 CARBON SPEC • ${viewTag}`;
+  const archetypeTag = spec.archetype ? ` • ${spec.archetype.toUpperCase()}` : '';
+  const microLabel = `PRE-2021 CARBON SPEC • ${viewTag}${archetypeTag}`;
   ctx.font = '700 13px ui-monospace, SFMono-Regular, monospace';
   const pillW = ctx.measureText(microLabel).width + 24;
   const pillX = boxX + 24;
@@ -699,7 +705,7 @@ export function renderUpgradePosterCanvas(canvas, spec, carImage = null) {
     {
       title: 'SASIS & SIDEPOD',
       val: `${tel.sidepodLabel} • ${tel.rideHeightText}`,
-      sub: `Rating Mobil AVG: ${spec.avgPerf}/100`,
+      sub: `Arketipe: ${spec.archetype || 'Balanced'} • AVG ${spec.avgPerf}/100`,
     },
     {
       title: 'UNIT TENAGA',

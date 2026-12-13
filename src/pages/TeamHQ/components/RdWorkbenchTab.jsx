@@ -2,12 +2,13 @@ import React, { useEffect, useState } from 'react';
 import CustomerPartsPanel from './CustomerPartsPanel.jsx';
 import AeroAngleVisualizer from './AeroAngleVisualizer.jsx';
 import SidepodTopViewVisualizer from './SidepodTopViewVisualizer.jsx';
+import DesignDiagnosisCard from './DesignDiagnosisCard.jsx';
 import { formatCompactCurrency } from '../../../utils/formatters.js';
 import { downloadUpgradePoster } from '../../../utils/upgradePosterGenerator.js';
 import {
   MAX_CONCURRENT_RD,
   MAX_PERFORMANCE_STAT,
-  RD_DEPARTMENTS,
+  ALL_RD_DEPARTMENTS,
   isFactoryTeam,
 } from '../../../engine/teamPrincipalEngine.js';
 import {
@@ -19,8 +20,11 @@ import {
   RD_DETUNE_COST_PER_COMPONENT,
   ensureTeamCarDesign,
   evaluateCarDesign,
+  diagnoseCarDesignHealth,
+  diagnoseCarDesignChange,
   quoteDesignRdProject,
   isTurboAllowedByRegulations,
+  isErsAllowedByRegulations,
   levelToWingAngleDeg,
   levelToAirflowAngleDeg,
   levelToRideHeightMm,
@@ -28,7 +32,7 @@ import {
   formatSubsystemDelta,
 } from '../../../engine/rdDesignEngine.js';
 
-const DEPT_ORDER = ['aero', 'chassis', 'engine', 'reliability'];
+const DEPT_ORDER = ['aero', 'chassis', 'engine', 'reliability', 'system'];
 
 function toScalePct(val) {
   const span = MAX_DESIGN_LEVEL - MIN_DESIGN_LEVEL;
@@ -204,8 +208,14 @@ export default function RdWorkbenchTab({
   onFeedback,
 }) {
   const [subView, setSubView] = useState('workbench'); // 'workbench' | 'supply_market'
+  const [marketTarget, setMarketTarget] = useState({ dept: 'engine', subId: 'intakeSize' });
   const [selectedDept, setSelectedDept] = useState('aero');
   const [draftDesign, setDraftDesign] = useState(() => ensureTeamCarDesign(activeTeam));
+
+  const openSupplyMarketFor = (dept, subId) => {
+    setMarketTarget({ dept, subId });
+    setSubView('supply_market');
+  };
 
   useEffect(() => {
     setDraftDesign(ensureTeamCarDesign(activeTeam));
@@ -217,6 +227,8 @@ export default function RdWorkbenchTab({
   const committedDesign = ensureTeamCarDesign(activeTeam);
   const committedEval = evaluateCarDesign(committedDesign, regulations);
   const draftEval = evaluateCarDesign(draftDesign, regulations);
+  const designDiagnosis = diagnoseCarDesignChange(committedDesign, draftDesign, regulations);
+  const healthAudit = diagnoseCarDesignHealth(committedDesign, regulations);
   const allowances = draftEval.effectiveAllowances;
 
   const isFactory = isFactoryTeam(activeTeam);
@@ -293,7 +305,15 @@ export default function RdWorkbenchTab({
   else if (isQueueFull) blockReason = `Slot R&D penuh (${MAX_CONCURRENT_RD}/${MAX_CONCURRENT_RD}).`;
   else if (!canAffordQuote) blockReason = 'Kas operasional tim tidak mencukupi.';
 
-  const deptMeta = RD_DEPARTMENTS.find((d) => d.id === selectedDept);
+  const deptMeta = ALL_RD_DEPARTMENTS.find((d) => d.id === selectedDept);
+  const currentDeptStat =
+    selectedDept === 'system'
+      ? committedEval.systemTelemetry.systemRating
+      : committedEval.dominantStats[selectedDept];
+  const draftDeptStat =
+    selectedDept === 'system'
+      ? draftEval.systemTelemetry.systemRating
+      : draftEval.dominantStats[selectedDept];
   const rideHeightMm = levelToRideHeightMm(draftDesign.chassis.rideHeight);
   const porpoisingPct = Math.round((draftEval.handlingProfile?.porpoisingRisk || 0) * 100);
   const activeContractsCount = Object.values(activeTeam?.partSuppliers || {}).filter(
@@ -343,6 +363,8 @@ export default function RdWorkbenchTab({
           activeTeam={activeTeam}
           teams={teams}
           regulations={regulations}
+          initialDept={marketTarget.dept}
+          initialSubId={marketTarget.subId}
           buyManufacturerSubsystem={buyManufacturerSubsystem}
           onFeedback={onFeedback}
         />
@@ -367,7 +389,7 @@ export default function RdWorkbenchTab({
         ) : (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: '10px' }}>
             {rdQueue.map((proj) => {
-              const deptInfo = RD_DEPARTMENTS.find((d) => d.id === proj.department);
+              const deptInfo = ALL_RD_DEPARTMENTS.find((d) => d.id === proj.department);
               const pctDone = Math.round(((proj.totalRaces - proj.racesRemaining) / proj.totalRaces) * 100);
               return (
                 <div
@@ -416,10 +438,13 @@ export default function RdWorkbenchTab({
       </div>
 
       {/* Department Selector Strip */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: '10px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 170px), 1fr))', gap: '10px' }}>
         {DEPT_ORDER.map((deptId) => {
-          const dept = RD_DEPARTMENTS.find((d) => d.id === deptId);
-          const stat = committedEval.dominantStats[deptId] ?? 0;
+          const dept = ALL_RD_DEPARTMENTS.find((d) => d.id === deptId);
+          const stat =
+            deptId === 'system'
+              ? committedEval.systemTelemetry.systemRating
+              : committedEval.dominantStats[deptId] ?? 0;
           const busy = rdQueue.some((p) => p.department === deptId);
           const hasGrey = committedEval.greyAreaViolations.some((v) => v.department === deptId);
           const active = selectedDept === deptId;
@@ -473,10 +498,10 @@ export default function RdWorkbenchTab({
           </div>
           <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
             <span className="rm-tag rm-tag-info">
-              Dominan Saat Ini: {committedEval.dominantStats[selectedDept]}/99
+              Dominan Saat Ini: {currentDeptStat}/99
             </span>
-            <span className={`rm-tag ${draftEval.dominantStats[selectedDept] > committedEval.dominantStats[selectedDept] ? 'rm-tag-success' : 'rm-tag-purple'}`}>
-              Proyeksi: {draftEval.dominantStats[selectedDept]}/99
+            <span className={`rm-tag ${draftDeptStat > currentDeptStat ? 'rm-tag-success' : 'rm-tag-purple'}`}>
+              Proyeksi: {draftDeptStat}/99
             </span>
           </div>
         </div>
@@ -557,17 +582,45 @@ export default function RdWorkbenchTab({
           <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
             {/* Airflow Mode Cards */}
             <div>
-              <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--clr-text-secondary)', marginBottom: '8px', textTransform: 'uppercase' }}>
-                1. Filosofi Airflow Sasis (Inwash vs Outwash)
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '8px' }}>
+                <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--clr-text-secondary)', textTransform: 'uppercase' }}>
+                  1. Filosofi Airflow Sasis (Inwash vs Outwash)
+                </div>
+                {!isFactory && (
+                  <button
+                    type="button"
+                    className="rm-btn rm-btn-outline"
+                    onClick={() => openSupplyMarketFor('chassis', 'chassisAirflow')}
+                    style={{ padding: '4px 10px', fontSize: '11px' }}
+                  >
+                    Cari Konsep Airflow di Supply Market
+                  </button>
+                )}
               </div>
+              {!isFactory && (
+                <div
+                  style={{
+                    background: 'var(--clr-bg-elevated)',
+                    border: '1px solid var(--clr-status-yellow)',
+                    borderRadius: 'var(--rm-radius-sharp)',
+                    padding: '8px 10px',
+                    fontSize: '11px',
+                    color: 'var(--clr-text-secondary)',
+                    marginBottom: '8px',
+                  }}
+                >
+                  <strong className="rm-text-yellow">Info Tim Privateer:</strong> Perubahan konsep Inwash/Outwash dilakukan dengan mengontrak konsep sasis pabrikan melalui <strong>Supply Market</strong>.
+                </div>
+              )}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))', gap: '10px', marginBottom: '10px' }}>
                 {Object.values(AIRFLOW_MODES).map((mode) => {
                   const selected = draftDesign.chassis.airflowMode === mode.id;
+                  const modeDisabled = isDeptBusy || !isFactory;
                   return (
                     <button
                       key={mode.id}
                       type="button"
-                      disabled={isDeptBusy}
+                      disabled={modeDisabled}
                       onClick={() => updateDeptField('chassis', 'airflowMode', mode.id)}
                       style={{
                         textAlign: 'left',
@@ -575,7 +628,8 @@ export default function RdWorkbenchTab({
                         border: `2px solid ${selected ? 'var(--clr-status-blue)' : 'var(--clr-border-subtle)'}`,
                         borderRadius: 'var(--rm-radius-sharp)',
                         padding: '10px 12px',
-                        cursor: isDeptBusy ? 'not-allowed' : 'pointer',
+                        cursor: modeDisabled ? 'not-allowed' : 'pointer',
+                        opacity: !isFactory && !selected ? 0.6 : 1,
                       }}
                     >
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
@@ -628,17 +682,45 @@ export default function RdWorkbenchTab({
 
             {/* Sidepod Design Cards + Level */}
             <div>
-              <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--clr-text-secondary)', marginBottom: '8px', textTransform: 'uppercase' }}>
-                3. Bentuk Desain Sidepod
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '8px' }}>
+                <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--clr-text-secondary)', textTransform: 'uppercase' }}>
+                  3. Bentuk Desain Sidepod
+                </div>
+                {!isFactory && (
+                  <button
+                    type="button"
+                    className="rm-btn rm-btn-outline"
+                    onClick={() => openSupplyMarketFor('chassis', 'sidepod')}
+                    style={{ padding: '4px 10px', fontSize: '11px' }}
+                  >
+                    Cari Varian Sidepod di Supply Market
+                  </button>
+                )}
               </div>
+              {!isFactory && (
+                <div
+                  style={{
+                    background: 'var(--clr-bg-elevated)',
+                    border: '1px solid var(--clr-status-yellow)',
+                    borderRadius: 'var(--rm-radius-sharp)',
+                    padding: '8px 10px',
+                    fontSize: '11px',
+                    color: 'var(--clr-text-secondary)',
+                    marginBottom: '8px',
+                  }}
+                >
+                  <strong className="rm-text-yellow">Info Tim Privateer:</strong> Anda dapat mengadopsi varian sidepod pabrikan (Downwash, Bathtub, Zeropod, Aggressive Undercut) lewat <strong>Supply Market</strong>, lalu melakukan penyempurnaan minor (+1/+2) di workbench ini.
+                </div>
+              )}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 230px), 1fr))', gap: '10px', marginBottom: '10px' }}>
                 {Object.values(SIDEPOD_DESIGNS).map((sp) => {
                   const selected = draftDesign.chassis.sidepodDesign === sp.id;
+                  const spDisabled = isDeptBusy || !isFactory;
                   return (
                     <button
                       key={sp.id}
                       type="button"
-                      disabled={isDeptBusy}
+                      disabled={spDisabled}
                       onClick={() => updateDeptField('chassis', 'sidepodDesign', sp.id)}
                       style={{
                         textAlign: 'left',
@@ -646,7 +728,8 @@ export default function RdWorkbenchTab({
                         border: `2px solid ${selected ? 'var(--clr-status-blue)' : 'var(--clr-border-subtle)'}`,
                         borderRadius: 'var(--rm-radius-sharp)',
                         padding: '10px 12px',
-                        cursor: isDeptBusy ? 'not-allowed' : 'pointer',
+                        cursor: spDisabled ? 'not-allowed' : 'pointer',
+                        opacity: !isFactory && !selected ? 0.6 : 1,
                       }}
                     >
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
@@ -716,7 +799,7 @@ export default function RdWorkbenchTab({
                 <button
                   type="button"
                   className="rm-btn rm-btn-outline"
-                  onClick={() => setSubView('supply_market')}
+                  onClick={() => openSupplyMarketFor('engine', 'intakeSize')}
                   style={{ padding: '5px 10px', fontSize: '11px', whiteSpace: 'nowrap' }}
                 >
                   Buka Supply Market
@@ -859,6 +942,128 @@ export default function RdWorkbenchTab({
           </div>
         )}
 
+        {/* SYSTEM WORKBENCH (Engine Mapping & Energy Mapping) */}
+        {selectedDept === 'system' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            {!(draftEval.systemTelemetry?.ersEnabled ?? isErsAllowedByRegulations(regulations)) && (
+              <div
+                style={{
+                  background: 'var(--clr-bg-elevated)',
+                  border: '1px solid var(--clr-status-blue)',
+                  borderRadius: 'var(--rm-radius-sharp)',
+                  padding: '10px 12px',
+                  fontSize: '12px',
+                  color: 'var(--clr-text-secondary)',
+                }}
+              >
+                <strong className="rm-text-blue">Regulasi Hybrid ({regulations?.ersHybridSystem || 'Pure ICE'}):</strong>{' '}
+                Komponen <strong>Energy Mapping (ERS)</strong> otomatis dinonaktifkan karena regulasi saat ini tidak memakai sistem hybrid MGU-K.
+              </div>
+            )}
+
+            <SubComponentControl
+              subId="engineMapping"
+              label="ECU Engine Mapping (Push / Balance / Save)"
+              hint="Mengkalibrasi efisiensi peta ECU saat Push (kecepatan), Balance (konsistensi), dan Save (hemat ban & ketahanan)."
+              committedValue={committedDesign.system.engineMapping}
+              draftValue={draftDesign.system.engineMapping}
+              allowance={allowances.engineMapping}
+              disabled={isDeptBusy}
+              teamBudget={activeTeam.budget ?? 0}
+              onChange={(val) => updateDeptField('system', 'engineMapping', val)}
+              onDetune={handleDetuneSub}
+            />
+
+            <SubComponentControl
+              subId="energyMapping"
+              label="ERS Energy Mapping (Harvest / Balance / Deploy)"
+              hint={
+                draftEval.systemTelemetry?.ersEnabled ?? isErsAllowedByRegulations(regulations)
+                  ? 'Mengkalibrasi penyaluran daya baterai saat Deploy serta kecepatan pengisian saat Harvest / Balance.'
+                  : 'NONAKTIF — Regulasi Pure ICE Murni tidak mengizinkan sistem ERS Hybrid.'
+              }
+              committedValue={committedDesign.system.energyMapping}
+              draftValue={draftDesign.system.energyMapping}
+              allowance={allowances.energyMapping}
+              disabled={
+                isDeptBusy ||
+                !(draftEval.systemTelemetry?.ersEnabled ?? isErsAllowedByRegulations(regulations))
+              }
+              teamBudget={activeTeam.budget ?? 0}
+              onChange={(val) => updateDeptField('system', 'energyMapping', val)}
+              onDetune={handleDetuneSub}
+            />
+
+            {/* Live 3-State Mapping Telemetry */}
+            {(() => {
+              const sysTel = draftEval.systemTelemetry;
+              if (!sysTel) return null;
+              return (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: '10px' }}>
+                  <div
+                    style={{
+                      background: 'var(--clr-bg-elevated)',
+                      border: '1px solid var(--clr-border-subtle)',
+                      borderRadius: 'var(--rm-radius-sharp)',
+                      padding: '10px 12px',
+                    }}
+                  >
+                    <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--clr-text-muted)', textTransform: 'uppercase', marginBottom: '6px' }}>
+                      Kalibrasi 3-State Engine Mapping
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '11px', fontFeatureSettings: "'tnum' 1" }}>
+                      <div>
+                        <strong className="rm-text-red">Push:</strong> {sysTel.engineMap.push.lapDeltaSec}s/lap • Ban {sysTel.engineMap.push.wearMult}x • Beban {sysTel.engineMap.push.mechMult}x
+                      </div>
+                      <div>
+                        <strong className="rm-text-blue">Balance:</strong> {sysTel.engineMap.balanced.lapDeltaSec >= 0 ? `+${sysTel.engineMap.balanced.lapDeltaSec}` : sysTel.engineMap.balanced.lapDeltaSec}s/lap • Ban {sysTel.engineMap.balanced.wearMult}x • Beban {sysTel.engineMap.balanced.mechMult}x
+                      </div>
+                      <div>
+                        <strong className="rm-text-green">Save:</strong> +{sysTel.engineMap.save.lapDeltaSec}s/lap • Ban {sysTel.engineMap.save.wearMult}x • Beban {sysTel.engineMap.save.mechMult}x
+                      </div>
+                    </div>
+                  </div>
+
+                  <div
+                    style={{
+                      background: 'var(--clr-bg-elevated)',
+                      border: '1px solid var(--clr-border-subtle)',
+                      borderRadius: 'var(--rm-radius-sharp)',
+                      padding: '10px 12px',
+                    }}
+                  >
+                    <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--clr-text-muted)', textTransform: 'uppercase', marginBottom: '6px' }}>
+                      Kalibrasi 3-State Energy Mapping (ERS)
+                    </div>
+                    {sysTel.ersEnabled ? (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '11px', fontFeatureSettings: "'tnum' 1" }}>
+                        <div>
+                          <strong className="rm-text-yellow">Deploy:</strong> {sysTel.energyMap.deploy.lapDeltaSec}s/lap • Baterai -{sysTel.energyMap.deploy.batteryDrain}%/lap
+                        </div>
+                        <div>
+                          <strong className="rm-text-blue">Balance:</strong> {sysTel.energyMap.balanced.lapDeltaSec >= 0 ? `+${sysTel.energyMap.balanced.lapDeltaSec}` : sysTel.energyMap.balanced.lapDeltaSec}s/lap • Baterai +{sysTel.energyMap.balanced.batteryGain}%/lap
+                        </div>
+                        <div>
+                          <strong className="rm-text-green">Harvest:</strong> +{sysTel.energyMap.harvest.lapDeltaSec}s/lap • Baterai +{sysTel.energyMap.harvest.batteryGain}%/lap
+                        </div>
+                      </div>
+                    ) : (
+                      <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)' }}>
+                        ERS dinonaktifkan oleh regulasi FIA saat ini.
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
+          </div>
+        )}
+
+        {/* Live Chief Engineer Innovation Verdict & Cross-Dept Diagnosis */}
+        <div style={{ marginTop: '16px' }}>
+          <DesignDiagnosisCard diagnosis={designDiagnosis} healthAudit={healthAudit} />
+        </div>
+
         {/* Dynamic Apply R&D Bar */}
         <div
           style={{
@@ -988,7 +1193,7 @@ export default function RdWorkbenchTab({
                 }}
               >
                 <div>
-                  <strong>{RD_DEPARTMENTS.find((d) => d.id === item.department)?.label || item.department}</strong> — {item.label}{' '}
+                  <strong>{ALL_RD_DEPARTMENTS.find((d) => d.id === item.department)?.label || item.department}</strong> — {item.label}{' '}
                   <span style={{ color: 'var(--clr-text-muted)' }}>(Seri #{item.completedAtRace})</span>
                 </div>
                 <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>

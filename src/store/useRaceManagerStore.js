@@ -8,6 +8,7 @@ import {
   INITIAL_RACE_SETUP,
   INITIAL_WEEKEND_STATE,
   MAX_ACTIVE_GRID_TEAMS,
+  FACTORY_DESIGN_PROFILES,
 } from './initialState.js';
 import {
   DEFAULT_SEASON_ROUNDS,
@@ -24,7 +25,11 @@ import {
   createTeamPrincipalSlice,
   INITIAL_TEAM_PRINCIPAL_STATE,
 } from './slices/teamPrincipalSlice.js';
-import { ensureTeamCarDesign } from '../engine/rdDesignEngine.js';
+import {
+  MIN_DESIGN_LEVEL,
+  MAX_DESIGN_LEVEL,
+  ensureTeamCarDesign,
+} from '../engine/rdDesignEngine.js';
 import { TEAM_SPONSOR_CATALOG } from '../engine/teamPrincipalEngine.js';
 
 export const useRaceManagerStore = create(
@@ -36,7 +41,7 @@ export const useRaceManagerStore = create(
     }),
     {
       name: 'race_manager_save',
-      version: 17,
+      version: 19,
       partialize: (state) => {
         const { circuits: _circuits, ...rest } = state;
         return rest;
@@ -561,6 +566,73 @@ export const useRaceManagerStore = create(
                   }),
                 }
               : nextState.teamPrincipalState,
+          };
+        }
+
+        if (version < 18) {
+          const clampLevel = (v) =>
+            Math.max(MIN_DESIGN_LEVEL, Math.min(MAX_DESIGN_LEVEL, Math.round(v)));
+          nextState = {
+            ...nextState,
+            teams: (nextState.teams || []).map((team) => {
+              if (!team) return team;
+              const profile = team.tier === 'Factory' ? FACTORY_DESIGN_PROFILES[team.id] : null;
+              if (!profile) return team;
+              const currentDesign = ensureTeamCarDesign(team);
+              const isUniformDefault =
+                currentDesign.chassis.airflowMode === 'inwash' &&
+                currentDesign.chassis.sidepodDesign === 'downwash';
+              if (team.isOwnedByPlayer && !isUniformDefault) {
+                return team;
+              }
+              if (team.isOwnedByPlayer) {
+                return team;
+              }
+              return {
+                ...team,
+                carDesign: {
+                  ...currentDesign,
+                  aero: {
+                    frontWingAngle: clampLevel(
+                      currentDesign.aero.frontWingAngle + (profile.frontWingDelta || 0)
+                    ),
+                    rearWingAngle: clampLevel(
+                      currentDesign.aero.rearWingAngle + (profile.rearWingDelta || 0)
+                    ),
+                  },
+                  chassis: {
+                    ...currentDesign.chassis,
+                    airflowMode: profile.airflowMode,
+                    sidepodDesign: profile.sidepodDesign,
+                  },
+                  engine: {
+                    intakeSize: clampLevel(
+                      currentDesign.engine.intakeSize + (profile.intakeDelta || 0)
+                    ),
+                    turboSize: clampLevel(
+                      currentDesign.engine.turboSize + (profile.turboDelta || 0)
+                    ),
+                    exhaustHeader: clampLevel(
+                      currentDesign.engine.exhaustHeader + (profile.exhaustDelta || 0)
+                    ),
+                  },
+                },
+              };
+            }),
+          };
+        }
+
+        if (version < 19) {
+          nextState = {
+            ...nextState,
+            teams: (nextState.teams || []).map((team) =>
+              team
+                ? {
+                    ...team,
+                    carDesign: ensureTeamCarDesign(team),
+                  }
+                : team
+            ),
           };
         }
 

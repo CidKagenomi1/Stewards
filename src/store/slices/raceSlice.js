@@ -58,6 +58,7 @@ import {
   evaluateBoardConfidenceDelta,
   evaluateRaceControlFlagProposal,
   RD_DEPARTMENTS,
+  ALL_RD_DEPARTMENTS,
   PUSH_TO_PASS_QUOTA,
   getRegulationPitWallCapabilities,
   evaluateTeamOrderCompliance,
@@ -68,6 +69,7 @@ import {
   evaluateCarDesign,
   detuneDesignToLegal,
   syncTeamLoopholesWithDesign,
+  normalizeCarSetup,
 } from '../../engine/rdDesignEngine.js';
 
 let raceUidCounter = 0;
@@ -332,38 +334,48 @@ function buildStartingDriversFromGrid(state, customGrid, initialTrackCondition, 
       : []
   );
 
-  const enriched = pool.map((driver) => ({
-    ...driver,
-    bestLapScore: driver.pace,
-    gap: 0,
-    gapToLeader: 0,
-    intervalSeconds: 0,
-    totalRaceTimeSec: 0,
-    lastLapTimeSec: null,
-    bestLapTimeSec: null,
-    pitStops: 0,
-    justPitted: false,
-    tyre:
-      initialTrackCondition === 'Wet'
-        ? 'Wet'
-        : isSprint
-        ? 'Soft'
-        : Math.random() > 0.45
-        ? 'Medium'
-        : 'Soft',
-    tyreWear: 100,
-    trackLimitStrikes: 0,
-    penaltySeconds: 0,
-    dnf: false,
-    dnfReason: '',
-    paceMode: 'balanced',
-    ersMode: 'balanced',
-    ersCharge: 80,
-    p2pRemaining: PUSH_TO_PASS_QUOTA,
-    p2pActive: false,
-    pitRequest: null,
-    lastStrategyLap: 0,
-  }));
+  const teamSetupMap = new Map(
+    activeTeams.map((t) => [t.id, normalizeCarSetup(t?.carSetup)])
+  );
+  const pitWallCaps = getRegulationPitWallCapabilities(state.regulations);
+
+  const enriched = pool.map((driver) => {
+    const isManaged = Boolean(state.managedTeamId && driver.teamId === state.managedTeamId);
+    const teamSetup = isManaged ? teamSetupMap.get(driver.teamId) : null;
+    return {
+      ...driver,
+      bestLapScore: driver.pace,
+      gap: 0,
+      gapToLeader: 0,
+      intervalSeconds: 0,
+      totalRaceTimeSec: 0,
+      lastLapTimeSec: null,
+      bestLapTimeSec: null,
+      pitStops: 0,
+      justPitted: false,
+      tyre:
+        initialTrackCondition === 'Wet'
+          ? 'Wet'
+          : isSprint
+          ? 'Soft'
+          : Math.random() > 0.45
+          ? 'Medium'
+          : 'Soft',
+      tyreWear: 100,
+      trackLimitStrikes: 0,
+      penaltySeconds: 0,
+      dnf: false,
+      dnfReason: '',
+      paceMode: teamSetup?.startEngineMode || 'balanced',
+      ersMode:
+        teamSetup && pitWallCaps.ersEnabled ? teamSetup.startEnergyMode : 'balanced',
+      ersCharge: 80,
+      p2pRemaining: PUSH_TO_PASS_QUOTA,
+      p2pActive: false,
+      pitRequest: null,
+      lastStrategyLap: 0,
+    };
+  });
 
   if (gridOrderMap.size > 0) {
     enriched.sort(
@@ -933,7 +945,7 @@ function buildRaceFinishUpdate(state, updatedDrivers, { isRedFlag = false, wkOve
 
     rdOutcome.completedReports.forEach((report) => {
       const deptLabel =
-        RD_DEPARTMENTS.find((d) => d.id === report.department)?.shortLabel || report.department;
+        ALL_RD_DEPARTMENTS.find((d) => d.id === report.department)?.shortLabel || report.department;
       if (report.failedCorrelation) {
         tpNews.push({
           id: nextUid('news_tp_rd_fail'),

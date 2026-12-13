@@ -7,6 +7,7 @@ import {
   applyStatToCarDesignDepartment,
   getSubsystemLevelValue,
   isTurboAllowedByRegulations,
+  isErsAllowedByRegulations,
   formatSubsystemMetric,
   syncTeamLoopholesWithDesign,
   MAX_RD_DURATION_RACES,
@@ -54,6 +55,16 @@ export const RD_DEPARTMENTS = [
     description: 'Traksi keluar tikungan lambat, keseimbangan bobot, dan penghematan ban.',
   },
 ];
+
+export const SYSTEM_RD_DEPARTMENT = {
+  id: 'system',
+  label: 'Sistem (ECU & Energy)',
+  shortLabel: 'Sistem',
+  colorClass: 'rm-text-blue',
+  description: 'Kalibrasi Engine Mapping (Push/Balance/Save) dan ERS Energy Mapping (Harvest/Balance/Deploy).',
+};
+
+export const ALL_RD_DEPARTMENTS = [...RD_DEPARTMENTS, SYSTEM_RD_DEPARTMENT];
 
 export const RD_PACKAGES = {
   minor: {
@@ -216,6 +227,58 @@ export function getCustomerPartsCatalog(teams = [], department, buyerTeam = null
     .sort((a, b) => b.customerSpecStat - a.customerSpecStat);
 }
 
+const SIDEPOD_PHILOSOPHY_TAGS = {
+  zeropod: 'Zeropod • Ultra-Low Drag',
+  inwash_bathtub: 'Inwash Bathtub • High Cooling',
+  aggressive_undercut: 'Aggressive Undercut • Cornering',
+  downwash: 'Downwash • All-Rounder',
+};
+
+function getSupplierPhilosophyTag(subId, supplierDesign, evalRes) {
+  if (subId === 'sidepod') {
+    return SIDEPOD_PHILOSOPHY_TAGS[supplierDesign.chassis.sidepodDesign] || 'Downwash • All-Rounder';
+  }
+  if (subId === 'chassisAirflow') {
+    return supplierDesign.chassis.airflowMode === 'outwash'
+      ? 'Outwash • Peak Downforce'
+      : 'Inwash • Stabil & Legal';
+  }
+  if (subId === 'frontWingAngle' || subId === 'rearWingAngle') {
+    const f = supplierDesign.aero.frontWingAngle;
+    const r = supplierDesign.aero.rearWingAngle;
+    if (f - r >= 2) return 'Front-Biased • Turn-In Tajam';
+    if (r - f >= 2) return 'High-Downforce Rear • Traksi';
+    return 'Balanced Aero Wing Spec';
+  }
+  if (subId === 'turboSize') {
+    return evalRes.engineTelemetry?.horsepower >= 920
+      ? 'High-Boost Turbo'
+      : 'Standard Hybrid Turbo';
+  }
+  if (subId === 'exhaustHeader') {
+    return evalRes.engineTelemetry?.weightDeltaKg <= -1
+      ? 'Lightweight Inconel Exhaust'
+      : 'Balanced Thermal Exhaust';
+  }
+  if (subId === 'intakeSize') {
+    return 'High-Flow Airbox Plenum';
+  }
+  if (subId === 'rideHeight') {
+    return 'Ground-Effect Suspension Spec';
+  }
+  if (subId === 'engineMapping') {
+    return supplierDesign.system?.engineMapping >= 85
+      ? 'Aggressive Push ECU Map'
+      : 'Balanced Eco ECU Map';
+  }
+  if (subId === 'energyMapping') {
+    return supplierDesign.system?.energyMapping >= 85
+      ? 'High-Deploy ERS Map'
+      : 'Fast-Harvest ERS Map';
+  }
+  return 'Endurance Cooling Package';
+}
+
 /**
  * Calculate Customer Spec sub-component level, physical metric, and price offered by a Factory supplier.
  */
@@ -231,6 +294,12 @@ export function getManufacturerSubsystemOffer(supplierTeam, subId, regulations =
     return {
       ok: false,
       reason: 'Komponen Turbo dinonaktifkan oleh regulasi Naturally Aspirated / Electric.',
+    };
+  }
+  if (subId === 'energyMapping' && !isErsAllowedByRegulations(regulations)) {
+    return {
+      ok: false,
+      reason: 'Komponen Energy Mapping (ERS) dinonaktifkan oleh regulasi Pure ICE.',
     };
   }
 
@@ -254,6 +323,8 @@ export function getManufacturerSubsystemOffer(supplierTeam, subId, regulations =
     philosophyOverride.sidepodDesign = supplierDesign.chassis.sidepodDesign;
   }
 
+  const supplierPhilosophyTag = getSupplierPhilosophyTag(subId, supplierDesign, evalRes);
+
   return {
     ok: true,
     supplierId: supplierTeam.id,
@@ -268,6 +339,7 @@ export function getManufacturerSubsystemOffer(supplierTeam, subId, regulations =
     customerSpecMetric: formatSubsystemMetric(subId, customerSpecLevel),
     cost,
     philosophyOverride,
+    supplierPhilosophyTag,
   };
 }
 
@@ -386,12 +458,17 @@ export function advanceTeamRdProjects(
       continue;
     }
 
-    const current = Number(updatedPerformance[project.department] ?? 0);
+    const prevDesignEval =
+      project.department === 'system' ? evaluateCarDesign(updatedCarDesign, regulations) : null;
+    const current =
+      project.department === 'system'
+        ? Number(prevDesignEval?.systemTelemetry?.systemRating ?? 80)
+        : Number(updatedPerformance[project.department] ?? 0);
     const success = rng() <= (project.correlationSuccessRate ?? 0.8);
 
     if (success) {
       if (project.kind === 'design_rd' && project.targetDepartmentDesign) {
-        const prevEval = evaluateCarDesign(updatedCarDesign, regulations);
+        const prevEval = prevDesignEval || evaluateCarDesign(updatedCarDesign, regulations);
         updatedCarDesign = {
           ...updatedCarDesign,
           [project.department]: {
@@ -404,7 +481,10 @@ export function advanceTeamRdProjects(
           ...updatedPerformance,
           ...evalRes.dominantStats,
         };
-        const nextVal = Number(updatedPerformance[project.department] ?? current);
+        const nextVal =
+          project.department === 'system'
+            ? Number(evalRes.systemTelemetry?.systemRating ?? current)
+            : Number(updatedPerformance[project.department] ?? current);
         const penaltyDelta = evalRes.totalCompliancePenalty - prevEval.totalCompliancePenalty;
         updatedCompliance = Math.max(20, Math.min(98, Math.round(updatedCompliance - penaltyDelta)));
         updatedLoopholes = syncTeamLoopholesWithDesign(

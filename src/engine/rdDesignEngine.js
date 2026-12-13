@@ -14,6 +14,7 @@ export const DESIGN_RD_BASE_COST_PER_PT = {
   chassis: 2_600_000,
   reliability: 2_400_000,
   engine: 3_200_000,
+  system: 2_500_000,
 };
 
 export const PHILOSOPHY_RETOOL_COSTS = {
@@ -33,12 +34,13 @@ export const DURATION_CORRELATION_RATES = {
   5: 0.62,
 };
 
-const VALID_DEPARTMENTS = new Set(['aero', 'chassis', 'engine', 'reliability']);
+const VALID_DEPARTMENTS = new Set(['aero', 'chassis', 'engine', 'reliability', 'system']);
 const DEPT_DISPLAY_NAMES = {
   aero: 'Aero',
   chassis: 'Sasis',
   engine: 'Mesin',
   reliability: 'Reliabilitas',
+  system: 'Sistem ECU',
 };
 
 export const AIRFLOW_MODES = {
@@ -167,7 +169,34 @@ export const RD_SUBSYSTEMS = [
     shortLabel: 'Pendinginan',
     loopholeLabel: 'Party Mode ECU / Thermal Bypass',
   },
+  {
+    id: 'engineMapping',
+    department: 'system',
+    label: 'ECU Engine Mapping (Push/Balance/Save)',
+    shortLabel: 'Engine Mapping',
+    loopholeLabel: 'Illegal Party Mode / Over-Fuel ECU Map',
+  },
+  {
+    id: 'energyMapping',
+    department: 'system',
+    label: 'ERS Energy Mapping (Harvest/Balance/Deploy)',
+    shortLabel: 'Energy Mapping',
+    loopholeLabel: 'ERS MGU-K Over-Deploy / Harvest Bypass',
+  },
 ];
+
+/**
+ * Determine whether ERS/Hybrid Energy Mapping R&D is permitted under current FIA rules.
+ */
+export function isErsAllowedByRegulations(regulations = {}) {
+  const layout = String(regulations.engineLayout || '');
+  const formula = String(regulations.engineFormula || '');
+  const isElectric = layout === 'Electric' || formula.includes('Electric');
+  if (isElectric) return true;
+  const ersRule = String(regulations.ersHybridSystem || '');
+  if (ersRule.includes('Dilarang')) return false;
+  return true;
+}
 
 /**
  * Determine whether Turbo Size R&D is permitted under current FIA engine aspiration rules.
@@ -228,6 +257,10 @@ function getSubsystemLevel(design, subId) {
       return design.engine.intakeSize;
     case 'coolingDurability':
       return design.reliability.coolingDurability;
+    case 'engineMapping':
+      return design.system.engineMapping;
+    case 'energyMapping':
+      return design.system.energyMapping;
     default:
       return MIN_DESIGN_LEVEL;
   }
@@ -267,6 +300,12 @@ function setSubsystemLevel(design, subId, nextLevel) {
       break;
     case 'coolingDurability':
       design.reliability.coolingDurability = clamped;
+      break;
+    case 'engineMapping':
+      design.system.engineMapping = clamped;
+      break;
+    case 'energyMapping':
+      design.system.energyMapping = clamped;
       break;
     default:
       break;
@@ -338,6 +377,16 @@ export function getRegulationDesignAllowances(regulations = {}) {
   else if (strictness === 'Zero-Tolerance') coolingAllowance -= 2;
   coolingAllowance = clampInt(coolingAllowance, 86, 99);
 
+  let engineMapAllowance = 91;
+  if (strictness === 'Lenient') engineMapAllowance += 3;
+  else if (strictness === 'Zero-Tolerance') engineMapAllowance -= 2;
+  engineMapAllowance = clampInt(engineMapAllowance, 85, 99);
+
+  const ersRule = String(regulations.ersHybridSystem || '');
+  let energyMapAllowance = engineMapAllowance;
+  if (ersRule.includes('Unlimited') || ersRule.includes('350')) energyMapAllowance += 3;
+  energyMapAllowance = clampInt(energyMapAllowance, 85, 99);
+
   return {
     frontWingAngle: wingAllowance,
     rearWingAngle: wingAllowance,
@@ -349,6 +398,8 @@ export function getRegulationDesignAllowances(regulations = {}) {
     exhaustHeader: exhaustAllowance,
     powerUnit: powerUnitAllowance,
     coolingDurability: coolingAllowance,
+    engineMapping: engineMapAllowance,
+    energyMapping: energyMapAllowance,
   };
 }
 
@@ -377,6 +428,11 @@ export function createCarDesignFromPerformance(performance = {}, overrides = {})
   );
   const baseCooling = clampInt(
     targetReliability - sidepodMeta.coolingDelta * 0.5,
+    MIN_DESIGN_LEVEL,
+    MAX_DESIGN_LEVEL
+  );
+  const baseSystem = clampInt(
+    (targetEngine + targetReliability) / 2,
     MIN_DESIGN_LEVEL,
     MAX_DESIGN_LEVEL
   );
@@ -413,6 +469,10 @@ export function createCarDesignFromPerformance(performance = {}, overrides = {})
     reliability: {
       coolingDurability: clampInt(overrides.coolingDurability ?? baseCooling, MIN_DESIGN_LEVEL, MAX_DESIGN_LEVEL),
     },
+    system: {
+      engineMapping: clampInt(overrides.engineMapping ?? baseSystem, MIN_DESIGN_LEVEL, MAX_DESIGN_LEVEL),
+      energyMapping: clampInt(overrides.energyMapping ?? baseSystem, MIN_DESIGN_LEVEL, MAX_DESIGN_LEVEL),
+    },
   };
 }
 
@@ -426,6 +486,7 @@ function normalizeCarDesign(carDesign, fallbackPerformance = {}) {
   const chassis = carDesign.chassis || {};
   const engine = carDesign.engine || {};
   const reliability = carDesign.reliability || {};
+  const system = carDesign.system || {};
 
   return {
     aero: {
@@ -487,6 +548,18 @@ function normalizeCarDesign(carDesign, fallbackPerformance = {}) {
         MAX_DESIGN_LEVEL
       ),
     },
+    system: {
+      engineMapping: clampInt(
+        system.engineMapping ?? fallback.system.engineMapping,
+        MIN_DESIGN_LEVEL,
+        MAX_DESIGN_LEVEL
+      ),
+      energyMapping: clampInt(
+        system.energyMapping ?? fallback.system.energyMapping,
+        MIN_DESIGN_LEVEL,
+        MAX_DESIGN_LEVEL
+      ),
+    },
   };
 }
 
@@ -508,6 +581,7 @@ export function evaluateCarDesign(carDesign, regulations = {}) {
   const sidepodMeta = SIDEPOD_DESIGNS[design.chassis.sidepodDesign];
 
   const turboEnabled = isTurboAllowedByRegulations(regulations);
+  const ersEnabled = isErsAllowedByRegulations(regulations);
 
   const effectiveAllowances = {
     frontWingAngle: baseAllowances.frontWingAngle,
@@ -520,6 +594,8 @@ export function evaluateCarDesign(carDesign, regulations = {}) {
     exhaustHeader: baseAllowances.exhaustHeader,
     powerUnit: baseAllowances.powerUnit,
     coolingDurability: baseAllowances.coolingDurability,
+    engineMapping: baseAllowances.engineMapping,
+    energyMapping: baseAllowances.energyMapping,
   };
 
   const { intakeSize, turboSize, exhaustHeader } = design.engine;
@@ -560,15 +636,15 @@ export function evaluateCarDesign(carDesign, regulations = {}) {
   );
   const reliabilityTempDelta = clampInt(-thermalImbalance * 0.45, -4, 3);
   const chassisWeightDelta =
-    Math.abs(weightDeltaKg) >= 2.0 ? clampInt(-weightDeltaKg * 0.25, -2, 2) : 0;
+    Math.abs(weightDeltaKg) >= 1.0 ? clampInt(-weightDeltaKg * 0.3, -2, 2) : 0;
 
   const frontWing = design.aero.frontWingAngle;
   const rearWing = design.aero.rearWingAngle;
   const diff = frontWing - rearWing;
   const absDiff = Math.abs(diff);
-  const aeroBalancePenalty = absDiff <= 6 ? 0 : Math.min(4, Math.floor((absDiff - 4) / 3));
+  const aeroBalancePenalty = absDiff <= 8 ? 0 : Math.min(4, Math.floor((absDiff - 6) / 3));
   const aeroBalanceStatus =
-    absDiff <= 6 ? 'optimal' : diff > 0 ? 'front_heavy' : 'rear_heavy';
+    absDiff <= 8 ? 'optimal' : diff > 0 ? 'front_heavy' : 'rear_heavy';
 
   const dominantAero = clampInt(
     frontWing * 0.48 + rearWing * 0.52 - aeroBalancePenalty + sidepodMeta.aeroBonus,
@@ -594,6 +670,9 @@ export function evaluateCarDesign(carDesign, regulations = {}) {
   const greyAreaViolations = [];
   for (const sub of RD_SUBSYSTEMS) {
     if (sub.id === 'turboSize' && !turboEnabled) {
+      continue;
+    }
+    if (sub.id === 'energyMapping' && !ersEnabled) {
       continue;
     }
     const currentLevel = getSubsystemLevel(design, sub.id);
@@ -642,44 +721,264 @@ export function evaluateCarDesign(carDesign, regulations = {}) {
     ).toFixed(2)
   );
 
+  const engineMapping = design.system.engineMapping;
+  const energyMapping = design.system.energyMapping;
+  const systemRating = clampInt(
+    ersEnabled ? engineMapping * 0.55 + energyMapping * 0.45 : engineMapping,
+    MIN_DESIGN_LEVEL,
+    MAX_DOMINANT_STAT
+  );
+  const mNorm = clampNumber((engineMapping - 80) / 20, -1.5, 1.25);
+  const eNorm = ersEnabled ? clampNumber((energyMapping - 80) / 20, -1.5, 1.25) : 0;
+
+  const systemTelemetry = {
+    ersEnabled,
+    systemRating,
+    engineMap: {
+      push: {
+        lapDeltaSec: Number((-0.45 - mNorm * 0.12).toFixed(2)),
+        wearMult: Number((1.35 - mNorm * 0.08).toFixed(2)),
+        mechMult: Number((1.25 - mNorm * 0.1).toFixed(2)),
+      },
+      balanced: {
+        lapDeltaSec: Number((-mNorm * 0.05).toFixed(2)),
+        wearMult: Number((1.0 - mNorm * 0.03).toFixed(2)),
+        mechMult: Number((1.0 - mNorm * 0.04).toFixed(2)),
+      },
+      save: {
+        lapDeltaSec: Number((0.35 - mNorm * 0.1).toFixed(2)),
+        wearMult: Number((0.7 - mNorm * 0.04).toFixed(2)),
+        mechMult: Number((0.85 - mNorm * 0.05).toFixed(2)),
+      },
+    },
+    energyMap: {
+      deploy: ersEnabled
+        ? {
+            lapDeltaSec: Number((-0.35 - eNorm * 0.14).toFixed(2)),
+            batteryDrain: Math.max(14, Math.round(25 - eNorm * 5)),
+          }
+        : { lapDeltaSec: 0, batteryDrain: 0 },
+      balanced: ersEnabled
+        ? {
+            lapDeltaSec: Number((-eNorm * 0.04).toFixed(2)),
+            batteryGain: Math.max(2, Math.round(5 + eNorm * 3)),
+          }
+        : { lapDeltaSec: 0, batteryGain: 0 },
+      harvest: ersEnabled
+        ? {
+            lapDeltaSec: Number((0.2 - eNorm * 0.08).toFixed(2)),
+            batteryGain: Math.max(12, Math.round(20 + eNorm * 6)),
+          }
+        : { lapDeltaSec: 0, batteryGain: 0 },
+    },
+  };
+
+  const handlingProfile = {
+    frontGrip: frontWing,
+    rearDownforce: rearWing,
+    straightLineEfficiency: clampInt(100 - (rearWing - 70) * 0.45 - sidepodMeta.dragDelta * 2, 40, 100),
+    dirtyAirFactor: airflowMeta.dirtyAirFactor,
+    coolingMargin: sidepodMeta.coolingDelta,
+    porpoisingRisk,
+  };
+
+  const engineTelemetry = {
+    turboEnabled,
+    horsepower,
+    engineWeightKg,
+    weightDeltaKg,
+    operatingTempC,
+    thermalImbalance: Number(thermalImbalance.toFixed(2)),
+    reliabilityTempDelta,
+    chassisWeightDelta,
+  };
+
+  const aeroBalance = {
+    diff,
+    absDiff,
+    penalty: aeroBalancePenalty,
+    status: aeroBalanceStatus,
+  };
+
+  const dominantStats = {
+    engine: dominantEngine,
+    aero: dominantAero,
+    reliability: dominantReliability,
+    chassis: dominantChassis,
+  };
+
+  const synergyProfile = evaluateDesignSynergies(design, {
+    dominantStats,
+    aeroBalance,
+    handlingProfile,
+    engineTelemetry,
+  });
+
   return {
     design,
-    dominantStats: {
-      engine: dominantEngine,
-      aero: dominantAero,
-      reliability: dominantReliability,
-      chassis: dominantChassis,
-    },
-    aeroBalance: {
-      diff,
-      absDiff,
-      penalty: aeroBalancePenalty,
-      status: aeroBalanceStatus,
-    },
+    dominantStats,
+    aeroBalance,
     effectiveAllowances,
     greyAreaViolations,
     isGreyAreaActive: greyAreaViolations.length > 0,
     totalExcess,
     totalCompliancePenalty,
     estimatedDetectionProb,
-    handlingProfile: {
-      frontGrip: frontWing,
-      rearDownforce: rearWing,
-      straightLineEfficiency: clampInt(100 - (rearWing - 70) * 0.45 - sidepodMeta.dragDelta * 2, 40, 100),
-      dirtyAirFactor: airflowMeta.dirtyAirFactor,
-      coolingMargin: sidepodMeta.coolingDelta,
-      porpoisingRisk,
+    handlingProfile,
+    engineTelemetry,
+    systemTelemetry,
+    synergyProfile,
+  };
+}
+
+/**
+ * Evaluate creative car design synergies and active vehicle archetype from aero, chassis, engine, and cooling choices.
+ */
+export function evaluateDesignSynergies(carDesign, evalContext = null) {
+  const design = normalizeCarDesign(carDesign);
+  const sidepodId = design.chassis.sidepodDesign;
+  const airflowId = design.chassis.airflowMode;
+  const frontWing = design.aero.frontWingAngle;
+  const rearWing = design.aero.rearWingAngle;
+  const rideHeight = design.chassis.rideHeight;
+  const coolingDurability = design.reliability.coolingDurability;
+
+  const sidepodMeta = SIDEPOD_DESIGNS[sidepodId] || SIDEPOD_DESIGNS.downwash;
+  const straightLineEff =
+    evalContext?.handlingProfile?.straightLineEfficiency ??
+    clampInt(100 - (rearWing - 70) * 0.45 - sidepodMeta.dragDelta * 2, 40, 100);
+  const horsepower = evalContext?.engineTelemetry?.horsepower ?? 890;
+  const weightDeltaKg = evalContext?.engineTelemetry?.weightDeltaKg ?? 0;
+  const operatingTempC = evalContext?.engineTelemetry?.operatingTempC ?? 102;
+  const reliabilityTempDelta = evalContext?.engineTelemetry?.reliabilityTempDelta ?? 0;
+  const aeroBalanceStatus =
+    evalContext?.aeroBalance?.status ?? (Math.abs(frontWing - rearWing) <= 8 ? 'optimal' : 'imbalanced');
+
+  const lowDrag = clampInt(
+    straightLineEff * 0.6 +
+      (sidepodId === 'zeropod' ? 18 : sidepodId === 'downwash' ? 6 : 0) +
+      Math.max(0, (horsepower - 870) * 0.35) +
+      Math.max(0, frontWing - rearWing) * 1.4,
+    25,
+    100
+  );
+
+  const agility = clampInt(
+    62 +
+      (sidepodId === 'aggressive_undercut' ? 14 : sidepodId === 'inwash_bathtub' ? 6 : 0) +
+      (frontWing > rearWing ? 8 : 0) +
+      (rideHeight >= 85 ? 10 : Math.max(0, (rideHeight - 75) * 0.8)) +
+      (weightDeltaKg <= -0.8 ? Math.min(14, Math.round(Math.abs(weightDeltaKg) * 6)) : 0),
+    25,
+    100
+  );
+
+  const endurance = clampInt(
+    60 +
+      (sidepodId === 'inwash_bathtub' ? 14 : sidepodId === 'downwash' ? 5 : 0) +
+      Math.max(0, (coolingDurability - 75) * 0.9) +
+      (reliabilityTempDelta > 0 ? reliabilityTempDelta * 6 : 0) +
+      (operatingTempC <= 102 ? 8 : 0),
+    25,
+    100
+  );
+
+  const racecraft = clampInt(
+    60 +
+      (airflowId === 'inwash' ? 14 : 2) +
+      (aeroBalanceStatus === 'optimal' ? 10 : 0) +
+      (lowDrag >= 65 ? 8 : 0) +
+      (frontWing >= 82 && rearWing >= 82 ? 5 : 0),
+    25,
+    100
+  );
+
+  const activeSynergies = [];
+
+  if (
+    (sidepodId === 'zeropod' || rearWing <= frontWing - 3 || straightLineEff >= 90) &&
+    horsepower >= 890
+  ) {
+    activeSynergies.push({
+      id: 'low_drag_rocket',
+      label: 'Low-Drag Rocket',
+      desc: 'Kombinasi drag rendah & tenaga puncak memberi kecepatan lurus superior.',
+      circuitBonusType: 'high_speed',
+      trackBonusDelta: 0.65,
+      tyreWearDelta: 0,
+      mechDnfDelta: 0,
+      overtakeDelta: 0.02,
+    });
+  }
+
+  if (
+    (sidepodId === 'aggressive_undercut' || frontWing >= rearWing + 2) &&
+    (weightDeltaKg <= -0.8 || rideHeight >= 86)
+  ) {
+    activeSynergies.push({
+      id: 'cornering_scalpel',
+      label: 'Cornering Scalpel',
+      desc: 'Front-end tajam + lantai gesit mengunci grip di tikungan teknis & menghemat ban.',
+      circuitBonusType: 'high_downforce',
+      trackBonusDelta: 0.55,
+      tyreWearDelta: -0.03,
+      mechDnfDelta: 0,
+      overtakeDelta: 0,
+    });
+  }
+
+  if (
+    (sidepodId === 'inwash_bathtub' || coolingDurability >= 86) &&
+    operatingTempC <= 102.5
+  ) {
+    activeSynergies.push({
+      id: 'endurance_tank',
+      label: 'Endurance Tank',
+      desc: 'Pendinginan masif & suhu kerja rendah memangkas risiko DNF mekanis secara signifikan.',
+      circuitBonusType: 'balanced',
+      trackBonusDelta: 0.2,
+      tyreWearDelta: 0,
+      mechDnfDelta: -0.08,
+      overtakeDelta: 0,
+    });
+  }
+
+  if (
+    airflowId === 'inwash' &&
+    aeroBalanceStatus === 'optimal' &&
+    (straightLineEff >= 85 || sidepodId === 'zeropod')
+  ) {
+    activeSynergies.push({
+      id: 'slipstream_hunter',
+      label: 'Slipstream Hunter',
+      desc: 'Airflow Inwash bersih + aero seimbang mempermudah duel menyalip jarak dekat.',
+      circuitBonusType: null,
+      trackBonusDelta: 0.15,
+      tyreWearDelta: 0,
+      mechDnfDelta: 0,
+      overtakeDelta: 0.06,
+    });
+  }
+
+  const archetype =
+    activeSynergies[0]?.label ||
+    (lowDrag >= agility && lowDrag >= endurance && lowDrag >= 78
+      ? 'Top-Speed Specialist'
+      : agility >= endurance && agility >= 78
+      ? 'Technical Cornering'
+      : endurance >= 78
+      ? 'Endurance Cruiser'
+      : 'Balanced All-Rounder');
+
+  return {
+    archetype,
+    indices: {
+      lowDrag,
+      agility,
+      endurance,
+      racecraft,
     },
-    engineTelemetry: {
-      turboEnabled,
-      horsepower,
-      engineWeightKg,
-      weightDeltaKg,
-      operatingTempC,
-      thermalImbalance: Number(thermalImbalance.toFixed(2)),
-      reliabilityTempDelta,
-      chassisWeightDelta,
-    },
+    activeSynergies,
   };
 }
 
@@ -765,6 +1064,7 @@ export function applySubsystemValueToCarDesign(
     chassis: { ...base.chassis },
     engine: { ...base.engine },
     reliability: { ...base.reliability },
+    system: { ...base.system },
   };
   setSubsystemLevel(nextDesign, subId, nextLevel);
 
@@ -816,12 +1116,18 @@ function mergeDepartmentDesign(currentDesign, department, targetDepartmentDesign
       ),
     };
   }
+  if (department === 'reliability') {
+    return {
+      coolingDurability: clampInt(
+        patch.coolingDurability ?? curDept.coolingDurability,
+        MIN_DESIGN_LEVEL,
+        MAX_DESIGN_LEVEL
+      ),
+    };
+  }
   return {
-    coolingDurability: clampInt(
-      patch.coolingDurability ?? curDept.coolingDurability,
-      MIN_DESIGN_LEVEL,
-      MAX_DESIGN_LEVEL
-    ),
+    engineMapping: clampInt(patch.engineMapping ?? curDept.engineMapping, MIN_DESIGN_LEVEL, MAX_DESIGN_LEVEL),
+    energyMapping: clampInt(patch.energyMapping ?? curDept.energyMapping, MIN_DESIGN_LEVEL, MAX_DESIGN_LEVEL),
   };
 }
 
@@ -856,6 +1162,9 @@ export function quoteDesignRdProject(team, department, targetDepartmentDesign, r
   const nextDept = mergeDepartmentDesign(currentDesign, department, targetDepartmentDesign);
   if (department === 'engine' && !isTurboAllowedByRegulations(regulations)) {
     nextDept.turboSize = currentDesign.engine.turboSize;
+  }
+  if (department === 'system' && !isErsAllowedByRegulations(regulations)) {
+    nextDept.energyMapping = currentDesign.system.energyMapping;
   }
   const projectedDesign = {
     ...currentDesign,
@@ -1000,8 +1309,14 @@ export function quoteDesignRdProject(team, department, targetDepartmentDesign, r
     );
   }
 
-  const currentDominantStat = currentEval.dominantStats[department];
-  const projectedDominantStat = projectedEval.dominantStats[department];
+  const currentDominantStat =
+    department === 'system'
+      ? currentEval.systemTelemetry.systemRating
+      : currentEval.dominantStats[department];
+  const projectedDominantStat =
+    department === 'system'
+      ? projectedEval.systemTelemetry.systemRating
+      : projectedEval.dominantStats[department];
 
   return {
     ok: true,
@@ -1026,10 +1341,15 @@ export function quoteDesignRdProject(team, department, targetDepartmentDesign, r
   };
 }
 
+const VALID_ENGINE_MODES = new Set(['conserve', 'balanced', 'push']);
+const VALID_ENERGY_MODES = new Set(['harvest', 'balanced', 'deploy']);
+
 export const DEFAULT_CAR_SETUP = {
   wingTrim: 0,
   rideHeightTrim: 0,
   coolingTrim: 0,
+  startEngineMode: 'balanced',
+  startEnergyMode: 'balanced',
 };
 
 /**
@@ -1041,6 +1361,12 @@ export function normalizeCarSetup(setup = {}) {
     wingTrim: clampInt(s.wingTrim ?? DEFAULT_CAR_SETUP.wingTrim, -3, 3),
     rideHeightTrim: clampInt(s.rideHeightTrim ?? DEFAULT_CAR_SETUP.rideHeightTrim, -2, 2),
     coolingTrim: clampInt(s.coolingTrim ?? DEFAULT_CAR_SETUP.coolingTrim, -2, 2),
+    startEngineMode: VALID_ENGINE_MODES.has(s.startEngineMode)
+      ? s.startEngineMode
+      : DEFAULT_CAR_SETUP.startEngineMode,
+    startEnergyMode: VALID_ENERGY_MODES.has(s.startEnergyMode)
+      ? s.startEnergyMode
+      : DEFAULT_CAR_SETUP.startEnergyMode,
   };
 }
 
@@ -1111,6 +1437,8 @@ export function getRecommendedCarSetup(carDesign, circuit = null, regulations = 
     wingTrim,
     rideHeightTrim,
     coolingTrim,
+    startEngineMode: 'balanced',
+    startEnergyMode: profile.archetype === 'high_speed' ? 'deploy' : 'balanced',
   });
 }
 
@@ -1134,6 +1462,15 @@ export function evaluateTrackMatch(team, circuit = null, regulations = {}, setup
   if (profile.archetype === 'high_speed') {
     if (sidepodMeta.dragDelta < 0) delta += 0.65;
     else if (sidepodMeta.dragDelta > 0) delta -= 0.35;
+    if (
+      design.aero.rearWingAngle < design.aero.frontWingAngle ||
+      evalRes.handlingProfile.straightLineEfficiency >= 88
+    ) {
+      delta += Math.min(
+        0.45,
+        Math.max(0.15, (evalRes.handlingProfile.straightLineEfficiency - 84) * 0.05)
+      );
+    }
   } else if (profile.archetype === 'high_downforce') {
     if (sidepodMeta.id === 'aggressive_undercut' || sidepodMeta.id === 'inwash_bathtub') {
       delta += 0.55;
@@ -1159,11 +1496,25 @@ export function evaluateTrackMatch(team, circuit = null, regulations = {}, setup
     delta += 0.4;
   }
 
-  // 3. Airflow & cooling trim
+  // 3. Airflow, cooling trim, and active design synergies
   if (airflowMeta.id === 'outwash') {
     delta += 0.25;
   }
   delta += -setup.coolingTrim * 0.18;
+
+  const synergies = evalRes.synergyProfile?.activeSynergies || [];
+  let synergyWearDelta = 0;
+  let synergyMechDelta = 0;
+  let synergyOvertakeDelta = 0;
+
+  for (const syn of synergies) {
+    if (!syn.circuitBonusType || syn.circuitBonusType === profile.archetype) {
+      delta += syn.trackBonusDelta || 0;
+    }
+    synergyWearDelta += syn.tyreWearDelta || 0;
+    synergyMechDelta += syn.mechDnfDelta || 0;
+    synergyOvertakeDelta += syn.overtakeDelta || 0;
+  }
 
   const effectiveCarScoreDelta = Number(clampNumber(delta, -2.5, 2.5).toFixed(1));
 
@@ -1172,18 +1523,24 @@ export function evaluateTrackMatch(team, circuit = null, regulations = {}, setup
     porpoisingRisk * 0.12 -
     setup.rideHeightTrim * 0.03 +
     (profile.isBumpy && setup.rideHeightTrim < 0 ? 0.05 : 0) +
-    (evalRes.aeroBalance.penalty > 0 ? 0.03 : 0);
-  const tyreWearMult = Number(clampNumber(rawWear, 0.9, 1.14).toFixed(2));
+    (evalRes.aeroBalance.penalty > 0 ? 0.03 : 0) +
+    synergyWearDelta;
+  const tyreWearMult = Number(clampNumber(rawWear, 0.88, 1.14).toFixed(2));
 
   const rawMech =
     1 -
     sidepodMeta.coolingDelta * 0.025 -
     setup.coolingTrim * 0.07 +
-    (evalRes.engineTelemetry?.thermalImbalance || 0) * 0.015;
-  const mechDnfMult = Number(clampNumber(rawMech, 0.78, 1.28).toFixed(2));
+    (evalRes.engineTelemetry?.thermalImbalance || 0) * 0.015 +
+    synergyMechDelta;
+  const mechDnfMult = Number(clampNumber(rawMech, 0.75, 1.28).toFixed(2));
 
   const overtakeBonus = Number(
-    clampNumber(airflowMeta.id === 'inwash' ? 0.08 : -0.06, -0.12, 0.12).toFixed(2)
+    clampNumber(
+      (airflowMeta.id === 'inwash' ? 0.08 : -0.06) + synergyOvertakeDelta,
+      -0.12,
+      0.16
+    ).toFixed(2)
   );
 
   const { engine, aero, reliability, chassis } = evalRes.dominantStats;
@@ -1198,6 +1555,9 @@ export function evaluateTrackMatch(team, circuit = null, regulations = {}, setup
       : { id: 'neutral', label: 'SEIMBANG', tone: 'info' };
 
   const highlights = [];
+  if (synergies[0]) {
+    highlights.push(`Sinergi Aktif (${synergies[0].label}): ${synergies[0].desc}`);
+  }
   if (wingDist === 0) {
     highlights.push(`Trim sayap selaras karakter ${profile.label}.`);
   } else if (wingDist >= 2) {
@@ -1224,6 +1584,8 @@ export function evaluateTrackMatch(team, circuit = null, regulations = {}, setup
     tyreWearMult,
     mechDnfMult,
     overtakeBonus,
+    archetype: evalRes.synergyProfile?.archetype || 'Balanced All-Rounder',
+    activeSynergies: synergies,
     highlights: highlights.slice(0, 2),
   };
 }
@@ -1274,6 +1636,9 @@ function getSubsystemPhysicalValue(subId, level) {
       return Math.round(820 + (clamped - MIN_DESIGN_LEVEL) * 3.2);
     case 'coolingDurability':
       return Number(((clamped - MIN_DESIGN_LEVEL) * 0.25).toFixed(2));
+    case 'engineMapping':
+    case 'energyMapping':
+      return Math.round(70 + (clamped - MIN_DESIGN_LEVEL) * 0.5);
     default:
       return Math.round(clamped);
   }
@@ -1295,6 +1660,8 @@ export function formatSubsystemMetric(subId, level) {
     case 'exhaustHeader':
       return `${val} mm`;
     case 'sidepod':
+    case 'engineMapping':
+    case 'energyMapping':
       return `${val}%`;
     case 'powerUnit':
       return `${val} HP`;
@@ -1327,6 +1694,8 @@ export function formatSubsystemDelta(subId, fromLevel, toLevel) {
     case 'exhaustHeader':
       return `${sign}${Math.round(diff)} mm`;
     case 'sidepod':
+    case 'engineMapping':
+    case 'energyMapping':
       return `${sign}${Math.round(diff)}%`;
     case 'powerUnit':
       return `${sign}${Math.round(diff)} HP`;
@@ -1337,4 +1706,327 @@ export function formatSubsystemDelta(subId, fromLevel, toLevel) {
     default:
       return `${sign}${Math.round(diff)}`;
   }
+}
+
+/**
+ * Audit a carDesign's current technical health, active penalties, and actionable fixes.
+ */
+export function diagnoseCarDesignHealth(carDesign, regulations = {}) {
+  const evalRes = evaluateCarDesign(carDesign, regulations);
+  const issues = [];
+  let deduction = 0;
+
+  if (evalRes.aeroBalance.penalty > 0) {
+    const degDiff = (evalRes.aeroBalance.absDiff * 0.25).toFixed(2).replace(/\.00$/, '.0');
+    const fixText =
+      evalRes.aeroBalance.status === 'front_heavy'
+        ? 'Naikkan Sudut Sayap Belakang atau turunkan Sayap Depan agar selisih <= 2.0°.'
+        : 'Naikkan Sudut Sayap Depan atau turunkan Sayap Belakang agar selisih <= 2.0°.';
+    issues.push({
+      id: 'aero_imbalance',
+      severity: evalRes.aeroBalance.penalty >= 2 ? 'high' : 'medium',
+      title: `Aero Tidak Seimbang (-${evalRes.aeroBalance.penalty} Aero)`,
+      detail: `Selisih sudut sayap depan vs belakang mencapai ${degDiff}° (${
+        evalRes.aeroBalance.status === 'front_heavy' ? 'Front-Heavy / Oversteer' : 'Rear-Heavy / Understeer'
+      }).`,
+      recommendation: fixText,
+    });
+    deduction += evalRes.aeroBalance.penalty * 8;
+  }
+
+  if (evalRes.engineTelemetry.reliabilityTempDelta < 0 || evalRes.engineTelemetry.operatingTempC >= 106) {
+    issues.push({
+      id: 'thermal_overheat',
+      severity: evalRes.engineTelemetry.reliabilityTempDelta <= -2 ? 'high' : 'medium',
+      title: `Suhu Operasi Mesin Tinggi (${evalRes.engineTelemetry.operatingTempC}°C)`,
+      detail: `Ketidakseimbangan Intake/Turbo terhadap Header Exhaust menekan Reliabilitas (${
+        evalRes.engineTelemetry.reliabilityTempDelta >= 0
+          ? `+${evalRes.engineTelemetry.reliabilityTempDelta}`
+          : evalRes.engineTelemetry.reliabilityTempDelta
+      }).`,
+      recommendation: 'Upgrade Header Exhaust (Inconel) atau Pendinginan & Ketahanan untuk menurunkan suhu kerja.',
+    });
+    deduction += Math.max(1, -evalRes.engineTelemetry.reliabilityTempDelta) * 7;
+  }
+
+  if (evalRes.engineTelemetry.chassisWeightDelta < 0) {
+    issues.push({
+      id: 'engine_heavy',
+      severity: 'medium',
+      title: `Bobot Unit Tenaga Berat (${evalRes.engineTelemetry.engineWeightKg} kg)`,
+      detail: `Tambahan massa dari Intake/Turbo menekan performa Sasis sebesar ${evalRes.engineTelemetry.chassisWeightDelta} poin.`,
+      recommendation: 'Upgrade Header Exhaust ringan untuk memangkas bobot unit tenaga.',
+    });
+    deduction += Math.abs(evalRes.engineTelemetry.chassisWeightDelta) * 6;
+  }
+
+  if (evalRes.handlingProfile.porpoisingRisk >= 0.2) {
+    const pct = Math.round(evalRes.handlingProfile.porpoisingRisk * 100);
+    issues.push({
+      id: 'porpoising',
+      severity: pct >= 40 ? 'high' : 'medium',
+      title: `Risiko Porpoising Tinggi (${pct}%)`,
+      detail: 'Ground clearance lantai mobil terlalu rendah di permukaan bergelombang.',
+      recommendation: 'Naikkan ground clearance atau atur Ride Height Trim +1/+2 di Setup Mobil.',
+    });
+    deduction += Math.round(evalRes.handlingProfile.porpoisingRisk * 25);
+  }
+
+  if (evalRes.greyAreaViolations.length > 0) {
+    const partNames = evalRes.greyAreaViolations.map((v) => v.shortLabel || v.label).join(', ');
+    issues.push({
+      id: 'grey_area',
+      severity: 'warning',
+      title: `Melanggar Batas FIA — Grey Area (${Math.round(evalRes.estimatedDetectionProb * 100)}% Risiko Razia)`,
+      detail: `Komponen di atas batas regulasi: ${partNames} (+${evalRes.totalExcess} pt excess).`,
+      recommendation: 'Pertahankan jika siap menanggung risiko razia FIA, atau Detune ke Legal untuk aman.',
+    });
+    deduction += evalRes.totalExcess * 5;
+  }
+
+  return {
+    issues,
+    healthScore: Math.max(0, Math.min(100, Math.round(100 - deduction))),
+    evalRes,
+  };
+}
+
+/**
+ * Compare current vs proposed carDesign across all 4 departments and diagnose whether the innovation
+ * is optimal, a strategic trade-off, risky Grey Area, or a flawed/imbalanced design.
+ */
+export function diagnoseCarDesignChange(currentDesign, draftDesign, regulations = {}) {
+  const currentEval = evaluateCarDesign(currentDesign, regulations);
+  const draftEval = evaluateCarDesign(draftDesign, regulations);
+
+  const statDeltas = {
+    engine: draftEval.dominantStats.engine - currentEval.dominantStats.engine,
+    aero: draftEval.dominantStats.aero - currentEval.dominantStats.aero,
+    chassis: draftEval.dominantStats.chassis - currentEval.dominantStats.chassis,
+    reliability: draftEval.dominantStats.reliability - currentEval.dominantStats.reliability,
+  };
+  const systemDelta =
+    (draftEval.systemTelemetry?.systemRating ?? 0) -
+    (currentEval.systemTelemetry?.systemRating ?? 0);
+  const netStatDelta =
+    statDeltas.engine + statDeltas.aero + statDeltas.chassis + statDeltas.reliability;
+
+  const airflowChanged = currentEval.design.chassis.airflowMode !== draftEval.design.chassis.airflowMode;
+  const sidepodChanged = currentEval.design.chassis.sidepodDesign !== draftEval.design.chassis.sidepodDesign;
+  const anySubsystemChanged = RD_SUBSYSTEMS.some(
+    (sub) => getSubsystemLevel(currentEval.design, sub.id) !== getSubsystemLevel(draftEval.design, sub.id)
+  );
+  const hasAnyChange = airflowChanged || sidepodChanged || anySubsystemChanged;
+
+  const positives = [];
+  const warnings = [];
+  const recommendations = [];
+
+  for (const [deptKey, label] of [
+    ['aero', 'Aero'],
+    ['chassis', 'Sasis'],
+    ['engine', 'Mesin'],
+    ['reliability', 'Reliabilitas'],
+  ]) {
+    const d = statDeltas[deptKey];
+    if (d > 0) positives.push(`${label} Dominan naik +${d} poin.`);
+    else if (d < 0) warnings.push(`${label} Dominan turun ${d} poin.`);
+  }
+  if (systemDelta > 0) {
+    positives.push(`Sistem ECU & Energy Mapping naik +${systemDelta} poin (kalibrasi Push/Save/Deploy makin tajam).`);
+  } else if (systemDelta < 0) {
+    warnings.push(`Sistem ECU & Energy Mapping turun ${systemDelta} poin.`);
+  }
+
+  const currentSynergyIds = new Set(
+    (currentEval.synergyProfile?.activeSynergies || []).map((s) => s.id)
+  );
+  const newlyUnlockedSynergies = (draftEval.synergyProfile?.activeSynergies || []).filter(
+    (s) => !currentSynergyIds.has(s.id)
+  );
+  for (const syn of newlyUnlockedSynergies) {
+    positives.push(`Sinergi kreatif aktif: ${syn.label} — ${syn.desc}`);
+  }
+
+  const straightLineDelta =
+    (draftEval.handlingProfile?.straightLineEfficiency ?? 0) -
+    (currentEval.handlingProfile?.straightLineEfficiency ?? 0);
+  const isDeliberateLowDragSpec =
+    draftEval.design.aero.rearWingAngle < currentEval.design.aero.rearWingAngle &&
+    draftEval.aeroBalance.penalty === 0 &&
+    straightLineDelta >= 2;
+  if (isDeliberateLowDragSpec) {
+    positives.push(
+      `Low-Drag Spec (+${straightLineDelta} efisiensi trek lurus) memperkuat kecepatan puncak di sirkuit High Speed.`
+    );
+  }
+
+  const hpDelta = draftEval.engineTelemetry.horsepower - currentEval.engineTelemetry.horsepower;
+  if (hpDelta > 0) positives.push(`Output tenaga bertambah +${hpDelta} HP.`);
+  else if (hpDelta < 0) warnings.push(`Output tenaga turun ${hpDelta} HP.`);
+
+  const weightDelta = Number(
+    (draftEval.engineTelemetry.engineWeightKg - currentEval.engineTelemetry.engineWeightKg).toFixed(1)
+  );
+  if (weightDelta <= -0.3) positives.push(`Bobot mesin berkurang ${Math.abs(weightDelta)} kg.`);
+
+  if (sidepodChanged) {
+    const sp = SIDEPOD_DESIGNS[draftEval.design.chassis.sidepodDesign];
+    if (sp?.dragDelta < 0) positives.push(`Sidepod ${sp.label.split(' (')[0]} memangkas drag trek lurus.`);
+    if (sp?.coolingDelta > 0) positives.push(`Sidepod ${sp.label.split(' (')[0]} menambah margin pendinginan.`);
+  }
+  if (airflowChanged) {
+    const mode = AIRFLOW_MODES[draftEval.design.chassis.airflowMode];
+    if (mode?.id === 'outwash') {
+      positives.push('Airflow Outwash meningkatkan efisiensi downforce puncak sasis.');
+    } else if (mode?.id === 'inwash') {
+      positives.push('Airflow Inwash mengurangi dirty air & memperlonggar batas legalitas FIA (+2).');
+    }
+  }
+
+  let newTechnicalPenalty = false;
+  let newMildTradeoff = false;
+
+  // Aero Balance Check
+  const aeroPenaltyDelta = draftEval.aeroBalance.penalty - currentEval.aeroBalance.penalty;
+  if (aeroPenaltyDelta > 0) {
+    newTechnicalPenalty = true;
+    const degDiff = (draftEval.aeroBalance.absDiff * 0.25).toFixed(2).replace(/\.00$/, '.0');
+    warnings.push(
+      `Memicu penalti Aero Balance (-${draftEval.aeroBalance.penalty} Aero) karena selisih sayap ${degDiff}° (${
+        draftEval.aeroBalance.status === 'front_heavy' ? 'Front-Heavy' : 'Rear-Heavy'
+      }).`
+    );
+    recommendations.push(
+      draftEval.aeroBalance.status === 'front_heavy'
+        ? 'Seimbangkan dengan menaikkan Sudut Sayap Belakang atau mengurangi Sayap Depan.'
+        : 'Seimbangkan dengan menaikkan Sudut Sayap Depan atau mengurangi Sayap Belakang.'
+    );
+  } else if (aeroPenaltyDelta < 0) {
+    positives.push('Mengurangi/memperbaiki ketidakseimbangan sayap depan-belakang.');
+  }
+
+  // Engine Thermal Check
+  const tempRelDelta =
+    draftEval.engineTelemetry.reliabilityTempDelta - currentEval.engineTelemetry.reliabilityTempDelta;
+  const tempDiff = Number(
+    (draftEval.engineTelemetry.operatingTempC - currentEval.engineTelemetry.operatingTempC).toFixed(1)
+  );
+  if (tempRelDelta < 0) {
+    newTechnicalPenalty = true;
+    warnings.push(
+      `Suhu mesin naik menjadi ${draftEval.engineTelemetry.operatingTempC}°C sehingga Reliabilitas tertekan.`
+    );
+    recommendations.push(
+      'Upgrade Header Exhaust atau Pendinginan & Ketahanan agar suhu kembali stabil.'
+    );
+  } else if (tempDiff >= 0.8 && draftEval.engineTelemetry.operatingTempC >= 105) {
+    newMildTradeoff = true;
+    warnings.push(`Suhu operasi mesin menghangat +${tempDiff}°C (${draftEval.engineTelemetry.operatingTempC}°C).`);
+  }
+
+  // Engine Weight -> Chassis Penalty Check
+  const chassisWtDelta =
+    draftEval.engineTelemetry.chassisWeightDelta - currentEval.engineTelemetry.chassisWeightDelta;
+  if (chassisWtDelta < 0) {
+    newTechnicalPenalty = true;
+    warnings.push(
+      `Tambahan bobot unit tenaga (${draftEval.engineTelemetry.engineWeightKg} kg) memberi penalti ke Sasis.`
+    );
+    recommendations.push('Kompensasi dengan Header Exhaust ringan atau upgrade komponen Sasis.');
+  }
+
+  // Porpoising Risk Check
+  const porpDelta = draftEval.handlingProfile.porpoisingRisk - currentEval.handlingProfile.porpoisingRisk;
+  if (porpDelta >= 0.15 && draftEval.handlingProfile.porpoisingRisk >= 0.2) {
+    newTechnicalPenalty = true;
+    warnings.push(
+      `Risiko porpoising naik menjadi ${Math.round(draftEval.handlingProfile.porpoisingRisk * 100)}%.`
+    );
+    recommendations.push('Pertimbangkan menaikkan Ride Height Trim di Setup Mobil pada trek bergelombang.');
+  }
+
+  // Sidepod Cooling Margin Trade-off
+  if (draftEval.handlingProfile.coolingMargin < currentEval.handlingProfile.coolingMargin) {
+    newMildTradeoff = true;
+    warnings.push(
+      `Margin pendinginan sidepod menyempit (${draftEval.handlingProfile.coolingMargin}).`
+    );
+    if (statDeltas.reliability < 0) {
+      recommendations.push('Tingkatkan Pendinginan & Ketahanan untuk menutup turunnya margin pendinginan.');
+    }
+  }
+
+  // Grey Area Check
+  const addedGreyExcess = Math.max(0, draftEval.totalExcess - currentEval.totalExcess);
+  if (addedGreyExcess > 0) {
+    warnings.push(
+      `Melewati batas regulasi FIA (+${addedGreyExcess} pt excess), risiko razia menjadi ${Math.round(
+        draftEval.estimatedDetectionProb * 100
+      )}%.`
+    );
+    recommendations.push('Pastikan siap menghadapi pengawasan Steward atau sesuaikan ke batas legal.');
+  }
+
+  const hasPositiveStatDelta = Object.values(statDeltas).some((d) => d > 0) || systemDelta > 0;
+  const hasNegativeStatDelta = Object.values(statDeltas).some((d) => d < 0) || systemDelta < 0;
+  const effectiveCombinedDelta = netStatDelta + systemDelta;
+
+  let verdict = 'optimal';
+  let title = 'INOVASI OPTIMAL';
+  let tone = 'success';
+  let summary = 'Perubahan meningkatkan performa mobil secara bersih tanpa memicu bottleneck teknis baru.';
+
+  if (!hasAnyChange) {
+    verdict = 'unchanged';
+    title = 'BELUM ADA PERUBAHAN';
+    tone = 'neutral';
+    summary = 'Geser slider sub-komponen atau ubah filosofi desain untuk melihat evaluasi Kepala Teknisi.';
+  } else if (isDeliberateLowDragSpec && effectiveCombinedDelta >= -2 && addedGreyExcess === 0 && !newTechnicalPenalty) {
+    verdict = 'tradeoff';
+    title = 'TRADE-OFF STRATEGIS (LOW-DRAG SPEC)';
+    tone = 'info';
+    summary =
+      'Sayap belakang dilandaikan secara sengaja untuk mengejar kecepatan puncak di sirkuit High Speed sambil menjaga keseimbangan aero.';
+  } else if (effectiveCombinedDelta < 0 || (effectiveCombinedDelta === 0 && newTechnicalPenalty)) {
+    verdict = 'bad';
+    title = 'DESAIN BERMASALAH / TIDAK SEIMBANG';
+    tone = 'danger';
+    summary =
+      effectiveCombinedDelta < 0
+        ? `Net performa mobil turun (${effectiveCombinedDelta} poin total) atau memicu penalti teknis baru.`
+        : 'Perubahan memicu penalti keseimbangan/suhu baru tanpa peningkatan net rating.';
+  } else if (addedGreyExcess > 0) {
+    verdict = 'risky_grey';
+    title = 'INOVASI BERISIKO (GREY AREA FIA)';
+    tone = 'warning';
+    summary = `Performa naik (+${effectiveCombinedDelta} net poin), namun desain memasuki zona terlarang FIA (risiko razia ${Math.round(
+      draftEval.estimatedDetectionProb * 100
+    )}%).`;
+  } else if ((hasPositiveStatDelta && hasNegativeStatDelta) || newMildTradeoff || newTechnicalPenalty) {
+    verdict = 'tradeoff';
+    title = 'TRADE-OFF STRATEGIS';
+    tone = 'info';
+    summary =
+      'Inovasi meningkatkan area tertentu dengan pengorbanan terukur di sektor lain. Periksa catatan penyeimbang di bawah.';
+  } else if (effectiveCombinedDelta === 0 && newlyUnlockedSynergies.length === 0) {
+    summary = 'Penyesuaian halus tanpa penalti tambahan (dampak netral terhadap rating 4 departemen).';
+  }
+
+  return {
+    verdict,
+    title,
+    summary,
+    tone,
+    hasAnyChange,
+    statDeltas,
+    systemDelta,
+    netStatDelta,
+    newlyUnlockedSynergies,
+    positives,
+    warnings,
+    recommendations,
+    currentEval,
+    draftEval,
+  };
 }

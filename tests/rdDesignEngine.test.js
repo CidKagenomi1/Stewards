@@ -15,14 +15,19 @@ import {
   syncTeamLoopholesWithDesign,
   classifyCircuitProfile,
   getRecommendedCarSetup,
+  normalizeCarSetup,
   evaluateTrackMatch,
   levelToWingAngleDeg,
   levelToRideHeightMm,
   formatSubsystemMetric,
   formatSubsystemDelta,
   isTurboAllowedByRegulations,
+  isErsAllowedByRegulations,
   getSubsystemLevelValue,
   applySubsystemValueToCarDesign,
+  diagnoseCarDesignHealth,
+  diagnoseCarDesignChange,
+  evaluateDesignSynergies,
 } from '../src/engine/rdDesignEngine.js';
 import {
   createDesignRdProject,
@@ -166,6 +171,7 @@ describe('rdDesignEngine', () => {
       },
       engine: { intakeSize: 98, turboSize: 98, exhaustHeader: 98 },
       reliability: { coolingDurability: 96 },
+      system: { engineMapping: 96, energyMapping: 96 },
     };
 
     const overEval = evaluateCarDesign(overDesign, INITIAL_REGULATIONS);
@@ -745,5 +751,206 @@ describe('rdDesignEngine', () => {
     );
     assert.equal(getSubsystemLevelValue(updatedDesign, 'frontWingAngle'), wingOffer.customerSpecLevel);
     assert.equal(getSubsystemLevelValue(updatedDesign, 'rearWingAngle'), beforeRear);
+    assert.ok(wingOffer.supplierPhilosophyTag && wingOffer.supplierPhilosophyTag.length > 0);
+  });
+
+  it('gives Factory teams distinct airflow and sidepod philosophies for Privateer Supply Market', () => {
+    const factoryTeams = INITIAL_TEAMS.filter((t) => t.tier === 'Factory');
+    const sidepods = new Set(factoryTeams.map((t) => t.carDesign.chassis.sidepodDesign));
+    const airflows = new Set(factoryTeams.map((t) => t.carDesign.chassis.airflowMode));
+
+    assert.ok(sidepods.size >= 4, `Expected 4 distinct sidepod designs, got ${sidepods.size}`);
+    assert.ok(airflows.has('inwash') && airflows.has('outwash'));
+  });
+
+  it('calibrates aero balance window (absDiff <= 8 optimal) and diagnoses innovation verdicts accurately', () => {
+    const base = createCarDesignFromPerformance({ engine: 82, aero: 82, reliability: 82, chassis: 82 });
+
+    // absDiff === 8 (2.0°) should remain penalty-free
+    const nearBalanced = {
+      ...base,
+      aero: { frontWingAngle: 86, rearWingAngle: 78 },
+    };
+    const nearEval = evaluateCarDesign(nearBalanced, INITIAL_REGULATIONS);
+    assert.equal(nearEval.aeroBalance.penalty, 0);
+    assert.equal(nearEval.aeroBalance.status, 'optimal');
+
+    // absDiff === 9 (2.25°) should trigger penalty
+    const slightlyImbalanced = {
+      ...base,
+      aero: { frontWingAngle: 87, rearWingAngle: 78 },
+    };
+    assert.ok(evaluateCarDesign(slightlyImbalanced, INITIAL_REGULATIONS).aeroBalance.penalty >= 1);
+
+    // 1. Optimal innovation: balanced +2 aero wing upgrade within allowance
+    const optimalDraft = {
+      ...base,
+      aero: { frontWingAngle: 84, rearWingAngle: 84 },
+    };
+    const optDiag = diagnoseCarDesignChange(base, optimalDraft, INITIAL_REGULATIONS);
+    assert.equal(optDiag.verdict, 'optimal');
+    assert.equal(optDiag.statDeltas.aero, 2);
+
+    // 2. Strategic trade-off: zeropod improves aero cleanly while tightening cooling/reliability
+    const zeropodDraft = {
+      ...base,
+      chassis: { ...base.chassis, sidepodDesign: 'zeropod' },
+    };
+    const tradeDiag = diagnoseCarDesignChange(base, zeropodDraft, INITIAL_REGULATIONS);
+    assert.equal(tradeDiag.verdict, 'tradeoff');
+    assert.ok(tradeDiag.statDeltas.aero > 0);
+    assert.ok(tradeDiag.statDeltas.reliability < 0);
+
+    // 3. Risky Grey Area innovation: boosting turbo beyond FIA allowance
+    const greyDraft = {
+      ...base,
+      engine: { ...base.engine, turboSize: 96, exhaustHeader: 92 },
+    };
+    const greyDiag = diagnoseCarDesignChange(base, greyDraft, INITIAL_REGULATIONS);
+    assert.equal(greyDiag.verdict, 'risky_grey');
+
+    // 4. Bad / imbalanced design: extreme wing imbalance lowering aero rating
+    const badDraft = {
+      ...base,
+      aero: { frontWingAngle: 85, rearWingAngle: 64 },
+    };
+    const badDiag = diagnoseCarDesignChange(base, badDraft, INITIAL_REGULATIONS);
+    assert.equal(badDiag.verdict, 'bad');
+    assert.ok(badDiag.statDeltas.aero < 0);
+    assert.ok(badDiag.recommendations.length > 0);
+
+    // 5. Health audit catches existing aero imbalance
+    const health = diagnoseCarDesignHealth(badDraft, INITIAL_REGULATIONS);
+    assert.ok(health.issues.some((i) => i.id === 'aero_imbalance'));
+    assert.ok(health.healthScore < 100);
+  });
+
+  it('rewards creative synergies (Low-Drag Rocket, Cornering Scalpel, Endurance Tank, Slipstream Hunter) in Track Match & Verdict', () => {
+    const base = createCarDesignFromPerformance({ engine: 86, aero: 86, reliability: 86, chassis: 86 });
+
+    // Low-Drag build: lower rear wing intentionally while keeping absDiff <= 8
+    const lowDragBuild = {
+      ...base,
+      aero: { frontWingAngle: 86, rearWingAngle: 80 },
+      chassis: { ...base.chassis, sidepodDesign: 'zeropod' },
+    };
+    const lowDragEval = evaluateCarDesign(lowDragBuild, INITIAL_REGULATIONS);
+    assert.ok(
+      lowDragEval.synergyProfile.activeSynergies.some((s) => s.id === 'low_drag_rocket')
+    );
+
+    const highSpeedTrack = { name: 'Monza', type: 'High Speed', characteristics: 'Long Straight', turns: 11, lengthKm: 5.8 };
+    const baseMonza = evaluateTrackMatch({ performance: { engine: 86, aero: 86, reliability: 86, chassis: 86 }, carDesign: base }, highSpeedTrack, INITIAL_REGULATIONS);
+    const rocketMonza = evaluateTrackMatch({ performance: { engine: 86, aero: 86, reliability: 86, chassis: 86 }, carDesign: lowDragBuild }, highSpeedTrack, INITIAL_REGULATIONS);
+    assert.ok(rocketMonza.effectiveCarScoreDelta > baseMonza.effectiveCarScoreDelta);
+
+    // Deliberate rear wing trim on balanced aero should read as Strategic Trade-Off rather than bad
+    const wingLowDragDraft = {
+      ...base,
+      aero: { frontWingAngle: 86, rearWingAngle: 82 },
+    };
+    const lowDragVerdict = diagnoseCarDesignChange(base, wingLowDragDraft, INITIAL_REGULATIONS);
+    assert.equal(lowDragVerdict.verdict, 'tradeoff');
+
+    // Light Engine + Aggressive Undercut -> Cornering Scalpel reduces tyre wear
+    const agileBuild = {
+      ...base,
+      aero: { frontWingAngle: 88, rearWingAngle: 85 },
+      chassis: { ...base.chassis, sidepodDesign: 'aggressive_undercut', rideHeight: 88 },
+      engine: { intakeSize: 82, turboSize: 82, exhaustHeader: 92 },
+    };
+    const agileEval = evaluateDesignSynergies(agileBuild, evaluateCarDesign(agileBuild, INITIAL_REGULATIONS));
+    assert.ok(agileEval.activeSynergies.some((s) => s.id === 'cornering_scalpel'));
+
+    // Inwash Bathtub + Cooling -> Endurance Tank
+    const tankBuild = {
+      ...base,
+      chassis: { ...base.chassis, sidepodDesign: 'inwash_bathtub' },
+      reliability: { coolingDurability: 90 },
+    };
+    const tankEval = evaluateCarDesign(tankBuild, INITIAL_REGULATIONS);
+    assert.ok(tankEval.synergyProfile.activeSynergies.some((s) => s.id === 'endurance_tank'));
+  });
+
+  it('supports system department (engineMapping & energyMapping 3-state curves, Pure ICE ERS lock, R&D, and Supply Market)', () => {
+    assert.equal(isErsAllowedByRegulations(INITIAL_REGULATIONS), true);
+    const pureIceRegs = { ...INITIAL_REGULATIONS, ersHybridSystem: 'Dilarang (Pure ICE Murni)' };
+    assert.equal(isErsAllowedByRegulations(pureIceRegs), false);
+
+    const factoryTeam = {
+      id: 'team_sys_test',
+      name: 'System Factory',
+      tier: 'Factory',
+      budget: 120_000_000,
+      performance: { engine: 80, aero: 80, reliability: 80, chassis: 80 },
+      carDesign: createCarDesignFromPerformance({ engine: 80, aero: 80, reliability: 80, chassis: 80 }),
+    };
+
+    const baseSysEval = evaluateCarDesign(factoryTeam.carDesign, INITIAL_REGULATIONS);
+    const boostedDesign = {
+      ...factoryTeam.carDesign,
+      system: { engineMapping: 90, energyMapping: 90 },
+    };
+    const boostedEval = evaluateCarDesign(boostedDesign, INITIAL_REGULATIONS);
+
+    assert.ok(boostedEval.systemTelemetry.systemRating > baseSysEval.systemTelemetry.systemRating);
+    assert.ok(boostedEval.systemTelemetry.engineMap.push.lapDeltaSec < baseSysEval.systemTelemetry.engineMap.push.lapDeltaSec);
+    assert.ok(boostedEval.systemTelemetry.engineMap.save.lapDeltaSec < baseSysEval.systemTelemetry.engineMap.save.lapDeltaSec);
+    assert.ok(boostedEval.systemTelemetry.energyMap.deploy.lapDeltaSec < baseSysEval.systemTelemetry.energyMap.deploy.lapDeltaSec);
+    assert.ok(boostedEval.systemTelemetry.energyMap.harvest.batteryGain > baseSysEval.systemTelemetry.energyMap.harvest.batteryGain);
+
+    // Quote & advance system R&D project cleanly
+    const created = createDesignRdProject(factoryTeam, 'system', { engineMapping: 86, energyMapping: 85 }, 1, INITIAL_REGULATIONS);
+    assert.equal(created.ok, true);
+    let curTeam = factoryTeam;
+    let curQueue = [created.project];
+    let completed = [];
+    for (let r = 0; r < created.project.totalRaces; r += 1) {
+      const adv = advanceTeamRdProjects(curTeam, curQueue, () => 0.01, INITIAL_REGULATIONS);
+      curTeam = adv.updatedTeam;
+      curQueue = adv.remainingQueue;
+      completed = completed.concat(adv.completedReports);
+    }
+    assert.equal(completed.length, 1);
+    assert.equal(completed[0].department, 'system');
+    assert.ok(completed[0].nextStat > completed[0].previousStat);
+    assert.equal(curTeam.carDesign.system.engineMapping, 86);
+
+    // Supply Market offers engineMapping cleanly and locks energyMapping under Pure ICE
+    const privateer = INITIAL_TEAMS.find((t) => t.tier !== 'Factory');
+    const engineMapCatalog = getCustomerSubsystemCatalog(INITIAL_TEAMS, 'engineMapping', privateer, INITIAL_REGULATIONS);
+    assert.ok(engineMapCatalog.length >= 2);
+    assert.ok(engineMapCatalog[0].customerSpecMetric.endsWith('%'));
+
+    const lockedEnergyCatalog = getCustomerSubsystemCatalog(INITIAL_TEAMS, 'energyMapping', privateer, pureIceRegs);
+    assert.equal(lockedEnergyCatalog.length, 0);
+
+    // normalizeCarSetup validates startEngineMode & startEnergyMode
+    const normValid = normalizeCarSetup({
+      wingTrim: 2,
+      startEngineMode: 'push',
+      startEnergyMode: 'deploy',
+    });
+    assert.equal(normValid.startEngineMode, 'push');
+    assert.equal(normValid.startEnergyMode, 'deploy');
+
+    const normFallback = normalizeCarSetup({
+      startEngineMode: 'invalid_mode',
+      startEnergyMode: 'weird',
+    });
+    assert.equal(normFallback.startEngineMode, 'balanced');
+    assert.equal(normFallback.startEnergyMode, 'balanced');
+
+    // buildUpgradePosterSpec handles system department and exposes car archetype
+    const posterSpec = buildUpgradePosterSpec({
+      team: curTeam,
+      report: completed[0],
+      regulations: INITIAL_REGULATIONS,
+      season: 1,
+    });
+    assert.equal(posterSpec.department, 'system');
+    assert.equal(posterSpec.departmentLabel, 'SISTEM (ECU & ENERGY)');
+    assert.ok(posterSpec.archetype && posterSpec.archetype.length > 0);
+    assert.ok(posterSpec.systemRating > 0);
   });
 });
