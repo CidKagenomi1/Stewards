@@ -25,6 +25,7 @@ import {
   INITIAL_TEAM_PRINCIPAL_STATE,
 } from './slices/teamPrincipalSlice.js';
 import { ensureTeamCarDesign } from '../engine/rdDesignEngine.js';
+import { TEAM_SPONSOR_CATALOG } from '../engine/teamPrincipalEngine.js';
 
 export const useRaceManagerStore = create(
   persist(
@@ -35,7 +36,7 @@ export const useRaceManagerStore = create(
     }),
     {
       name: 'race_manager_save',
-      version: 16,
+      version: 17,
       partialize: (state) => {
         const { circuits: _circuits, ...rest } = state;
         return rest;
@@ -472,6 +473,94 @@ export const useRaceManagerStore = create(
                   }
                 : team
             ),
+          };
+        }
+
+        if (version < 17) {
+          const initTeamMap = new Map(INITIAL_TEAMS.map((t) => [t.id, t]));
+          const oldDefaultNames = new Set([
+            'Apex Grand Prix',
+            'Scuderia Veloce',
+            'Silver Arrows Motorsport',
+            'Nordic Racing Group',
+            'Trident GP Engineering',
+            'Solaris E-Tech Racing',
+            'Sakura Works Racing',
+            'Valkyrie Motorsport',
+            'Helvetia Sauber GP',
+            'Meridian Pacific Racing',
+            'Garuda Nusantara GP',
+            'Carioca Speed Lab',
+            'Maple Leaf Autosport',
+            'Al-Noor Desert GP',
+            'Azteca Racing Team',
+            'Iberia Corsa',
+            'Alpine Star Privateers',
+            'Seoul Horizon Motorsport',
+            'Celtic Storm Engineering',
+            'Pampas Motorsport',
+            'Indodax Racing',
+            'Nubank Racing',
+            'Kraken Racing',
+            'Binance GP',
+            'Bitso Racing',
+            'Santander GP',
+            'Ledger Motorsport',
+            'Stripe Motorsport',
+            'OKX Racing',
+          ]);
+
+          const migratedTeams = (nextState.teams || []).map((team) => {
+            if (!team) return team;
+            const base = initTeamMap.get(team.id);
+            if (!base) return team;
+            const shouldRename = !team.isOwnedByPlayer || oldDefaultNames.has(team.name);
+            return {
+              ...team,
+              name: shouldRename ? base.name : team.name,
+              country: base.country,
+              owner: base.owner,
+            };
+          });
+
+          const teamNameMap = new Map(migratedTeams.map((t) => [t.id, t.name]));
+          const sponsorMap = new Map(TEAM_SPONSOR_CATALOG.map((s) => [s.id, s]));
+
+          nextState = {
+            ...nextState,
+            teams: migratedTeams,
+            constructorStandings: (nextState.constructorStandings || []).map((row) =>
+              row && teamNameMap.has(row.teamId)
+                ? { ...row, teamName: teamNameMap.get(row.teamId) }
+                : row
+            ),
+            driverStandings: (nextState.driverStandings || []).map((row) =>
+              row && teamNameMap.has(row.teamId)
+                ? { ...row, teamName: teamNameMap.get(row.teamId) }
+                : row
+            ),
+            issues: (nextState.issues || []).map((issue) =>
+              issue && teamNameMap.has(issue.teamId)
+                ? { ...issue, teamName: teamNameMap.get(issue.teamId) }
+                : issue
+            ),
+            teamPrincipalState: nextState.teamPrincipalState
+              ? {
+                  ...nextState.teamPrincipalState,
+                  activeSponsors: (nextState.teamPrincipalState.activeSponsors || []).map((sp) => {
+                    const fresh = sp ? sponsorMap.get(sp.id) : null;
+                    return fresh
+                      ? {
+                          ...sp,
+                          name: fresh.name,
+                          parodyOf: fresh.parodyOf,
+                          industry: fresh.industry,
+                          description: fresh.description,
+                        }
+                      : sp;
+                  }),
+                }
+              : nextState.teamPrincipalState,
           };
         }
 
