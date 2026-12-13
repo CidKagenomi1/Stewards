@@ -21,11 +21,15 @@ import {
   formatSubsystemMetric,
   formatSubsystemDelta,
   isTurboAllowedByRegulations,
+  getSubsystemLevelValue,
+  applySubsystemValueToCarDesign,
 } from '../src/engine/rdDesignEngine.js';
 import {
   createDesignRdProject,
   advanceTeamRdProjects,
   evaluateGreyAreaDetection,
+  getManufacturerSubsystemOffer,
+  getCustomerSubsystemCatalog,
 } from '../src/engine/teamPrincipalEngine.js';
 import { buildWeekendDriverPool } from '../src/engine/weekendEngine.js';
 import { buildUpgradePosterSpec } from '../src/utils/upgradePosterGenerator.js';
@@ -683,5 +687,57 @@ describe('rdDesignEngine', () => {
     assert.ok(spec.telemetry.frontWingText.endsWith('°'));
     assert.ok(spec.telemetry.rideHeightText.endsWith('mm'));
     assert.ok(spec.telemetry.horsepower > 800);
+  });
+
+  it('builds sorted per-subcomponent Supply Market catalog and applies single sub-component contracts', () => {
+    const privateerBuyer = INITIAL_TEAMS.find((t) => t.tier !== 'Factory') || {
+      id: 'team_priv_buyer',
+      name: 'Privateer Buyer',
+      tier: 'Privateer',
+      performance: { engine: 74, aero: 74, reliability: 74, chassis: 74 },
+      carDesign: createCarDesignFromPerformance({ engine: 74, aero: 74, reliability: 74, chassis: 74 }),
+    };
+
+    const intakeCatalog = getCustomerSubsystemCatalog(
+      INITIAL_TEAMS,
+      'intakeSize',
+      privateerBuyer,
+      INITIAL_REGULATIONS
+    );
+    assert.ok(intakeCatalog.length >= 2);
+    assert.ok(intakeCatalog[0].customerSpecLevel >= intakeCatalog[1].customerSpecLevel);
+    assert.ok(intakeCatalog[0].customerSpecMetric.endsWith('mm'));
+
+    // Legal allowance cap: even if a Factory supplier has 96, customerSpecLevel stays <= FIA allowance
+    const topFactory = INITIAL_TEAMS.find((t) => t.tier === 'Factory');
+    const wingOffer = getManufacturerSubsystemOffer(topFactory, 'frontWingAngle', INITIAL_REGULATIONS);
+    assert.equal(wingOffer.ok, true);
+    assert.ok(wingOffer.customerSpecLevel <= 90);
+    assert.ok(wingOffer.customerSpecMetric.endsWith('°'));
+
+    // NA regulations block turboSize in Supply Market
+    const naRegs = {
+      ...INITIAL_REGULATIONS,
+      engineFormula: 'Naturally Aspirated V10 (3.0L)',
+      engineAspiration: 'Naturally Aspirated',
+    };
+    const turboCatalogNa = getCustomerSubsystemCatalog(
+      INITIAL_TEAMS,
+      'turboSize',
+      privateerBuyer,
+      naRegs
+    );
+    assert.equal(turboCatalogNa.length, 0);
+
+    // Purchasing a single sub-component updates only that sub-component without overwriting sibling parts
+    const buyerDesign = ensureTeamCarDesign(privateerBuyer);
+    const beforeRear = getSubsystemLevelValue(buyerDesign, 'rearWingAngle');
+    const updatedDesign = applySubsystemValueToCarDesign(
+      buyerDesign,
+      'frontWingAngle',
+      wingOffer.customerSpecLevel
+    );
+    assert.equal(getSubsystemLevelValue(updatedDesign, 'frontWingAngle'), wingOffer.customerSpecLevel);
+    assert.equal(getSubsystemLevelValue(updatedDesign, 'rearWingAngle'), beforeRear);
   });
 });

@@ -1,9 +1,13 @@
 import { evaluateRegulationTelemetry } from './regulationModifiers.js';
 import {
+  RD_SUBSYSTEMS,
   ensureTeamCarDesign,
   evaluateCarDesign,
   quoteDesignRdProject,
   applyStatToCarDesignDepartment,
+  getSubsystemLevelValue,
+  isTurboAllowedByRegulations,
+  formatSubsystemMetric,
   syncTeamLoopholesWithDesign,
   MAX_RD_DURATION_RACES,
   RD_DETUNE_COST_PER_COMPONENT,
@@ -210,6 +214,77 @@ export function getCustomerPartsCatalog(teams = [], department, buyerTeam = null
     .map((t) => getManufacturerPartOffer(t, department))
     .filter((offer) => offer.ok)
     .sort((a, b) => b.customerSpecStat - a.customerSpecStat);
+}
+
+/**
+ * Calculate Customer Spec sub-component level, physical metric, and price offered by a Factory supplier.
+ */
+export function getManufacturerSubsystemOffer(supplierTeam, subId, regulations = {}) {
+  if (!supplierTeam || !isFactoryTeam(supplierTeam)) {
+    return { ok: false, reason: 'Pemasok harus merupakan tim Pabrikan (Factory).' };
+  }
+  const sub = RD_SUBSYSTEMS.find((s) => s.id === subId);
+  if (!sub) {
+    return { ok: false, reason: 'Sub-komponen tidak valid.' };
+  }
+  if (subId === 'turboSize' && !isTurboAllowedByRegulations(regulations)) {
+    return {
+      ok: false,
+      reason: 'Komponen Turbo dinonaktifkan oleh regulasi Naturally Aspirated / Electric.',
+    };
+  }
+
+  const supplierDesign = ensureTeamCarDesign(supplierTeam);
+  const evalRes = evaluateCarDesign(supplierDesign, regulations);
+  const legalAllowance = evalRes.effectiveAllowances[subId] ?? 90;
+  const supplierLevel = getSubsystemLevelValue(supplierDesign, subId);
+  const customerSpecLevel = Math.min(legalAllowance, Math.max(60, supplierLevel - 2));
+
+  const rawCost =
+    sub.department === 'engine'
+      ? 2_400_000 + Math.max(0, customerSpecLevel - 70) * 180_000
+      : 1_600_000 + Math.max(0, customerSpecLevel - 70) * 140_000;
+  const minCost = sub.department === 'engine' ? 1_800_000 : 1_400_000;
+  const cost = Math.max(minCost, Math.round(rawCost / 100_000) * 100_000);
+
+  const philosophyOverride = {};
+  if (subId === 'chassisAirflow') {
+    philosophyOverride.airflowMode = supplierDesign.chassis.airflowMode;
+  } else if (subId === 'sidepod') {
+    philosophyOverride.sidepodDesign = supplierDesign.chassis.sidepodDesign;
+  }
+
+  return {
+    ok: true,
+    supplierId: supplierTeam.id,
+    supplierName: supplierTeam.name,
+    supplierColor: supplierTeam.color,
+    subId,
+    department: sub.department,
+    subLabel: sub.label,
+    shortLabel: sub.shortLabel,
+    supplierLevel,
+    customerSpecLevel,
+    customerSpecMetric: formatSubsystemMetric(subId, customerSpecLevel),
+    cost,
+    philosophyOverride,
+  };
+}
+
+/**
+ * List all Factory manufacturer customer offers for a specific sub-component, sorted best-first.
+ */
+export function getCustomerSubsystemCatalog(
+  teams = [],
+  subId,
+  buyerTeam = null,
+  regulations = {}
+) {
+  return (teams || [])
+    .filter((t) => t && isFactoryTeam(t) && t.id !== buyerTeam?.id)
+    .map((t) => getManufacturerSubsystemOffer(t, subId, regulations))
+    .filter((offer) => offer.ok)
+    .sort((a, b) => b.customerSpecLevel - a.customerSpecLevel);
 }
 
 /**

@@ -25,6 +25,7 @@ import {
   evaluateRegulationLobby,
   isFactoryTeam,
   getManufacturerPartOffer,
+  getManufacturerSubsystemOffer,
 } from '../../engine/teamPrincipalEngine.js';
 import { ensureTeamHasTwoDrivers } from '../../engine/driverMarketEngine.js';
 import {
@@ -33,6 +34,8 @@ import {
   detuneDesignToLegal,
   syncTeamLoopholesWithDesign,
   applyStatToCarDesignDepartment,
+  getSubsystemLevelValue,
+  applySubsystemValueToCarDesign,
   RD_DETUNE_COST_PER_COMPONENT,
   RD_DETUNE_MAX_COST,
   DEFAULT_CAR_SETUP,
@@ -1335,6 +1338,125 @@ export const createTeamPrincipalSlice = (set, get) => ({
                 supplierId: supplier.id,
                 supplierName: supplier.name,
                 specStat: offer.customerSpecStat,
+                contractSeason: currentSeason,
+                seasonsRemaining: 1,
+              },
+            },
+          };
+        }
+        if (t.id === supplier.id) {
+          return {
+            ...t,
+            budget: (t.budget || 0) + offer.cost,
+          };
+        }
+        return t;
+      }),
+      teamPrincipalState: {
+        ...tp,
+        teamTransactions: [tx, ...(tp.teamTransactions || [])].slice(0, 40),
+      },
+      newsFeed: [newsItem, ...(state.newsFeed || [])],
+    });
+
+    return { ok: true, offer };
+  },
+
+  buyManufacturerSubsystem: (supplierTeamId, subId) => {
+    const state = get();
+    const team = (state.teams || []).find(
+      (t) => t.id === state.managedTeamId && t.isOwnedByPlayer
+    );
+    if (!team) {
+      return { ok: false, reason: 'Tidak ada tim milik Anda yang aktif dikelola.' };
+    }
+    if (isFactoryTeam(team)) {
+      return {
+        ok: false,
+        reason: 'Tim Pabrikan (Factory) membangun komponen in-house dan tidak membeli dari Supply Market.',
+      };
+    }
+    const supplier = (state.teams || []).find(
+      (t) => t.id === supplierTeamId && isFactoryTeam(t) && t.id !== team.id
+    );
+    if (!supplier) {
+      return { ok: false, reason: 'Tim Pabrikan pemasok tidak ditemukan.' };
+    }
+
+    const regulations = state.regulations || {};
+    const offer = getManufacturerSubsystemOffer(supplier, subId, regulations);
+    if (!offer.ok) {
+      return offer;
+    }
+
+    const currentSeason = state.season || 1;
+    if (team.partSuppliers?.[subId]?.contractSeason === currentSeason) {
+      return {
+        ok: false,
+        reason: `Kontrak pemasok ${offer.shortLabel} untuk Musim ${currentSeason} sudah aktif hingga akhir musim.`,
+      };
+    }
+
+    const currentDesign = ensureTeamCarDesign(team);
+    const currentSubLevel = getSubsystemLevelValue(currentDesign, subId);
+    if (offer.customerSpecLevel <= currentSubLevel) {
+      return {
+        ok: false,
+        reason: `Spek ${offer.shortLabel} Anda sudah setara atau lebih tinggi dari tawaran pemasok ini (${offer.customerSpecMetric}).`,
+      };
+    }
+    if ((team.budget || 0) < offer.cost) {
+      return { ok: false, reason: 'Kas operasional tim tidak mencukupi untuk membeli komponen ini.' };
+    }
+
+    const nextDesign = applySubsystemValueToCarDesign(
+      currentDesign,
+      subId,
+      offer.customerSpecLevel,
+      offer.philosophyOverride
+    );
+    const nextEval = evaluateCarDesign(nextDesign, regulations);
+    const week = (state.racesCompleted || 0) + 1;
+    const tp = state.teamPrincipalState || INITIAL_TEAM_PRINCIPAL_STATE;
+
+    const tx = {
+      id: `tx_subpart_${Date.now()}`,
+      label: `Supply Market: ${offer.shortLabel} Musim ${currentSeason} (${offer.customerSpecMetric}) — ${supplier.name}`,
+      amount: offer.cost,
+      type: 'expense',
+      week,
+    };
+
+    const newsItem = {
+      id: `news_subpart_${Date.now()}`,
+      week,
+      headline: `SUPPLY MARKET MUSIM ${currentSeason}: ${team.name.toUpperCase()} KONTRAK ${offer.shortLabel.toUpperCase()} ${supplier.name.toUpperCase()}`,
+      category: 'Teams',
+      content: `${team.name} meneken kontrak 1 musim untuk ${offer.subLabel} (${offer.customerSpecMetric}) dari ${supplier.name} senilai $${(
+        offer.cost / 1_000_000
+      ).toFixed(1)}M.`,
+    };
+
+    set({
+      teams: (state.teams || []).map((t) => {
+        if (t.id === team.id) {
+          return {
+            ...t,
+            budget: (t.budget || 0) - offer.cost,
+            carDesign: nextDesign,
+            performance: {
+              ...(t.performance || {}),
+              ...nextEval.dominantStats,
+            },
+            partSuppliers: {
+              ...(t.partSuppliers || {}),
+              [subId]: {
+                supplierId: supplier.id,
+                supplierName: supplier.name,
+                subId,
+                department: offer.department,
+                specLevel: offer.customerSpecLevel,
+                specMetric: offer.customerSpecMetric,
                 contractSeason: currentSeason,
                 seasonsRemaining: 1,
               },

@@ -66,7 +66,7 @@ export default function TeamHQPage() {
     fileRivalProtest,
     lobbyRegulationChange,
     submitPressResponse,
-    buyManufacturerPart,
+    buyManufacturerSubsystem,
   } = useRaceManagerStore(
     useShallow((state) => ({
       teams: state.teams || [],
@@ -99,7 +99,7 @@ export default function TeamHQPage() {
       fileRivalProtest: state.fileRivalProtest,
       lobbyRegulationChange: state.lobbyRegulationChange,
       submitPressResponse: state.submitPressResponse,
-      buyManufacturerPart: state.buyManufacturerPart,
+      buyManufacturerSubsystem: state.buyManufacturerSubsystem,
     }))
   );
 
@@ -823,7 +823,7 @@ export default function TeamHQPage() {
           applyDesignRdProject={applyDesignRdProject}
           cancelRdProject={cancelRdProject}
           detuneCarDesignToLegal={detuneCarDesignToLegal}
-          buyManufacturerPart={buyManufacturerPart}
+          buyManufacturerSubsystem={buyManufacturerSubsystem}
           onFeedback={setFeedback}
         />
       )}

@@ -200,14 +200,18 @@ export default function RdWorkbenchTab({
   applyDesignRdProject,
   cancelRdProject,
   detuneCarDesignToLegal,
-  buyManufacturerPart,
+  buyManufacturerSubsystem,
   onFeedback,
 }) {
+  const [subView, setSubView] = useState('workbench'); // 'workbench' | 'supply_market'
   const [selectedDept, setSelectedDept] = useState('aero');
   const [draftDesign, setDraftDesign] = useState(() => ensureTeamCarDesign(activeTeam));
 
   useEffect(() => {
     setDraftDesign(ensureTeamCarDesign(activeTeam));
+    if (isFactoryTeam(activeTeam)) {
+      setSubView('workbench');
+    }
   }, [activeTeam]);
 
   const committedDesign = ensureTeamCarDesign(activeTeam);
@@ -292,17 +296,58 @@ export default function RdWorkbenchTab({
   const deptMeta = RD_DEPARTMENTS.find((d) => d.id === selectedDept);
   const rideHeightMm = levelToRideHeightMm(draftDesign.chassis.rideHeight);
   const porpoisingPct = Math.round((draftEval.handlingProfile?.porpoisingRisk || 0) * 100);
+  const activeContractsCount = Object.values(activeTeam?.partSuppliers || {}).filter(
+    (s) => Boolean(s && s.contractSeason)
+  ).length;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
       {!isFactory && (
+        <div
+          className="rm-card"
+          style={{
+            padding: '10px 14px',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: '10px',
+          }}
+        >
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className={`rm-btn ${subView === 'workbench' ? 'rm-btn-primary' : 'rm-btn-outline'}`}
+              onClick={() => setSubView('workbench')}
+              style={{ padding: '7px 14px', fontSize: '12px' }}
+            >
+              R&amp;D Workbench (In-House Minor)
+            </button>
+            <button
+              type="button"
+              className={`rm-btn ${subView === 'supply_market' ? 'rm-btn-primary' : 'rm-btn-outline'}`}
+              onClick={() => setSubView('supply_market')}
+              style={{ padding: '7px 14px', fontSize: '12px' }}
+            >
+              Supply Market ({activeContractsCount} Kontrak)
+            </button>
+          </div>
+          <span className="rm-tag rm-tag-warning">
+            Privateer • Riset Minor + Beli Per Sub-Komponen
+          </span>
+        </div>
+      )}
+
+      {!isFactory && subView === 'supply_market' ? (
         <CustomerPartsPanel
           activeTeam={activeTeam}
           teams={teams}
-          buyManufacturerPart={buyManufacturerPart}
+          regulations={regulations}
+          buyManufacturerSubsystem={buyManufacturerSubsystem}
           onFeedback={onFeedback}
         />
-      )}
+      ) : (
+        <>
 
       {/* Active R&D Queue */}
       <div className="rm-card-featured">
@@ -658,9 +703,24 @@ export default function RdWorkbenchTab({
                   padding: '10px 12px',
                   fontSize: '12px',
                   color: 'var(--clr-status-yellow)',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: '8px',
                 }}
               >
-                Tim Privateer tidak memiliki pabrik mesin in-house. Gunakan bursa Customer Parts di atas untuk mengontrak Power Unit dari tim Pabrikan.
+                <span>
+                  Tim Privateer tidak memiliki pabrik mesin in-house. Beli Intake, Turbo, atau Header Exhaust dari tim Pabrikan melalui <strong>Supply Market</strong>.
+                </span>
+                <button
+                  type="button"
+                  className="rm-btn rm-btn-outline"
+                  onClick={() => setSubView('supply_market')}
+                  style={{ padding: '5px 10px', fontSize: '11px', whiteSpace: 'nowrap' }}
+                >
+                  Buka Supply Market
+                </button>
               </div>
             )}
 
@@ -967,6 +1027,8 @@ export default function RdWorkbenchTab({
           </div>
         )}
       </div>
+        </>
+      )}
     </div>
   );
 }

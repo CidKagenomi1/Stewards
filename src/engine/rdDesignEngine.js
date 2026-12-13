@@ -742,6 +742,42 @@ export function applyStatToCarDesignDepartment(carDesign, department, targetStat
   };
 }
 
+/**
+ * Read the numeric level of a specific sub-component from a normalized carDesign.
+ */
+export function getSubsystemLevelValue(carDesign, subId) {
+  const design = normalizeCarDesign(carDesign);
+  return getSubsystemLevel(design, subId);
+}
+
+/**
+ * Return a cloned carDesign with a single sub-component updated (plus optional chassis philosophy override).
+ */
+export function applySubsystemValueToCarDesign(
+  carDesign,
+  subId,
+  nextLevel,
+  philosophyOverride = {}
+) {
+  const base = normalizeCarDesign(carDesign);
+  const nextDesign = {
+    aero: { ...base.aero },
+    chassis: { ...base.chassis },
+    engine: { ...base.engine },
+    reliability: { ...base.reliability },
+  };
+  setSubsystemLevel(nextDesign, subId, nextLevel);
+
+  const override = philosophyOverride && typeof philosophyOverride === 'object' ? philosophyOverride : {};
+  if (subId === 'chassisAirflow' && AIRFLOW_MODES[override.airflowMode]) {
+    nextDesign.chassis.airflowMode = override.airflowMode;
+  }
+  if (subId === 'sidepod' && SIDEPOD_DESIGNS[override.sidepodDesign]) {
+    nextDesign.chassis.sidepodDesign = override.sidepodDesign;
+  }
+  return nextDesign;
+}
+
 function mergeDepartmentDesign(currentDesign, department, targetDepartmentDesign = {}) {
   const curDept = currentDesign[department] || {};
   const patch = targetDepartmentDesign && typeof targetDepartmentDesign === 'object' ? targetDepartmentDesign : {};
