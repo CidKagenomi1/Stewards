@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useRaceManagerStore } from '../../store/useRaceManagerStore.js';
 import Icon from '../../components/common/Icon.jsx';
@@ -17,6 +17,38 @@ export default function SettingsPage() {
   const [commInput, setCommInput] = useState(commissionerName);
   const [savedMsg, setSavedMsg] = useState(false);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+  const [installPrompt, setInstallPrompt] = useState(null);
+  const [isInstalled, setIsInstalled] = useState(() =>
+    typeof window !== 'undefined' &&
+    window.matchMedia('(display-mode: standalone)').matches
+  );
+
+  useEffect(() => {
+    const handleBeforeInstall = (e) => {
+      e.preventDefault();
+      setInstallPrompt(e);
+    };
+    const handleAppInstalled = () => {
+      setInstallPrompt(null);
+      setIsInstalled(true);
+    };
+    window.addEventListener('beforeinstallprompt', handleBeforeInstall);
+    window.addEventListener('appinstalled', handleAppInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
+      window.removeEventListener('appinstalled', handleAppInstalled);
+    };
+  }, []);
+
+  const handleInstallApp = async () => {
+    if (!installPrompt) return;
+    await installPrompt.prompt();
+    const { outcome } = await installPrompt.userChoice;
+    if (outcome === 'accepted') {
+      setInstallPrompt(null);
+      setIsInstalled(true);
+    }
+  };
 
   const handleSaveProfile = (e) => {
     e.preventDefault();
@@ -107,6 +139,29 @@ export default function SettingsPage() {
               <div style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', marginTop: '4px', lineHeight: '1.5' }}>
                 Perubahan regulasi teknis, putusan vonis sidang stewards, dan transaksi kas tersimpan secara otomatis di LocalStorage browser tanpa perlu tombol simpan manual.
               </div>
+            </div>
+
+            <div style={{ borderTop: '1px solid var(--clr-border-subtle)', paddingTop: '14px' }}>
+              <div style={{ fontWeight: 700, fontSize: '13px', marginBottom: '4px', color: 'var(--clr-heading)' }}>
+                Instalasi Aplikasi (PWA)
+              </div>
+              <div style={{ fontSize: '12px', color: 'var(--clr-text-muted)', marginBottom: '10px', lineHeight: '1.5' }}>
+                {isInstalled
+                  ? 'Aplikasi sudah terpasang di perangkat Anda dan dapat dijalankan secara offline.'
+                  : installPrompt
+                    ? 'Pasang Steward Race Manager ke perangkat Anda agar bisa dibuka seperti aplikasi native dan berjalan offline.'
+                    : 'Buka menu browser (ikon Install di address bar atau Add to Home Screen) untuk memasang aplikasi. Pastikan menjalankan versi build (npm run preview) atau HTTPS.'}
+              </div>
+              {installPrompt && !isInstalled && (
+                <button
+                  type="button"
+                  onClick={handleInstallApp}
+                  className="rm-btn rm-btn-primary"
+                >
+                  <Icon name="download" size={14} />
+                  <span>Install Aplikasi</span>
+                </button>
+              )}
             </div>
 
             <div style={{ borderTop: '1px solid var(--clr-border-subtle)', paddingTop: '14px' }}>

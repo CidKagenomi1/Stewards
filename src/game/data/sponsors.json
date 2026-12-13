@@ -1,7 +1,7 @@
 [
   {
     "id": "sponsor_local_fuel",
-    "name": "PetraDrive Fuels",
+    "name": "TotalEnergies",
     "tier": "Local",
     "tierLevel": 1,
     "logo": "logo_petradrive",
@@ -20,7 +20,7 @@
   },
   {
     "id": "sponsor_regional_tyre",
-    "name": "GripTech Tyres",
+    "name": "Michelin",
     "tier": "Regional",
     "tierLevel": 2,
     "logo": "logo_griptech",
@@ -40,7 +40,7 @@
   },
   {
     "id": "sponsor_national_energy",
-    "name": "VoltX Energy Drink",
+    "name": "Gatorade",
     "tier": "National",
     "tierLevel": 3,
     "logo": "logo_voltx",
@@ -60,7 +60,7 @@
   },
   {
     "id": "sponsor_international_auto",
-    "name": "Vaelon Motorsport",
+    "name": "Brembo Motorsport",
     "tier": "International",
     "tierLevel": 4,
     "logo": "logo_vaelon",
@@ -81,7 +81,7 @@
   },
   {
     "id": "sponsor_global_tech",
-    "name": "NexLink Technologies",
+    "name": "Cisco Systems",
     "tier": "Global",
     "tierLevel": 5,
     "logo": "logo_nexlink",
@@ -98,7 +98,7 @@
       { "type": "hostingFeeBoost", "value": 0.10, "label": "+10% on all hosting fees" },
       { "type": "tvRights", "value": true, "label": "Unlocks TV rights revenue" }
     ],
-    "description": "Billion-dollar tech firm. Title sponsorship. Circuit renamed to NexLink Circuit.",
+    "description": "Billion-dollar tech firm. Title sponsorship. Circuit renamed to Cisco Circuit.",
     "exclusivity": true
   }
 ]

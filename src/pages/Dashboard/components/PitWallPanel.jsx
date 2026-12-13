@@ -5,15 +5,15 @@ import { formatTimeGap } from '../../../utils/formatters.js';
 import { getRegulationPitWallCapabilities } from '../../../engine/teamPrincipalEngine.js';
 
 const PACE_OPTIONS = [
-  { key: 'conserve', label: 'Conserve', activeCls: 'rm-btn-outline' },
-  { key: 'balanced', label: 'Balanced', activeCls: 'rm-btn-primary' },
-  { key: 'push', label: 'Push', activeCls: 'rm-btn-danger' },
+  { key: 'conserve', label: 'Conserve', short: 'Save', activeCls: 'rm-btn-outline' },
+  { key: 'balanced', label: 'Balanced', short: 'Bal', activeCls: 'rm-btn-primary' },
+  { key: 'push', label: 'Push', short: 'Push', activeCls: 'rm-btn-danger' },
 ];
 
 const ERS_OPTIONS = [
-  { key: 'harvest', label: 'Harvest' },
-  { key: 'balanced', label: 'Balanced' },
-  { key: 'deploy', label: 'Deploy' },
+  { key: 'harvest', label: 'Harvest', short: 'Harv' },
+  { key: 'balanced', label: 'Balanced', short: 'Bal' },
+  { key: 'deploy', label: 'Deploy', short: 'Dep' },
 ];
 
 const COMPOUND_OPTIONS = [
@@ -35,6 +35,7 @@ export default function PitWallPanel({
   compact = false,
 }) {
   const [feedback, setFeedback] = useState(null); // { ok, text }
+  const [openTyreDriverIds, setOpenTyreDriverIds] = useState({});
 
   if (!managedTeam) return null;
 
@@ -75,11 +76,16 @@ export default function PitWallPanel({
     }
   };
 
+  const toggleTyreSelector = (driverId) => {
+    setOpenTyreDriverIds((prev) => ({ ...prev, [driverId]: !prev[driverId] }));
+  };
+
   const handlePitRequest = (driverId, compound) => {
     const res = requestDriverPitStop?.(driverId, compound);
     if (res && !res.ok) {
       setFeedback({ ok: false, text: res.reason });
     } else {
+      setOpenTyreDriverIds((prev) => ({ ...prev, [driverId]: false }));
       setFeedback(
         compound
           ? { ok: true, text: `Perintah Box Now (${compound}) terkirim ke garasi.` }
@@ -232,11 +238,12 @@ export default function PitWallPanel({
       )}
 
       {/* 2 Driver Strategy Cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 290px), 1fr))', gap: '10px' }}>
+      <div className="rm-pitwall-drivers-grid">
         {teamDrivers.map((d) => {
           const ersCharge = Math.round(d.ersCharge ?? 80);
           const paceMode = d.paceMode || 'balanced';
           const ersMode = d.ersMode || 'balanced';
+          const isTyreOpen = Boolean(openTyreDriverIds[d.id]);
           const gapText = d.dnf
             ? 'DNF'
             : d.position === 1
@@ -246,29 +253,22 @@ export default function PitWallPanel({
           return (
             <div
               key={d.id}
-              style={{
-                background: 'var(--clr-bg-elevated)',
-                border: '1px solid var(--clr-border-subtle)',
-                borderRadius: 'var(--rm-radius-sharp)',
-                padding: '10px 12px',
-                opacity: d.dnf ? 0.6 : 1,
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '8px',
-              }}
+              className={`rm-pitwall-driver-card ${d.dnf ? 'is-dnf' : ''}`.trim()}
             >
               {/* Driver Header */}
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-                <div>
-                  <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--clr-heading)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '4px' }}>
+                <div style={{ minWidth: 0 }}>
+                  <div className="rm-pitwall-driver-name" title={d.name}>
                     {d.dnf ? 'OUT' : `P${d.position}`} • {d.name}
                   </div>
-                  <div style={{ fontSize: '11px', color: 'var(--clr-text-secondary)' }}>
-                    {gapText} • Ban: <strong>{d.tyre}</strong> ({d.tyreWear}%) • Pit: {d.pitStops || 0}x
+                  <div className="rm-pitwall-driver-meta">
+                    {gapText} • <strong>{d.tyre}</strong> ({d.tyreWear}%) • Pit {d.pitStops || 0}x
                   </div>
                 </div>
                 {d.pitRequest && !d.dnf && (
-                  <span className="rm-tag rm-tag-warning">BOX: {d.pitRequest}</span>
+                  <span className="rm-tag rm-tag-warning" style={{ fontSize: '9px', padding: '1px 5px', flexShrink: 0 }}>
+                    BOX: {d.pitRequest[0]}
+                  </span>
                 )}
               </div>
 
@@ -292,7 +292,8 @@ export default function PitWallPanel({
                           }}
                           onClick={() => handlePaceChange(d.id, opt.key)}
                         >
-                          {opt.label}
+                          <span className="rm-pw-lbl-full">{opt.label}</span>
+                          <span className="rm-pw-lbl-short">{opt.short}</span>
                         </button>
                       ))}
                     </div>
@@ -314,7 +315,8 @@ export default function PitWallPanel({
                               }}
                               onClick={() => handleErsChange(d.id, opt.key)}
                             >
-                              {opt.label}
+                              <span className="rm-pw-lbl-full">{opt.label}</span>
+                              <span className="rm-pw-lbl-short">{opt.short}</span>
                             </button>
                           ))}
                         </div>
@@ -331,8 +333,8 @@ export default function PitWallPanel({
                       </div>
                     </div>
                   ) : (
-                    <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)' }}>
-                      Pure ICE — Tanpa Sistem Hybrid ERS
+                    <div style={{ fontSize: '10px', color: 'var(--clr-text-muted)' }}>
+                      Pure ICE — Tanpa ERS
                     </div>
                   )}
 
@@ -343,45 +345,58 @@ export default function PitWallPanel({
                       className={`rm-btn ${d.p2pActive ? 'rm-btn-primary' : 'rm-btn-outline'}`}
                       disabled={Boolean(d.p2pActive) || (d.p2pRemaining ?? 0) <= 0}
                       onClick={() => handlePushToPass(d.id)}
-                      style={{ padding: '5px 10px', fontSize: '11px', width: '100%' }}
+                      style={{ padding: '4px 8px', fontSize: '10px', width: '100%' }}
                     >
-                      <Icon name="zap" size={12} />
+                      <Icon name="zap" size={11} />
                       <span>
                         {d.p2pActive
-                          ? 'Push-to-Pass Aktif Lap Ini!'
-                          : `Push-to-Pass Boost (Sisa ${d.p2pRemaining ?? 0}x)`}
+                          ? 'P2P Aktif!'
+                          : `P2P Boost (${d.p2pRemaining ?? 0}x)`}
                       </span>
                     </button>
                   )}
 
-                  {/* Box Now / Manual Pit Stop */}
-                  <div className="rm-pitwall-row">
-                    <span className="rm-pitwall-label">Box Now:</span>
-                    <div className="rm-pitwall-compounds">
-                      {COMPOUND_OPTIONS.map((c) => {
-                        const isQueued = d.pitRequest === c.key;
-                        return (
+                  {/* Box Now / Collapsible Tyre Selector */}
+                  <div className="rm-pitwall-tyre-fold">
+                    <button
+                      type="button"
+                      className={`rm-btn rm-pitwall-tyre-toggle ${d.pitRequest ? 'rm-btn-primary' : 'rm-btn-outline'}`}
+                      onClick={() => toggleTyreSelector(d.id)}
+                      aria-expanded={isTyreOpen}
+                    >
+                      <span>
+                        {d.pitRequest ? `Box: ${d.pitRequest}` : 'Box Now (Ban)'}
+                      </span>
+                      <span aria-hidden="true">{isTyreOpen ? '▴' : '▾'}</span>
+                    </button>
+
+                    {isTyreOpen && (
+                      <div className="rm-pitwall-compounds">
+                        {COMPOUND_OPTIONS.map((c) => {
+                          const isQueued = d.pitRequest === c.key;
+                          return (
+                            <button
+                              key={c.key}
+                              type="button"
+                              className={`rm-btn rm-pitwall-btn ${isQueued ? 'rm-btn-primary' : 'rm-btn-outline'}`}
+                              title={`Panggil masuk pit ganti ke ban ${c.key}`}
+                              onClick={() => handlePitRequest(d.id, c.key)}
+                            >
+                              {c.short}
+                            </button>
+                          );
+                        })}
+                        {d.pitRequest && (
                           <button
-                            key={c.key}
                             type="button"
-                            className={`rm-btn rm-pitwall-btn ${isQueued ? 'rm-btn-primary' : 'rm-btn-outline'}`}
-                            title={`Panggil masuk pit ganti ke ban ${c.key}`}
-                            onClick={() => handlePitRequest(d.id, c.key)}
+                            className="rm-btn rm-btn-ghost rm-pitwall-cancel"
+                            onClick={() => handlePitRequest(d.id, null)}
                           >
-                            {c.short}
+                            Batal
                           </button>
-                        );
-                      })}
-                      {d.pitRequest && (
-                        <button
-                          type="button"
-                          className="rm-btn rm-btn-ghost rm-pitwall-cancel"
-                          onClick={() => handlePitRequest(d.id, null)}
-                        >
-                          Batal
-                        </button>
-                      )}
-                    </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </>
               )}
