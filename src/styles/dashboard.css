@@ -4967,8 +4967,8 @@
 .rm-hq-workspace-bar {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
-  padding: 5px;
+  gap: 5px;
+  padding: 4px;
   background: var(--rm-carbon-deep, #0e0e14);
   border: 1px solid var(--clr-border-subtle);
   border-radius: var(--rm-radius-control);
@@ -4979,9 +4979,10 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  min-height: 44px;
-  padding: 8px 14px;
+  min-height: 40px;
+  padding: 7px 14px;
   border: 1px solid transparent;
+  border-bottom: 2px solid transparent;
   border-radius: var(--rm-radius-sharp);
   background: transparent;
   color: var(--clr-text-secondary);
@@ -4991,14 +4992,19 @@
 }
 
 .rm-hq-workspace-tab:hover {
-  background: var(--rm-red-tint);
+  background: rgba(255, 255, 255, 0.04);
   color: var(--clr-heading);
 }
 
 .rm-hq-workspace-tab.active {
-  background: var(--rm-red);
-  border-color: var(--rm-red);
-  color: #ffffff;
+  background: var(--clr-bg-elevated);
+  border-color: var(--clr-border-subtle);
+  border-bottom-color: var(--rm-red);
+  color: var(--clr-heading);
+}
+
+.rm-hq-workspace-tab.active .rm-icon {
+  color: var(--rm-red);
 }
 
 .rm-hq-workspace-tab-main {
@@ -5013,8 +5019,8 @@
 }
 
 .rm-hq-workspace-tab.active .rm-nav-badge {
-  background: #ffffff;
-  color: var(--rm-red);
+  background: var(--rm-red);
+  color: #ffffff;
 }
 
 .rm-hq-workspace-tab-sub {
@@ -5027,7 +5033,7 @@
 }
 
 .rm-hq-workspace-tab.active .rm-hq-workspace-tab-sub {
-  color: rgba(255, 255, 255, 0.88);
+  color: var(--clr-text-secondary);
 }
 
 /* ============================================================
@@ -5071,13 +5077,64 @@
 }
 
 /* ============================================================
-   Team HQ Header Tags & Responsive Tabs (Desktop + Mobile Grid)
+   Team HQ Header KPIs & Responsive Tabs (Desktop + Mobile Grid)
    ============================================================ */
-.rm-thq-header-tags {
+.rm-thq-header {
+  gap: 12px 16px;
+}
+
+.rm-thq-identity {
   display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.rm-thq-header-right {
+  display: flex;
+  align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+}
+
+.rm-thq-team-select {
+  min-width: 160px;
+  max-width: 220px;
+}
+
+.rm-thq-kpi-strip {
+  display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px 6px;
+  background: var(--rm-carbon-deep, #0e0e14);
+  border: 1px solid var(--clr-border-subtle);
+  border-radius: var(--rm-radius-control);
+}
+
+.rm-thq-kpi-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 4px 9px;
+  border-radius: var(--rm-radius-sharp);
+  background: var(--clr-bg-card);
+}
+
+.rm-thq-kpi-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--clr-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.rm-thq-kpi-val {
+  font-family: var(--font-heading);
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 .rm-thq-tabs {
@@ -5148,12 +5205,15 @@
 }
 
 @media (max-width: 768px) {
+  .rm-hq-unified {
+    gap: 10px;
+  }
+
   .rm-hq-workspace-tab {
-    flex-direction: column;
-    align-items: flex-start;
     justify-content: center;
-    gap: 2px;
-    padding: 8px 10px;
+    gap: 6px;
+    min-height: 40px;
+    padding: 6px 8px;
   }
 
   .rm-hq-workspace-tab-main {
@@ -5162,13 +5222,13 @@
   }
 
   .rm-hq-workspace-tab-sub {
-    font-size: 10px;
-    max-width: 100%;
+    display: none;
   }
 
   .rm-tp-weekend-strip {
     padding: 10px 12px;
-    margin-bottom: 12px;
+    margin-bottom: 10px;
+    gap: 10px;
   }
 
   .rm-tp-weekend-actions {
@@ -5180,14 +5240,31 @@
     justify-content: center;
   }
 
-  .rm-thq-header-tags {
-    width: 100%;
-    gap: 6px;
+  .rm-thq-header {
+    margin-bottom: 12px;
+    padding-bottom: 10px;
   }
 
-  .rm-thq-header-tags .rm-tag {
-    font-size: 11px;
-    padding: 4px 8px;
+  .rm-thq-header-right {
+    width: 100%;
+  }
+
+  .rm-thq-team-select {
+    max-width: 100%;
+    width: 100%;
+  }
+
+  .rm-thq-kpi-strip {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+    padding: 4px;
+  }
+
+  .rm-thq-kpi-item {
+    justify-content: space-between;
+    padding: 5px 8px;
   }
 
   .rm-thq-tabs {

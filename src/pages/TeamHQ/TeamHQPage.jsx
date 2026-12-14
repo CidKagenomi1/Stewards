@@ -239,23 +239,23 @@ export default function TeamHQPage() {
   return (
     <div className="animate-fadeIn">
       {/* Header */}
-      <div className="rm-page-header">
-        <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap' }}>
+      <div className="rm-page-header rm-thq-header">
+        <div className="rm-thq-identity">
           <TeamLogo
             teamId={activeTeam.id}
             teamName={activeTeam.name}
             color={activeTeam.color}
-            size={48}
+            size={42}
           />
-          <div>
+          <div style={{ minWidth: 0 }}>
             <h1 className="rm-page-title">
               <span>TEAM HQ — {activeTeam.name.toUpperCase()}</span>
             </h1>
             <p className="rm-page-desc">
-              {activeTeam.country} • Tier: <strong>{activeTeam.tier}</strong> • Status Grid:{' '}
+              {activeTeam.country} • Tier: <strong>{activeTeam.tier}</strong> •{' '}
               <strong>{activeTeam.licenseActive ? 'Aktif di Grid' : 'Cadangan'}</strong>
               {suspendedRaces > 0 && (
-                <span className="rm-text-red" style={{ marginLeft: '10px', fontWeight: 700 }}>
+                <span className="rm-text-red" style={{ marginLeft: '8px', fontWeight: 700 }}>
                   • Race Control Dibekukan ({suspendedRaces} seri)
                 </span>
               )}
@@ -263,17 +263,16 @@ export default function TeamHQPage() {
           </div>
         </div>
 
-        <div className="rm-thq-header-tags">
+        <div className="rm-thq-header-right">
           {ownedTeams.length > 1 && (
             <select
-              className="rm-input"
+              className="rm-input rm-thq-team-select"
               aria-label="Pilih tim yang dikelola"
               value={activeTeam.id}
               onChange={(e) => {
                 setManagedTeam(e.target.value);
                 setFeedback(null);
               }}
-              style={{ flex: '1 1 200px', minWidth: 0, maxWidth: '100%' }}
             >
               {ownedTeams.map((t) => (
                 <option key={t.id} value={t.id}>
@@ -282,17 +281,30 @@ export default function TeamHQPage() {
               ))}
             </select>
           )}
-          <span className="rm-tag rm-tag-success">
-            Budget Tim: {formatCompactCurrency(activeTeam.budget ?? 0)}
-          </span>
-          <span className="rm-tag rm-tag-info">Rata-rata Mobil: {avgPerf}/100</span>
-          <span className={`rm-tag ${boardTagClass}`}>
-            Board: {boardConfidence}% ({boardTier.label})
-          </span>
-          <span className={`rm-tag ${suspicionTagClass}`}>
-            Kecurigaan: {suspicion}% ({suspicionTier.label})
-          </span>
-          <span className="rm-tag rm-tag-purple">Konstruktor: {standingLabel}</span>
+          <div className="rm-thq-kpi-strip">
+            <div className="rm-thq-kpi-item">
+              <span className="rm-thq-kpi-label">Mobil</span>
+              <span className="rm-thq-kpi-val rm-text-blue">{avgPerf}/100</span>
+            </div>
+            <div className="rm-thq-kpi-item" title={`Board: ${boardTier.label}`}>
+              <span className="rm-thq-kpi-label">Board</span>
+              <span className={`rm-thq-kpi-val ${boardConfidence >= 70 ? 'rm-text-green' : boardConfidence >= 45 ? 'rm-text-yellow' : 'rm-text-red'}`}>
+                {boardConfidence}%
+              </span>
+            </div>
+            <div className="rm-thq-kpi-item" title={`Kecurigaan: ${suspicionTier.label}`}>
+              <span className="rm-thq-kpi-label">Kecurigaan</span>
+              <span className={`rm-thq-kpi-val ${suspicionTier.tone === 'success' ? 'rm-text-green' : suspicionTier.tone === 'warning' ? 'rm-text-yellow' : 'rm-text-red'}`}>
+                {suspicion}%
+              </span>
+            </div>
+            <div className="rm-thq-kpi-item">
+              <span className="rm-thq-kpi-label">Konstruktor</span>
+              <span className="rm-thq-kpi-val" style={{ color: 'var(--clr-status-purple)' }}>
+                {standingLabel}
+              </span>
+            </div>
+          </div>
         </div>
       </div>
 

@@ -107,10 +107,10 @@ export default function Navbar() {
                 title={item.label}
               >
                 <span className="rm-nav-icon-wrap">
-                  <Icon name={item.iconName} size={16} />
-                  {item.badge && <span className="rm-nav-badge">{item.badge}</span>}
+                  <Icon name={item.iconName} size={15} />
                 </span>
-                <span className="rm-nav-label">{item.label}</span>
+                <span className="rm-nav-label">{item.shortLabel}</span>
+                {item.badge && <span className="rm-nav-badge">{item.badge}</span>}
               </NavLink>
             ))}
           </nav>
@@ -177,38 +177,51 @@ export default function Navbar() {
         className={`rm-mobile-nav-drawer ${mobileMenuOpen ? 'open' : ''}`}
         aria-label="Menu navigasi mobile"
       >
-        <div className="rm-mobile-drawer-stats">
-          <div className="rm-mobile-drawer-stat-box">
-            <div className="rm-stat-chip-label">{topCashLabel}</div>
-            <div className="rm-stat-chip-val" style={{ color: 'var(--clr-status-green)' }}>
-              {formatCurrency(topCashValue)}
-            </div>
-          </div>
-          <div className="rm-mobile-drawer-stat-box">
-            <div className="rm-stat-chip-label">{topTrustLabel}</div>
-            <div
-              className="rm-stat-chip-val"
-              style={{ color: topTrustHealthy ? 'var(--clr-status-blue)' : 'var(--clr-status-red)' }}
-            >
-              {topTrustValue}%
-            </div>
-          </div>
-        </div>
-        {navLinks.map((item) => (
-          <NavLink
-            key={item.to}
-            to={item.to}
-            end={item.to === '/'}
+        <div className="rm-mobile-drawer-header">
+          <span className="rm-mobile-drawer-title">Menu Navigasi</span>
+          <button
+            type="button"
+            className="rm-mobile-drawer-close"
             onClick={() => setMobileMenuOpen(false)}
-            className={({ isActive }) => `rm-mobile-navlink ${isActive ? 'active' : ''}`}
+            aria-label="Tutup menu navigasi"
           >
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '10px' }}>
-              <Icon name={item.iconName} size={16} />
-              <span>{item.label}</span>
-            </span>
-            {item.badge && <span className="rm-nav-badge">{item.badge}</span>}
-          </NavLink>
-        ))}
+            <Icon name="x" size={16} />
+          </button>
+        </div>
+
+        <div className="rm-mobile-drawer-section-label">Menu Lainnya</div>
+        {navLinks
+          .filter((item) => !primaryBottomRoutes.includes(item.to))
+          .map((item) => (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              onClick={() => setMobileMenuOpen(false)}
+              className={({ isActive }) => `rm-mobile-navlink ${isActive ? 'active' : ''}`}
+            >
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '10px' }}>
+                <Icon name={item.iconName} size={16} />
+                <span>{item.label}</span>
+              </span>
+              {item.badge && <span className="rm-nav-badge">{item.badge}</span>}
+            </NavLink>
+          ))}
+
+        <div className="rm-mobile-drawer-section-label">Navigasi Utama</div>
+        <div className="rm-mobile-drawer-primary-grid">
+          {bottomNavItems.map((item) => (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              end={item.to === '/'}
+              onClick={() => setMobileMenuOpen(false)}
+              className={({ isActive }) => `rm-mobile-navlink-chip ${isActive ? 'active' : ''}`}
+            >
+              <Icon name={item.iconName} size={15} />
+              <span>{item.shortLabel}</span>
+            </NavLink>
+          ))}
+        </div>
       </nav>
 
       {/* Thumb-Friendly Fixed Bottom Tab Bar (Mobile <= 768px) */}
