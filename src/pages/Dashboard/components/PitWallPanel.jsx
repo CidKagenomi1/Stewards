@@ -161,44 +161,26 @@ export default function PitWallPanel({
 
       {/* Team Orders Bar */}
       {runningTeamDrivers.length === 2 && (
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            gap: '8px',
-            flexWrap: 'wrap',
-            background: 'var(--clr-bg-elevated)',
-            border: '1px solid var(--clr-border-subtle)',
-            borderRadius: 'var(--rm-radius-sharp)',
-            padding: '8px 10px',
-            marginBottom: '10px',
-          }}
-        >
-          <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--clr-text-secondary)', textTransform: 'uppercase' }}>
-            Team Orders:
-          </span>
-          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+        <div className="rm-pitwall-orders-bar">
+          <span className="rm-pitwall-orders-title">Team Orders:</span>
+          <div className="rm-pitwall-orders-btns">
             <button
               type="button"
-              className={`rm-btn ${currentTeamOrder === 'free' ? 'rm-btn-primary' : 'rm-btn-outline'}`}
-              style={{ padding: '4px 10px', fontSize: '11px' }}
+              className={`rm-btn rm-pitwall-order-btn ${currentTeamOrder === 'free' ? 'rm-btn-primary' : 'rm-btn-outline'}`}
               onClick={() => handleTeamOrder('free')}
             >
               Free to Race
             </button>
             <button
               type="button"
-              className={`rm-btn ${currentTeamOrder === 'hold' ? 'rm-btn-primary' : 'rm-btn-outline'}`}
-              style={{ padding: '4px 10px', fontSize: '11px' }}
+              className={`rm-btn rm-pitwall-order-btn ${currentTeamOrder === 'hold' ? 'rm-btn-primary' : 'rm-btn-outline'}`}
               onClick={() => handleTeamOrder('hold')}
             >
               Hold Position
             </button>
             <button
               type="button"
-              className={`rm-btn ${currentTeamOrder === 'swap' ? 'rm-btn-danger' : 'rm-btn-outline'}`}
-              style={{ padding: '4px 10px', fontSize: '11px' }}
+              className={`rm-btn rm-pitwall-order-btn ${currentTeamOrder === 'swap' ? 'rm-btn-danger' : 'rm-btn-outline'}`}
               onClick={() => handleTeamOrder('swap')}
             >
               Swap Positions
@@ -210,6 +192,8 @@ export default function PitWallPanel({
       {/* Feedback Banner */}
       {feedback && (
         <div
+          role="status"
+          aria-live="polite"
           style={{
             marginBottom: '10px',
             padding: '7px 10px',

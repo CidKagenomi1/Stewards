@@ -5311,6 +5311,10 @@
   gap: 12px;
 }
 
+.rm-live-shell--v2 button {
+  touch-action: manipulation;
+}
+
 /* 1. Minimalist Top Utility Bar */
 .rm-lr-topbar {
   display: flex;
@@ -5837,8 +5841,8 @@
 
 /* 5. Pinned Bottom Telemetry Readout Dock */
 .rm-lr-bottom-dock {
-  background: linear-gradient(180deg, rgba(31, 31, 43, 0.92), rgba(14, 14, 20, 0.96));
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: var(--clr-bg-card);
+  border: 1px solid var(--clr-border-subtle);
   border-top: 2px solid var(--rm-red);
   border-radius: var(--rm-radius-sharp) var(--rm-radius-corner) var(--rm-radius-control) var(--rm-radius-control);
   padding: 9px 12px;
@@ -5988,6 +5992,37 @@
   border-radius: var(--rm-radius-control);
 }
 
+.rm-pitwall-orders-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  background: var(--clr-bg-elevated);
+  border: 1px solid var(--clr-border-subtle);
+  border-radius: var(--rm-radius-sharp);
+  padding: 7px 10px;
+  margin-bottom: 10px;
+}
+
+.rm-pitwall-orders-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--clr-text-secondary);
+  text-transform: uppercase;
+}
+
+.rm-pitwall-orders-btns {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.rm-pitwall-order-btn {
+  padding: 4px 10px;
+  font-size: 11px;
+}
+
 /* 6. Column 3: 2x2 Segmented Telemetry Grid */
 .rm-lr-seg-grid {
   display: grid;
@@ -6134,12 +6169,29 @@
   }
 
   .rm-lr-substrip-row {
-    padding: 6px 10px;
-    gap: 6px 10px;
+    padding: 5px 10px;
+    gap: 8px;
+    flex-wrap: nowrap;
+  }
+
+  .rm-lr-sub-name {
+    font-size: 12px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .rm-lr-sub-meta {
+    display: none;
+  }
+
+  .rm-lr-sub-timer {
+    font-size: 12px;
+    flex-shrink: 0;
   }
 
   .rm-lr-sub-pace {
-    width: 100%;
+    display: none;
   }
 
   .rm-lr-workspace {
@@ -6157,6 +6209,10 @@
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     order: 2;
+    position: sticky;
+    top: 4px;
+    z-index: 20;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
   }
 
   .rm-lr-workspace .rm-lr-col-timing,
@@ -6174,7 +6230,16 @@
   }
 
   .rm-telemetry-map-card--hero .rm-telemetry-map-stage {
-    height: 260px;
+    height: 210px;
+    padding: 34px 10px 8px;
+  }
+
+  .rm-telemetry-map-card--hero .rm-telemetry-map-stage.is-compact {
+    height: 150px;
+  }
+
+  .rm-telemetry-map-card--hero .rm-telemetry-map-legend {
+    display: none;
   }
 
   .rm-lr-dock-big-time {
@@ -6182,7 +6247,43 @@
   }
 
   .rm-lr-seg-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .rm-lr-seg-card {
+    padding: 8px 9px;
+    gap: 5px;
+  }
+
+  .rm-lr-seg-card .rm-director-cell-sub {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .rm-pitwall-orders-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 5px;
+    padding: 7px 8px;
+  }
+
+  .rm-pitwall-orders-btns {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    width: 100%;
+  }
+
+  .rm-pitwall-order-btn {
+    padding: 5px 4px;
+    font-size: 10px;
+    min-height: 30px;
+    justify-content: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .rm-lr-col-timing .rm-table-scroll {
@@ -6193,5 +6294,15 @@
 @media (max-width: 420px) {
   .rm-lr-flag-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rm-track-tracer,
+  .rm-lap-progress-fill::after,
+  .rm-sector-seg--yellow,
+  .rm-sector-seg--red,
+  .rm-redflag-panel {
+    animation: none !important;
   }
 }

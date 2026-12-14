@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useRaceTimerStore } from '../../../store/useRaceTimerStore.js';
 import Icon from '../../../components/common/Icon.jsx';
 import TeamLogo from '../../../components/common/TeamLogo.jsx';
@@ -98,8 +98,27 @@ export default function LiveRaceControl({
   const [mobileSection, setMobileSection] = useState('timing'); // 'timing' | 'controls'
   const [actionsMenuOpen, setActionsMenuOpen] = useState(false);
   const [timingView, setTimingView] = useState('time'); // 'time' | 'tyre'
+  const menuAnchorRef = useRef(null);
 
   const isTeamPrincipal = Boolean(managedTeam);
+
+  useEffect(() => {
+    if (!actionsMenuOpen) return undefined;
+    const handlePointerDown = (e) => {
+      if (menuAnchorRef.current && !menuAnchorRef.current.contains(e.target)) {
+        setActionsMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') setActionsMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [actionsMenuOpen]);
 
   useEffect(() => {
     if (!liveRace.pendingFlagProposal || !resolvePendingFlagProposal) return undefined;
@@ -271,6 +290,7 @@ export default function LiveRaceControl({
             type="button"
             className="rm-btn rm-btn-outline rm-lr-top-btn"
             onClick={togglePauseRace}
+            aria-label={liveRace.isPaused ? 'Lanjutkan Balapan' : 'Jeda Balapan'}
             title="Jeda waktu agar leluasa berpikir"
           >
             <Icon name={liveRace.isPaused ? 'play' : 'pause'} size={14} />
@@ -281,6 +301,7 @@ export default function LiveRaceControl({
             type="button"
             className="rm-btn rm-btn-outline rm-lr-top-btn"
             onClick={tickLiveRace}
+            aria-label="Majukan 1 Lap"
             title="Lewati / Majukan 1 Lap Langsung"
           >
             <Icon name="fast-forward" size={14} />
@@ -288,7 +309,7 @@ export default function LiveRaceControl({
           </button>
         </div>
 
-        <div className="rm-lr-menu-anchor">
+        <div className="rm-lr-menu-anchor" ref={menuAnchorRef}>
           <button
             type="button"
             className={`rm-lr-icon-btn ${actionsMenuOpen ? 'is-open' : ''}`}
@@ -512,6 +533,8 @@ export default function LiveRaceControl({
       {(liveRace.pendingFlagProposal || liveRace.flagProposalNotice) && (
         <div
           className="rm-lr-proposal-notice"
+          role="status"
+          aria-live="polite"
           style={{
             borderColor: liveRace.pendingFlagProposal
               ? 'var(--clr-status-yellow)'
@@ -522,7 +545,7 @@ export default function LiveRaceControl({
         >
           {liveRace.pendingFlagProposal ? (
             <span style={{ color: 'var(--clr-status-yellow)' }}>
-              Mengajukan usulan <strong>{liveRace.pendingFlagProposal.status}</strong> ke Race Control... menunggu evaluasi kondisi lintasan.
+              Mengajukan usulan <strong>{liveRace.pendingFlagProposal.status}</strong> ke Race Control… menunggu evaluasi kondisi lintasan.
             </span>
           ) : (
             <>
@@ -1120,7 +1143,7 @@ export default function LiveRaceControl({
                       color: 'var(--clr-text-secondary)',
                     }}
                   >
-                    Pengawas FIA sedang meninjau insiden dan menjatuhkan putusan otomatis...
+                    Pengawas FIA sedang meninjau insiden dan menjatuhkan putusan otomatis…
                   </div>
                 ) : (
                   <>
@@ -1221,7 +1244,7 @@ export default function LiveRaceControl({
 
               {rightLogTab === 'radio' && (
                 radioFeed.length === 0 ? (
-                  <div className="rm-track-clear-sub">Menunggu transmisi radio lintasan...</div>
+                  <div className="rm-track-clear-sub">Menunggu transmisi radio lintasan…</div>
                 ) : (
                   <div className="rm-radio-feed">
                     {radioFeed.slice(0, 16).map((entry) => {
