@@ -1400,12 +1400,51 @@ export const createTeamPrincipalSlice = (set, get) => ({
     const currentDesign = ensureTeamCarDesign(team);
     const currentSubLevel = getSubsystemLevelValue(currentDesign, subId);
     const changesPhilosophy =
+      (subId === 'frontWingAngle' &&
+        Boolean(offer.philosophyOverride?.venturiType) &&
+        offer.philosophyOverride.venturiType !== currentDesign.aero.venturiType) ||
+      (subId === 'rearWingAngle' &&
+        Boolean(offer.philosophyOverride?.activeAeroMode) &&
+        offer.philosophyOverride.activeAeroMode !== currentDesign.aero.activeAeroMode) ||
       (subId === 'sidepod' &&
         Boolean(offer.philosophyOverride?.sidepodDesign) &&
         offer.philosophyOverride.sidepodDesign !== currentDesign.chassis.sidepodDesign) ||
       (subId === 'chassisAirflow' &&
         Boolean(offer.philosophyOverride?.airflowMode) &&
-        offer.philosophyOverride.airflowMode !== currentDesign.chassis.airflowMode);
+        offer.philosophyOverride.airflowMode !== currentDesign.chassis.airflowMode) ||
+      (subId === 'intakeSize' &&
+        ((offer.philosophyOverride?.intakeType &&
+          offer.philosophyOverride.intakeType !== currentDesign.engine.intakeType) ||
+          (offer.philosophyOverride?.combustionType &&
+            offer.philosophyOverride.combustionType !== currentDesign.engine.combustionType))) ||
+      (subId === 'turboSize' &&
+        Boolean(offer.philosophyOverride?.turboType) &&
+        offer.philosophyOverride.turboType !== currentDesign.engine.turboType) ||
+      (subId === 'exhaustHeader' &&
+        Boolean(offer.philosophyOverride?.exhaustType) &&
+        offer.philosophyOverride.exhaustType !== currentDesign.engine.exhaustType) ||
+      (subId === 'coolingDurability' &&
+        ((offer.philosophyOverride?.coolingType &&
+          offer.philosophyOverride.coolingType !== currentDesign.reliability.coolingType) ||
+          (offer.philosophyOverride?.lubricationType &&
+            offer.philosophyOverride.lubricationType !== currentDesign.reliability.lubricationType) ||
+          (offer.philosophyOverride?.forgingType &&
+            offer.philosophyOverride.forgingType !== currentDesign.reliability.forgingType))) ||
+      (subId === 'rideHeight' &&
+        ((offer.philosophyOverride?.suspensionType &&
+          offer.philosophyOverride.suspensionType !== currentDesign.chassis.suspensionType) ||
+          (offer.philosophyOverride?.brakeType &&
+            offer.philosophyOverride.brakeType !== currentDesign.chassis.brakeType) ||
+          (offer.philosophyOverride?.ballastType &&
+            offer.philosophyOverride.ballastType !== currentDesign.chassis.ballastType))) ||
+      (subId === 'engineMapping' &&
+        Boolean(offer.philosophyOverride?.gearboxType) &&
+        offer.philosophyOverride.gearboxType !== currentDesign.system.gearboxType) ||
+      (subId === 'energyMapping' &&
+        ((offer.philosophyOverride?.batteryType &&
+          offer.philosophyOverride.batteryType !== currentDesign.system.batteryType) ||
+          (offer.philosophyOverride?.motorType &&
+            offer.philosophyOverride.motorType !== currentDesign.system.motorType)));
     if (offer.customerSpecLevel <= currentSubLevel && !changesPhilosophy) {
       return {
         ok: false,

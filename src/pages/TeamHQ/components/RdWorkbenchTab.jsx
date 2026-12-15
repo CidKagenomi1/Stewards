@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import CustomerPartsPanel from './CustomerPartsPanel.jsx';
 import AeroAngleVisualizer from './AeroAngleVisualizer.jsx';
+import MultiElementWingVisualizer from './MultiElementWingVisualizer.jsx';
 import SidepodTopViewVisualizer from './SidepodTopViewVisualizer.jsx';
 import DesignDiagnosisCard from './DesignDiagnosisCard.jsx';
 import { formatCompactCurrency } from '../../../utils/formatters.js';
@@ -17,6 +18,22 @@ import {
   MAX_RD_DURATION_RACES,
   AIRFLOW_MODES,
   SIDEPOD_DESIGNS,
+  AERO_VENTURI_PARTS,
+  getActiveAeroRegulationMode,
+  getAeroActiveModeCatalog,
+  ENGINE_INTAKE_PARTS,
+  ENGINE_COMBUSTION_PARTS,
+  ENGINE_TURBO_PARTS,
+  ENGINE_EXHAUST_PARTS,
+  RELIABILITY_COOLING_PARTS,
+  RELIABILITY_OIL_PARTS,
+  RELIABILITY_FORGING_PARTS,
+  SYSTEM_BATTERY_PARTS,
+  SYSTEM_MOTOR_PARTS,
+  SYSTEM_GEARBOX_PARTS,
+  CHASSIS_SUSPENSION_PARTS,
+  CHASSIS_BRAKE_PARTS,
+  CHASSIS_BALLAST_PARTS,
   RD_DETUNE_COST_PER_COMPONENT,
   ensureTeamCarDesign,
   evaluateCarDesign,
@@ -33,6 +50,188 @@ import {
 } from '../../../engine/rdDesignEngine.js';
 
 const DEPT_ORDER = ['aero', 'chassis', 'engine', 'reliability', 'system'];
+
+function buildPartTradeoffBadges(part) {
+  const badges = [];
+  if (part.hpDelta) {
+    badges.push({
+      label: `HP ${part.hpDelta > 0 ? `+${part.hpDelta}` : part.hpDelta}`,
+      cls: part.hpDelta > 0 ? 'rm-tag-success' : 'rm-tag-warning',
+    });
+  }
+  if (part.weightDeltaKg) {
+    badges.push({
+      label: `Bobot ${part.weightDeltaKg > 0 ? `+${part.weightDeltaKg}` : part.weightDeltaKg} kg`,
+      cls: part.weightDeltaKg < 0 ? 'rm-tag-success' : 'rm-tag-warning',
+    });
+  }
+  if (part.responseDelta) {
+    badges.push({
+      label: `Respon ${part.responseDelta > 0 ? `+${part.responseDelta}` : part.responseDelta}`,
+      cls: part.responseDelta > 0 ? 'rm-tag-info' : 'rm-tag-warning',
+    });
+  }
+  if (part.straightDelta) {
+    badges.push({
+      label: `Lurusan ${part.straightDelta > 0 ? `+${part.straightDelta}` : part.straightDelta}`,
+      cls: part.straightDelta > 0 ? 'rm-tag-purple' : 'rm-tag-warning',
+    });
+  }
+  if (part.tempDeltaC) {
+    badges.push({
+      label: `Suhu ${part.tempDeltaC > 0 ? `+${part.tempDeltaC}` : part.tempDeltaC}°C`,
+      cls: part.tempDeltaC < 0 ? 'rm-tag-success' : 'rm-tag-danger',
+    });
+  }
+  if (part.coolingMarginDelta) {
+    badges.push({
+      label: `Cooling ${part.coolingMarginDelta > 0 ? `+${part.coolingMarginDelta}` : part.coolingMarginDelta}`,
+      cls: part.coolingMarginDelta > 0 ? 'rm-tag-success' : 'rm-tag-danger',
+    });
+  }
+  if (part.aeroDelta) {
+    badges.push({
+      label: `Aero ${part.aeroDelta > 0 ? `+${part.aeroDelta}` : part.aeroDelta}`,
+      cls: part.aeroDelta > 0 ? 'rm-tag-info' : 'rm-tag-warning',
+    });
+  }
+  if (part.porpoisingDelta) {
+    badges.push({
+      label: `Porpoising ${part.porpoisingDelta > 0 ? `+${part.porpoisingDelta}` : part.porpoisingDelta}%`,
+      cls: part.porpoisingDelta < 0 ? 'rm-tag-success' : 'rm-tag-danger',
+    });
+  }
+  if (part.kerbTolerance && part.kerbTolerance !== 'Normal') {
+    badges.push({
+      label: `Kerb: ${part.kerbTolerance}`,
+      cls: part.kerbTolerance === 'Tinggi' ? 'rm-tag-success' : 'rm-tag-warning',
+    });
+  }
+  if (typeof part.vortexIntensity === 'number') {
+    const vp = Math.round(part.vortexIntensity * 100);
+    badges.push({
+      label: `Vortex ${vp}%`,
+      cls: vp >= 80 ? 'rm-tag-warning' : 'rm-tag-info',
+    });
+  }
+  if (part.tyreWearDelta) {
+    const tw = Math.round(part.tyreWearDelta * 100);
+    badges.push({
+      label: `Aus Ban ${tw > 0 ? `+${tw}` : tw}%`,
+      cls: tw < 0 ? 'rm-tag-success' : 'rm-tag-warning',
+    });
+  }
+  if (part.bumpyMechDnfDelta) {
+    badges.push({
+      label: part.bumpyMechDnfDelta < 0 ? 'Kerb Tangguh' : 'Sensitif Kerb',
+      cls: part.bumpyMechDnfDelta < 0 ? 'rm-tag-success' : 'rm-tag-warning',
+    });
+  }
+  if (part.heavyBrakeMechDelta) {
+    badges.push({
+      label: part.heavyBrakeMechDelta < 0 ? 'Anti-Fade Rem' : 'Rentan Overheat Rem',
+      cls: part.heavyBrakeMechDelta < 0 ? 'rm-tag-success' : 'rm-tag-danger',
+    });
+  }
+  if (part.deployDeltaSec) {
+    badges.push({
+      label: `Deploy ${part.deployDeltaSec > 0 ? `+${part.deployDeltaSec}` : part.deployDeltaSec}s/lap`,
+      cls: part.deployDeltaSec < 0 ? 'rm-tag-purple' : 'rm-tag-warning',
+    });
+  }
+  if (part.batteryDrainDelta) {
+    badges.push({
+      label: `Baterai ${part.batteryDrainDelta > 0 ? `+${part.batteryDrainDelta}` : part.batteryDrainDelta}%/lap`,
+      cls: part.batteryDrainDelta < 0 ? 'rm-tag-success' : 'rm-tag-warning',
+    });
+  }
+  if (part.harvestGainDelta) {
+    badges.push({
+      label: `Harvest +${part.harvestGainDelta}%`,
+      cls: 'rm-tag-success',
+    });
+  }
+  if (part.highGProtection && part.highGProtection !== 'Normal') {
+    badges.push({
+      label: `High-G: ${part.highGProtection}`,
+      cls: part.highGProtection === 'Maksimal' ? 'rm-tag-success' : 'rm-tag-danger',
+    });
+  }
+  if (part.legalityOffset) {
+    badges.push({
+      label: `Batas FIA ${part.legalityOffset > 0 ? `+${part.legalityOffset}` : part.legalityOffset}`,
+      cls: part.legalityOffset > 0 ? 'rm-tag-success' : 'rm-tag-warning',
+    });
+  }
+  if (badges.length === 0) {
+    badges.push({ label: 'Standar Seimbang', cls: 'rm-tag-info' });
+  }
+  return badges;
+}
+
+function PartSelectorSection({
+  title,
+  catalog,
+  selectedId,
+  committedId,
+  disabled,
+  onSelect,
+  actionButton = null,
+}) {
+  return (
+    <div>
+      <div className="rm-rd-section-head">
+        <div className="rm-rd-section-title">{title}</div>
+        {actionButton}
+      </div>
+      <div className="rm-rd-part-grid">
+        {Object.values(catalog).map((part) => {
+          const selected = selectedId === part.id;
+          const isCommitted = committedId === part.id;
+          const isDraftNew = selected && !isCommitted;
+          const badges = buildPartTradeoffBadges(part);
+          return (
+            <button
+              key={part.id}
+              type="button"
+              disabled={disabled}
+              aria-pressed={selected}
+              onClick={() => onSelect(part.id)}
+              className={`rm-rd-part-card${selected ? ' is-selected' : ''}${disabled && !selected ? ' is-disabled' : ''}`}
+            >
+              <div className="rm-rd-part-top">
+                <div className="rm-rd-part-title-wrap">
+                  <span
+                    className={`rm-rd-part-radio${selected ? ' is-selected' : ''}`}
+                    aria-hidden="true"
+                  />
+                  <strong className="rm-rd-part-title">{part.label}</strong>
+                </div>
+                {isCommitted ? (
+                  <span className="rm-tag rm-tag-info" style={{ fontSize: '10px', flexShrink: 0 }}>
+                    Terpasang
+                  </span>
+                ) : isDraftNew ? (
+                  <span className="rm-tag rm-tag-warning" style={{ fontSize: '10px', flexShrink: 0 }}>
+                    Draft Baru
+                  </span>
+                ) : null}
+              </div>
+              <div className="rm-rd-part-desc">{part.desc}</div>
+              <div className="rm-rd-part-badges">
+                {badges.map((b, idx) => (
+                  <span key={`${part.id}_b_${idx}`} className={`rm-tag ${b.cls}`}>
+                    {b.label}
+                  </span>
+                ))}
+              </div>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 
 function toScalePct(val) {
   const span = MAX_DESIGN_LEVEL - MIN_DESIGN_LEVEL;
@@ -438,7 +637,7 @@ export default function RdWorkbenchTab({
       </div>
 
       {/* Department Selector Strip */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 170px), 1fr))', gap: '10px' }}>
+      <div className="rm-rd-dept-strip">
         {DEPT_ORDER.map((deptId) => {
           const dept = ALL_RD_DEPARTMENTS.find((d) => d.id === deptId);
           const stat =
@@ -453,18 +652,9 @@ export default function RdWorkbenchTab({
             <button
               key={deptId}
               type="button"
+              aria-pressed={active}
               onClick={() => setSelectedDept(deptId)}
-              style={{
-                textAlign: 'left',
-                background: active ? 'var(--clr-bg-elevated)' : 'var(--clr-bg-surface)',
-                border: `2px solid ${active ? 'var(--clr-status-blue)' : 'var(--clr-border-subtle)'}`,
-                borderRadius: 'var(--rm-radius-sharp)',
-                padding: '12px',
-                cursor: 'pointer',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '6px',
-              }}
+              className={`rm-rd-dept-tab${active ? ' is-active' : ''}`}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
                 <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--clr-heading)' }}>
@@ -540,40 +730,107 @@ export default function RdWorkbenchTab({
               />
             </div>
 
-            <div
-              style={{
-                background: 'var(--clr-bg-elevated)',
-                border: '1px solid var(--clr-border-subtle)',
-                borderRadius: 'var(--rm-radius-sharp)',
-                padding: '12px',
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                flexWrap: 'wrap',
-                gap: '10px',
-              }}
-            >
-              <div>
-                <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--clr-heading)' }}>
-                  Keseimbangan Aerodinamika (Aero Balance) &amp; Nilai Aero Dominan
-                </div>
-                <div style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', marginTop: '2px' }}>
-                  Selisih Sudut Depan/Belakang: <strong>{(draftEval.aeroBalance.absDiff * 0.25).toFixed(1)}°</strong> (
-                  {draftEval.aeroBalance.status === 'optimal'
-                    ? 'Seimbang Optimal'
-                    : draftEval.aeroBalance.status === 'front_heavy'
-                    ? 'Terlalu Front-Heavy (Oversteer)'
-                    : 'Terlalu Rear-Heavy (Understeer)'}
-                  )
-                  {draftEval.aeroBalance.penalty > 0 && (
-                    <span className="rm-text-red"> • Penalti Efisiensi -{draftEval.aeroBalance.penalty}</span>
+            {(() => {
+              const aeroTel = draftEval.aeroTelemetry || {};
+              const regMode = aeroTel.activeAeroRegMode ?? getActiveAeroRegulationMode(regulations);
+              const activeModeCatalog = getAeroActiveModeCatalog(regulations);
+              const porpPct = Math.round((draftEval.handlingProfile.porpoisingRisk || 0) * 100);
+              return (
+                <>
+                  <MultiElementWingVisualizer
+                    rearWingAngleDeg={levelToWingAngleDeg(draftDesign.aero.rearWingAngle)}
+                    activeAeroRegMode={regMode}
+                    activeAeroMode={draftDesign.aero.activeAeroMode}
+                    venturiType={draftDesign.aero.venturiType}
+                    isGreyArea={draftDesign.aero.rearWingAngle > allowances.rearWingAngle}
+                  />
+
+                  <PartSelectorSection
+                    title="3. Venturi Tunnel (Lantai & Ground Effect)"
+                    catalog={AERO_VENTURI_PARTS}
+                    selectedId={draftDesign.aero.venturiType}
+                    committedId={committedDesign.aero.venturiType}
+                    disabled={isDeptBusy || !isFactory}
+                    onSelect={(id) => updateDeptField('aero', 'venturiType', id)}
+                    actionButton={
+                      !isFactory ? (
+                        <button
+                          type="button"
+                          className="rm-btn rm-btn-outline"
+                          onClick={() => openSupplyMarketFor('aero', 'frontWingAngle')}
+                          style={{ padding: '4px 10px', fontSize: '11px' }}
+                        >
+                          Cari Spek Venturi di Supply Market
+                        </button>
+                      ) : null
+                    }
+                  />
+
+                  {regMode === 'disabled' && (
+                    <div className="rm-rd-notice is-info">
+                      <span>
+                        <strong className="rm-text-blue">Regulasi Sayap Aktif ({regulations?.aeroActiveWings || 'Statis'}):</strong>{' '}
+                        Mode <strong>DRS / Active Aero</strong> otomatis terkunci sesuai regulasi FIA saat ini.
+                      </span>
+                    </div>
                   )}
-                </div>
-              </div>
-              <span className="rm-tag rm-tag-info" style={{ fontSize: '12px' }}>
-                Aero Dominan: {committedEval.dominantStats.aero} → {draftEval.dominantStats.aero} / 99
-              </span>
-            </div>
+
+                  <PartSelectorSection
+                    title={
+                      regMode === 'active_aero'
+                        ? '4. Active Aero Mode (X-Mode vs Z-Mode — Adaptif Regulasi)'
+                        : regMode === 'drs'
+                        ? '4. DRS Slot & Flap Opening (Adaptif Regulasi)'
+                        : '4. DRS / Active Aero Mode (Nonaktif oleh Regulasi)'
+                    }
+                    catalog={activeModeCatalog}
+                    selectedId={draftDesign.aero.activeAeroMode}
+                    committedId={committedDesign.aero.activeAeroMode}
+                    disabled={isDeptBusy || !isFactory || regMode === 'disabled'}
+                    onSelect={(id) => updateDeptField('aero', 'activeAeroMode', id)}
+                    actionButton={
+                      !isFactory && regMode !== 'disabled' ? (
+                        <button
+                          type="button"
+                          className="rm-btn rm-btn-outline"
+                          onClick={() => openSupplyMarketFor('aero', 'rearWingAngle')}
+                          style={{ padding: '4px 10px', fontSize: '11px' }}
+                        >
+                          Cari Paket Flap di Supply Market
+                        </button>
+                      ) : null
+                    }
+                  />
+
+                  <div className="rm-rd-telemetry-strip">
+                    <div className="rm-rd-telemetry-cell">
+                      <div className="rm-rd-telemetry-label">Aero Balance &amp; Dominan</div>
+                      <div className="rm-rd-telemetry-value">
+                        Selisih {(draftEval.aeroBalance.absDiff * 0.25).toFixed(1)}° ({committedEval.dominantStats.aero} → {draftEval.dominantStats.aero})
+                      </div>
+                    </div>
+                    <div className="rm-rd-telemetry-cell">
+                      <div className="rm-rd-telemetry-label">Efisiensi Lurusan</div>
+                      <div className="rm-rd-telemetry-value rm-text-purple">
+                        {draftEval.handlingProfile.straightLineEfficiency} / 100
+                      </div>
+                    </div>
+                    <div className="rm-rd-telemetry-cell">
+                      <div className="rm-rd-telemetry-label">Risiko Porpoising</div>
+                      <div className={`rm-rd-telemetry-value ${porpPct >= 25 ? 'rm-text-red' : 'rm-text-green'}`}>
+                        {porpPct}% (Kerb: {aeroTel.kerbTolerance || 'Normal'})
+                      </div>
+                    </div>
+                    <div className="rm-rd-telemetry-cell">
+                      <div className="rm-rd-telemetry-label">Sistem Sayap Aktif</div>
+                      <div className="rm-rd-telemetry-value rm-text-blue">
+                        {regMode === 'disabled' ? 'Sayap Statis' : aeroTel.activeAeroLabel || 'Standard DRS'}
+                      </div>
+                    </div>
+                  </div>
+                </>
+              );
+            })()}
           </div>
         )}
 
@@ -598,21 +855,13 @@ export default function RdWorkbenchTab({
                 )}
               </div>
               {!isFactory && (
-                <div
-                  style={{
-                    background: 'var(--clr-bg-elevated)',
-                    border: '1px solid var(--clr-status-yellow)',
-                    borderRadius: 'var(--rm-radius-sharp)',
-                    padding: '8px 10px',
-                    fontSize: '11px',
-                    color: 'var(--clr-text-secondary)',
-                    marginBottom: '8px',
-                  }}
-                >
-                  <strong className="rm-text-yellow">Info Tim Privateer:</strong> Perubahan konsep Inwash/Outwash dilakukan dengan mengontrak konsep sasis pabrikan melalui <strong>Supply Market</strong>.
+                <div className="rm-rd-notice is-warning" style={{ marginBottom: '8px', color: 'var(--clr-text-secondary)' }}>
+                  <span>
+                    <strong className="rm-text-yellow">Info Tim Privateer:</strong> Perubahan konsep Inwash/Outwash dilakukan dengan mengontrak konsep sasis pabrikan melalui <strong>Supply Market</strong>.
+                  </span>
                 </div>
               )}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))', gap: '10px', marginBottom: '10px' }}>
+              <div className="rm-rd-part-grid" style={{ marginBottom: '10px' }}>
                 {Object.values(AIRFLOW_MODES).map((mode) => {
                   const selected = draftDesign.chassis.airflowMode === mode.id;
                   const modeDisabled = isDeptBusy || !isFactory;
@@ -621,26 +870,23 @@ export default function RdWorkbenchTab({
                       key={mode.id}
                       type="button"
                       disabled={modeDisabled}
+                      aria-pressed={selected}
                       onClick={() => updateDeptField('chassis', 'airflowMode', mode.id)}
-                      style={{
-                        textAlign: 'left',
-                        background: 'var(--clr-bg-elevated)',
-                        border: `2px solid ${selected ? 'var(--clr-status-blue)' : 'var(--clr-border-subtle)'}`,
-                        borderRadius: 'var(--rm-radius-sharp)',
-                        padding: '10px 12px',
-                        cursor: modeDisabled ? 'not-allowed' : 'pointer',
-                        opacity: !isFactory && !selected ? 0.6 : 1,
-                      }}
+                      className={`rm-rd-part-card${selected ? ' is-selected' : ''}${modeDisabled && !selected ? ' is-disabled' : ''}`}
                     >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
-                        <strong style={{ fontSize: '13px', color: 'var(--clr-heading)' }}>{mode.label}</strong>
+                      <div className="rm-rd-part-top">
+                        <div className="rm-rd-part-title-wrap">
+                          <span
+                            className={`rm-rd-part-radio${selected ? ' is-selected' : ''}`}
+                            aria-hidden="true"
+                          />
+                          <strong className="rm-rd-part-title">{mode.label}</strong>
+                        </div>
                         <span className={`rm-tag ${mode.legalityOffset >= 0 ? 'rm-tag-success' : 'rm-tag-warning'}`}>
                           Batas {mode.legalityOffset >= 0 ? `+${mode.legalityOffset}` : mode.legalityOffset}
                         </span>
                       </div>
-                      <div style={{ fontSize: '11px', color: 'var(--clr-text-secondary)', lineHeight: 1.45 }}>
-                        {mode.desc}
-                      </div>
+                      <div className="rm-rd-part-desc">{mode.desc}</div>
                     </button>
                   );
                 })}
@@ -698,21 +944,13 @@ export default function RdWorkbenchTab({
                 )}
               </div>
               {!isFactory && (
-                <div
-                  style={{
-                    background: 'var(--clr-bg-elevated)',
-                    border: '1px solid var(--clr-status-yellow)',
-                    borderRadius: 'var(--rm-radius-sharp)',
-                    padding: '8px 10px',
-                    fontSize: '11px',
-                    color: 'var(--clr-text-secondary)',
-                    marginBottom: '8px',
-                  }}
-                >
-                  <strong className="rm-text-yellow">Info Tim Privateer:</strong> Anda dapat mengadopsi varian sidepod pabrikan (Downwash, Bathtub, Zeropod, Aggressive Undercut) lewat <strong>Supply Market</strong>, lalu melakukan penyempurnaan minor (+1/+2) di workbench ini.
+                <div className="rm-rd-notice is-warning" style={{ marginBottom: '8px', color: 'var(--clr-text-secondary)' }}>
+                  <span>
+                    <strong className="rm-text-yellow">Info Tim Privateer:</strong> Anda dapat mengadopsi varian sidepod pabrikan (Downwash, Bathtub, Zeropod, Aggressive Undercut) lewat <strong>Supply Market</strong>, lalu melakukan penyempurnaan minor (+1/+2) di workbench ini.
+                  </span>
                 </div>
               )}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 230px), 1fr))', gap: '10px', marginBottom: '10px' }}>
+              <div className="rm-rd-part-grid" style={{ marginBottom: '10px' }}>
                 {Object.values(SIDEPOD_DESIGNS).map((sp) => {
                   const selected = draftDesign.chassis.sidepodDesign === sp.id;
                   const spDisabled = isDeptBusy || !isFactory;
@@ -721,24 +959,21 @@ export default function RdWorkbenchTab({
                       key={sp.id}
                       type="button"
                       disabled={spDisabled}
+                      aria-pressed={selected}
                       onClick={() => updateDeptField('chassis', 'sidepodDesign', sp.id)}
-                      style={{
-                        textAlign: 'left',
-                        background: 'var(--clr-bg-elevated)',
-                        border: `2px solid ${selected ? 'var(--clr-status-blue)' : 'var(--clr-border-subtle)'}`,
-                        borderRadius: 'var(--rm-radius-sharp)',
-                        padding: '10px 12px',
-                        cursor: spDisabled ? 'not-allowed' : 'pointer',
-                        opacity: !isFactory && !selected ? 0.6 : 1,
-                      }}
+                      className={`rm-rd-part-card${selected ? ' is-selected' : ''}${spDisabled && !selected ? ' is-disabled' : ''}`}
                     >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
-                        <strong style={{ fontSize: '12px', color: 'var(--clr-heading)' }}>{sp.label}</strong>
+                      <div className="rm-rd-part-top">
+                        <div className="rm-rd-part-title-wrap">
+                          <span
+                            className={`rm-rd-part-radio${selected ? ' is-selected' : ''}`}
+                            aria-hidden="true"
+                          />
+                          <strong className="rm-rd-part-title">{sp.label}</strong>
+                        </div>
                       </div>
-                      <div style={{ fontSize: '11px', color: 'var(--clr-text-secondary)', lineHeight: 1.4, marginBottom: '6px' }}>
-                        {sp.desc}
-                      </div>
-                      <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap', fontSize: '10px' }}>
+                      <div className="rm-rd-part-desc">{sp.desc}</div>
+                      <div className="rm-rd-part-badges">
                         <span className="rm-tag rm-tag-info">Aero {sp.aeroBonus >= 0 ? `+${sp.aeroBonus}` : sp.aeroBonus}</span>
                         <span className="rm-tag rm-tag-purple">Sasis {sp.chassisBonus >= 0 ? `+${sp.chassisBonus}` : sp.chassisBonus}</span>
                         <span className={`rm-tag ${sp.coolingDelta >= 0 ? 'rm-tag-success' : 'rm-tag-warning'}`}>
@@ -771,30 +1006,82 @@ export default function RdWorkbenchTab({
                 onDetune={handleDetuneSub}
               />
             </div>
+
+            <PartSelectorSection
+              title="4. Suspension Geometry (Geometri Suspensi)"
+              catalog={CHASSIS_SUSPENSION_PARTS}
+              selectedId={draftDesign.chassis.suspensionType}
+              committedId={committedDesign.chassis.suspensionType}
+              disabled={isDeptBusy || !isFactory}
+              onSelect={(id) => updateDeptField('chassis', 'suspensionType', id)}
+              actionButton={
+                !isFactory ? (
+                  <button
+                    type="button"
+                    className="rm-btn rm-btn-outline"
+                    onClick={() => openSupplyMarketFor('chassis', 'rideHeight')}
+                    style={{ padding: '4px 10px', fontSize: '11px' }}
+                  >
+                    Cari Paket Sasis di Supply Market
+                  </button>
+                ) : null
+              }
+            />
+
+            <PartSelectorSection
+              title="5. Brake Package & Cooling Ducts"
+              catalog={CHASSIS_BRAKE_PARTS}
+              selectedId={draftDesign.chassis.brakeType}
+              committedId={committedDesign.chassis.brakeType}
+              disabled={isDeptBusy || !isFactory}
+              onSelect={(id) => updateDeptField('chassis', 'brakeType', id)}
+            />
+
+            <PartSelectorSection
+              title="6. Weight Distribution / Ballast Placement"
+              catalog={CHASSIS_BALLAST_PARTS}
+              selectedId={draftDesign.chassis.ballastType}
+              committedId={committedDesign.chassis.ballastType}
+              disabled={isDeptBusy || !isFactory}
+              onSelect={(id) => updateDeptField('chassis', 'ballastType', id)}
+            />
+
+            {(() => {
+              const chTel = draftEval.chassisTelemetry || {};
+              const wearPct = Math.round((chTel.partTyreWearDelta || 0) * 100);
+              return (
+                <div className="rm-rd-telemetry-strip">
+                  <div className="rm-rd-telemetry-cell">
+                    <div className="rm-rd-telemetry-label">Dampak Aus Ban Part</div>
+                    <div className={`rm-rd-telemetry-value ${wearPct <= 0 ? 'rm-text-green' : 'rm-text-yellow'}`}>
+                      {wearPct > 0 ? `+${wearPct}` : wearPct}%
+                    </div>
+                  </div>
+                  <div className="rm-rd-telemetry-cell">
+                    <div className="rm-rd-telemetry-label">Stabilitas Heavy Braking</div>
+                    <div className={`rm-rd-telemetry-value ${(chTel.heavyBrakeMechDelta || 0) <= 0 ? 'rm-text-green' : 'rm-text-red'}`}>
+                      {(chTel.heavyBrakeMechDelta || 0) < 0 ? 'Anti-Fade Stabil' : 'Rawan Overheat'}
+                    </div>
+                  </div>
+                  <div className="rm-rd-telemetry-cell">
+                    <div className="rm-rd-telemetry-label">Respon Tikungan Total</div>
+                    <div className="rm-rd-telemetry-value rm-text-blue">
+                      {draftEval.engineTelemetry?.responseScore ?? 75} / 100
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         )}
 
-        {/* ENGINE WORKBENCH */}
+        {/* ENGINE WORKBENCH (Select Part System) */}
         {selectedDept === 'engine' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
             {!isFactory && (
-              <div
-                style={{
-                  background: 'var(--clr-bg-elevated)',
-                  border: '1px solid var(--clr-status-yellow)',
-                  borderRadius: 'var(--rm-radius-sharp)',
-                  padding: '10px 12px',
-                  fontSize: '12px',
-                  color: 'var(--clr-status-yellow)',
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  flexWrap: 'wrap',
-                  gap: '8px',
-                }}
-              >
+              <div className="rm-rd-notice is-warning">
                 <span>
-                  Tim Privateer tidak memiliki pabrik mesin in-house. Beli Intake, Turbo, atau Header Exhaust dari tim Pabrikan melalui <strong>Supply Market</strong>.
+                  Tim Privateer tidak memiliki pabrik mesin in-house. Beli varian Intake, Ruang Bakar, Turbo, atau Exhaust dari Pabrikan melalui <strong>Supply Market</strong>.
                 </span>
                 <button
                   type="button"
@@ -808,94 +1095,70 @@ export default function RdWorkbenchTab({
             )}
 
             {!(draftEval.engineTelemetry?.turboEnabled ?? isTurboAllowedByRegulations(regulations)) && (
-              <div
-                style={{
-                  background: 'var(--clr-bg-elevated)',
-                  border: '1px solid var(--clr-status-blue)',
-                  borderRadius: 'var(--rm-radius-sharp)',
-                  padding: '10px 12px',
-                  fontSize: '12px',
-                  color: 'var(--clr-text-secondary)',
-                }}
-              >
-                <strong className="rm-text-blue">Regulasi Aspirasi ({regulations?.engineAspiration || 'Naturally Aspirated'}):</strong>{' '}
-                Komponen <strong>Turbo Size</strong> otomatis dinonaktifkan karena regulasi mesin saat ini tanpa turbocharger.
+              <div className="rm-rd-notice is-info">
+                <span>
+                  <strong className="rm-text-blue">Regulasi Aspirasi ({regulations?.engineAspiration || 'Naturally Aspirated'}):</strong>{' '}
+                  Pilihan <strong>Turbocharger</strong> otomatis dinonaktifkan karena regulasi mesin saat ini tanpa turbocharger.
+                </span>
               </div>
             )}
 
-            <SubComponentControl
-              subId="intakeSize"
-              label="Intake Size (Airbox Plenum)"
-              hint="Mengatur volume udara masuk ke ruang bakar (HP meningkat, bobot naik ringan & suhu kerja naik)."
-              committedValue={committedDesign.engine.intakeSize}
-              draftValue={draftDesign.engine.intakeSize}
-              allowance={allowances.intakeSize}
+            <PartSelectorSection
+              title="1. Intake Manifold"
+              catalog={ENGINE_INTAKE_PARTS}
+              selectedId={draftDesign.engine.intakeType}
+              committedId={committedDesign.engine.intakeType}
               disabled={isDeptBusy || !isFactory}
-              teamBudget={activeTeam.budget ?? 0}
-              onChange={(val) => updateDeptField('engine', 'intakeSize', val)}
-              onDetune={handleDetuneSub}
+              onSelect={(id) => updateDeptField('engine', 'intakeType', id)}
             />
 
-            <SubComponentControl
-              subId="turboSize"
-              label="Turbo Size (Compressor Wheel)"
-              hint={
-                draftEval.engineTelemetry?.turboEnabled ?? isTurboAllowedByRegulations(regulations)
-                  ? 'Memompa tekanan boost & tenaga puncak (HP), namun menaikkan suhu operasi (°C) serta bobot mesin.'
-                  : 'NONAKTIF — Regulasi Naturally Aspirated / Electric tidak menggunakan turbocharger.'
-              }
-              committedValue={committedDesign.engine.turboSize}
-              draftValue={draftDesign.engine.turboSize}
-              allowance={allowances.turboSize}
+            <PartSelectorSection
+              title="2. Ruang Bakar (Bore / Stroke)"
+              catalog={ENGINE_COMBUSTION_PARTS}
+              selectedId={draftDesign.engine.combustionType}
+              committedId={committedDesign.engine.combustionType}
+              disabled={isDeptBusy || !isFactory}
+              onSelect={(id) => updateDeptField('engine', 'combustionType', id)}
+            />
+
+            <PartSelectorSection
+              title="3. Turbocharger"
+              catalog={ENGINE_TURBO_PARTS}
+              selectedId={draftDesign.engine.turboType}
+              committedId={committedDesign.engine.turboType}
               disabled={
                 isDeptBusy ||
                 !isFactory ||
                 !(draftEval.engineTelemetry?.turboEnabled ?? isTurboAllowedByRegulations(regulations))
               }
-              teamBudget={activeTeam.budget ?? 0}
-              onChange={(val) => updateDeptField('engine', 'turboSize', val)}
-              onDetune={handleDetuneSub}
+              onSelect={(id) => updateDeptField('engine', 'turboType', id)}
             />
 
-            <SubComponentControl
-              subId="exhaustHeader"
-              label="Header Exhaust (Inconel)"
-              hint="Pipa pembuangan ringan berkinerja tinggi: mengurangi bobot mesin (kg), menurunkan suhu (°C), dan menjaga reliabilitas."
-              committedValue={committedDesign.engine.exhaustHeader}
-              draftValue={draftDesign.engine.exhaustHeader}
-              allowance={allowances.exhaustHeader}
+            <PartSelectorSection
+              title="4. Exhaust Header"
+              catalog={ENGINE_EXHAUST_PARTS}
+              selectedId={draftDesign.engine.exhaustType}
+              committedId={committedDesign.engine.exhaustType}
               disabled={isDeptBusy || !isFactory}
-              teamBudget={activeTeam.budget ?? 0}
-              onChange={(val) => updateDeptField('engine', 'exhaustHeader', val)}
-              onDetune={handleDetuneSub}
+              onSelect={(id) => updateDeptField('engine', 'exhaustType', id)}
             />
 
-            {/* Engine Physical Telemetry Bar */}
+            {/* Engine Physical Telemetry Bar (No Volume Bars) */}
             {(() => {
               const comTel = committedEval.engineTelemetry;
               const drfTel = draftEval.engineTelemetry;
               if (!comTel || !drfTel) return null;
               return (
-                <div
-                  style={{
-                    background: 'var(--clr-bg-elevated)',
-                    border: '1px solid var(--clr-border-subtle)',
-                    borderRadius: 'var(--rm-radius-sharp)',
-                    padding: '12px',
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 160px), 1fr))',
-                    gap: '10px',
-                  }}
-                >
-                  <div>
-                    <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)' }}>Output Tenaga</div>
-                    <div className="rm-text-yellow" style={{ fontSize: '14px', fontWeight: 800, fontFeatureSettings: "'tnum' 1" }}>
+                <div className="rm-rd-telemetry-strip">
+                  <div className="rm-rd-telemetry-cell">
+                    <div className="rm-rd-telemetry-label">Output Tenaga</div>
+                    <div className="rm-rd-telemetry-value rm-text-yellow">
                       {comTel.horsepower} → {drfTel.horsepower} HP
                     </div>
                   </div>
-                  <div>
-                    <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)' }}>Bobot Unit Tenaga</div>
-                    <div style={{ fontSize: '14px', fontWeight: 800, color: 'var(--clr-heading)', fontFeatureSettings: "'tnum' 1" }}>
+                  <div className="rm-rd-telemetry-cell">
+                    <div className="rm-rd-telemetry-label">Bobot Unit Tenaga</div>
+                    <div className="rm-rd-telemetry-value">
                       {comTel.engineWeightKg} → {drfTel.engineWeightKg} kg
                       {drfTel.chassisWeightDelta !== 0 && (
                         <span className={drfTel.chassisWeightDelta > 0 ? 'rm-text-green' : 'rm-text-red'} style={{ fontSize: '11px', marginLeft: '6px' }}>
@@ -904,18 +1167,22 @@ export default function RdWorkbenchTab({
                       )}
                     </div>
                   </div>
-                  <div>
-                    <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)' }}>Suhu Operasi &amp; Reliabilitas</div>
-                    <div
-                      className={drfTel.operatingTempC >= 106 ? 'rm-text-red' : 'rm-text-green'}
-                      style={{ fontSize: '14px', fontWeight: 800, fontFeatureSettings: "'tnum' 1" }}
-                    >
+                  <div className="rm-rd-telemetry-cell">
+                    <div className="rm-rd-telemetry-label">Respon Tikungan</div>
+                    <div className="rm-rd-telemetry-value rm-text-blue">
+                      {comTel.responseScore} → {drfTel.responseScore}
+                    </div>
+                  </div>
+                  <div className="rm-rd-telemetry-cell">
+                    <div className="rm-rd-telemetry-label">Kemampuan Lurusan</div>
+                    <div className="rm-rd-telemetry-value rm-text-purple">
+                      {comTel.straightSpeedScore} → {drfTel.straightSpeedScore}
+                    </div>
+                  </div>
+                  <div className="rm-rd-telemetry-cell">
+                    <div className="rm-rd-telemetry-label">Suhu Operasi</div>
+                    <div className={`rm-rd-telemetry-value ${drfTel.operatingTempC >= 106 ? 'rm-text-red' : 'rm-text-green'}`}>
                       {comTel.operatingTempC}°C → {drfTel.operatingTempC}°C
-                      {drfTel.reliabilityTempDelta !== 0 && (
-                        <span style={{ fontSize: '11px', marginLeft: '6px' }}>
-                          (Rel {drfTel.reliabilityTempDelta > 0 ? `+${drfTel.reliabilityTempDelta}` : drfTel.reliabilityTempDelta})
-                        </span>
-                      )}
                     </div>
                   </div>
                 </div>
@@ -924,46 +1191,164 @@ export default function RdWorkbenchTab({
           </div>
         )}
 
-        {/* RELIABILITY WORKBENCH */}
+        {/* RELIABILITY WORKBENCH (Select Part System - Cooling, Lubrication, Internal Forging) */}
         {selectedDept === 'reliability' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            <SubComponentControl
-              subId="coolingDurability"
-              label="Pendinginan & Ketahanan Mekanis"
-              hint={`Margin Pendinginan Sidepod saat ini: ${draftEval.handlingProfile.coolingMargin >= 0 ? `+${draftEval.handlingProfile.coolingMargin}` : draftEval.handlingProfile.coolingMargin}`}
-              committedValue={committedDesign.reliability.coolingDurability}
-              draftValue={draftDesign.reliability.coolingDurability}
-              allowance={allowances.coolingDurability}
-              disabled={isDeptBusy}
-              teamBudget={activeTeam.budget ?? 0}
-              onChange={(val) => updateDeptField('reliability', 'coolingDurability', val)}
-              onDetune={handleDetuneSub}
-            />
-          </div>
-        )}
-
-        {/* SYSTEM WORKBENCH (Engine Mapping & Energy Mapping) */}
-        {selectedDept === 'system' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            {!(draftEval.systemTelemetry?.ersEnabled ?? isErsAllowedByRegulations(regulations)) && (
-              <div
-                style={{
-                  background: 'var(--clr-bg-elevated)',
-                  border: '1px solid var(--clr-status-blue)',
-                  borderRadius: 'var(--rm-radius-sharp)',
-                  padding: '10px 12px',
-                  fontSize: '12px',
-                  color: 'var(--clr-text-secondary)',
-                }}
-              >
-                <strong className="rm-text-blue">Regulasi Hybrid ({regulations?.ersHybridSystem || 'Pure ICE'}):</strong>{' '}
-                Komponen <strong>Energy Mapping (ERS)</strong> otomatis dinonaktifkan karena regulasi saat ini tidak memakai sistem hybrid MGU-K.
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            {!isFactory && (
+              <div className="rm-rd-notice is-warning">
+                <span>
+                  Tim Privateer mengadopsi paket Cooling, Dry Sump Oil, dan Internal Forging dari Pabrikan melalui <strong>Supply Market</strong>.
+                </span>
+                <button
+                  type="button"
+                  className="rm-btn rm-btn-outline"
+                  onClick={() => openSupplyMarketFor('reliability', 'coolingDurability')}
+                  style={{ padding: '5px 10px', fontSize: '11px', whiteSpace: 'nowrap' }}
+                >
+                  Cari Paket di Supply Market
+                </button>
               </div>
             )}
 
+            <PartSelectorSection
+              title="1. Cooling System (Radiator & Intercooler)"
+              catalog={RELIABILITY_COOLING_PARTS}
+              selectedId={draftDesign.reliability.coolingType}
+              committedId={committedDesign.reliability.coolingType}
+              disabled={isDeptBusy || !isFactory}
+              onSelect={(id) => updateDeptField('reliability', 'coolingType', id)}
+            />
+
+            <PartSelectorSection
+              title="2. Dry Sump Lubrication (Sistem Sirkulasi & Pompa Oli)"
+              catalog={RELIABILITY_OIL_PARTS}
+              selectedId={draftDesign.reliability.lubricationType}
+              committedId={committedDesign.reliability.lubricationType}
+              disabled={isDeptBusy || !isFactory}
+              onSelect={(id) => updateDeptField('reliability', 'lubricationType', id)}
+            />
+
+            <PartSelectorSection
+              title="3. Internal Forging & Tolerance (Piston & Conrod)"
+              catalog={RELIABILITY_FORGING_PARTS}
+              selectedId={draftDesign.reliability.forgingType}
+              committedId={committedDesign.reliability.forgingType}
+              disabled={isDeptBusy || !isFactory}
+              onSelect={(id) => updateDeptField('reliability', 'forgingType', id)}
+            />
+
+            {/* Reliability Physical Telemetry Bar */}
+            {(() => {
+              const drfRel = draftEval.reliabilityTelemetry;
+              const drfEng = draftEval.engineTelemetry;
+              if (!drfRel || !drfEng) return null;
+              const dnfPct = Math.round((drfRel.partMechDnfDelta || 0) * 100);
+              return (
+                <div className="rm-rd-telemetry-strip">
+                  <div className="rm-rd-telemetry-cell">
+                    <div className="rm-rd-telemetry-label">Margin Pendinginan</div>
+                    <div className={`rm-rd-telemetry-value ${draftEval.handlingProfile.coolingMargin >= 0 ? 'rm-text-green' : 'rm-text-red'}`}>
+                      {draftEval.handlingProfile.coolingMargin >= 0
+                        ? `+${draftEval.handlingProfile.coolingMargin}`
+                        : draftEval.handlingProfile.coolingMargin}
+                    </div>
+                  </div>
+                  <div className="rm-rd-telemetry-cell">
+                    <div className="rm-rd-telemetry-label">Proteksi Oli High-G</div>
+                    <div className="rm-rd-telemetry-value rm-text-blue">
+                      {drfRel.highGProtection}
+                    </div>
+                  </div>
+                  <div className="rm-rd-telemetry-cell">
+                    <div className="rm-rd-telemetry-label">Suhu Operasi Mesin</div>
+                    <div className={`rm-rd-telemetry-value ${drfEng.operatingTempC >= 106 ? 'rm-text-red' : 'rm-text-green'}`}>
+                      {drfEng.operatingTempC}°C
+                    </div>
+                  </div>
+                  <div className="rm-rd-telemetry-cell">
+                    <div className="rm-rd-telemetry-label">Modifikasi Risiko DNF</div>
+                    <div className={`rm-rd-telemetry-value ${dnfPct <= 0 ? 'rm-text-green' : 'rm-text-red'}`}>
+                      {dnfPct >= 0 ? `+${dnfPct}` : dnfPct}%
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
+          </div>
+        )}
+
+        {/* SYSTEM WORKBENCH (Hardware Select-Parts + Engine/Energy Mapping) */}
+        {selectedDept === 'system' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            {!(draftEval.systemTelemetry?.ersEnabled ?? isErsAllowedByRegulations(regulations)) && (
+              <div className="rm-rd-notice is-info">
+                <span>
+                  <strong className="rm-text-blue">Regulasi Hybrid ({regulations?.ersHybridSystem || 'Pure ICE'}):</strong>{' '}
+                  Komponen <strong>Battery Pack, Motor ERS &amp; Energy Mapping</strong> otomatis dinonaktifkan karena regulasi saat ini tidak memakai sistem hybrid MGU-K.
+                </span>
+              </div>
+            )}
+
+            {!isFactory && (
+              <div className="rm-rd-notice is-warning">
+                <span>
+                  Tim Privateer membeli paket Battery Pack, Motor ERS, dan Gearbox dari Pabrikan melalui <strong>Supply Market</strong>.
+                </span>
+                <button
+                  type="button"
+                  className="rm-btn rm-btn-outline"
+                  onClick={() => openSupplyMarketFor('system', 'energyMapping')}
+                  style={{ padding: '5px 10px', fontSize: '11px', whiteSpace: 'nowrap' }}
+                >
+                  Buka Supply Market
+                </button>
+              </div>
+            )}
+
+            <PartSelectorSection
+              title="1. Energy Store / Battery Pack"
+              catalog={SYSTEM_BATTERY_PARTS}
+              selectedId={draftDesign.system.batteryType}
+              committedId={committedDesign.system.batteryType}
+              disabled={
+                isDeptBusy ||
+                !isFactory ||
+                !(draftEval.systemTelemetry?.ersEnabled ?? isErsAllowedByRegulations(regulations))
+              }
+              onSelect={(id) => updateDeptField('system', 'batteryType', id)}
+            />
+
+            <PartSelectorSection
+              title={
+                regulations?.overtakeSystem?.includes('Push-to-Pass')
+                  ? '2. Push-to-Pass / Motor Unit (Adaptif Regulasi)'
+                  : regulations?.engineLayout === 'Electric' || regulations?.engineFormula?.includes('Electric')
+                  ? '2. Drive Motor Winding (Full EV)'
+                  : '2. KERS / MGU-K Motor Unit'
+              }
+              catalog={SYSTEM_MOTOR_PARTS}
+              selectedId={draftDesign.system.motorType}
+              committedId={committedDesign.system.motorType}
+              disabled={
+                isDeptBusy ||
+                !isFactory ||
+                !(draftEval.systemTelemetry?.ersEnabled ?? isErsAllowedByRegulations(regulations))
+              }
+              onSelect={(id) => updateDeptField('system', 'motorType', id)}
+            />
+
+            <PartSelectorSection
+              title="3. Gearbox Casing & Differential (Transmisi & E-Diff)"
+              catalog={SYSTEM_GEARBOX_PARTS}
+              selectedId={draftDesign.system.gearboxType}
+              committedId={committedDesign.system.gearboxType}
+              disabled={isDeptBusy || !isFactory}
+              onSelect={(id) => updateDeptField('system', 'gearboxType', id)}
+            />
+
             <SubComponentControl
               subId="engineMapping"
-              label="ECU Engine Mapping (Push / Balance / Save)"
+              label="4a. SECU Engine Mapping (Push / Balance / Save)"
               hint="Mengkalibrasi efisiensi peta ECU saat Push (kecepatan), Balance (konsistensi), dan Save (hemat ban & ketahanan)."
               committedValue={committedDesign.system.engineMapping}
               draftValue={draftDesign.system.engineMapping}
@@ -976,7 +1361,7 @@ export default function RdWorkbenchTab({
 
             <SubComponentControl
               subId="energyMapping"
-              label="ERS Energy Mapping (Harvest / Balance / Deploy)"
+              label="4b. SECU Energy Mapping (Harvest / Balance / Deploy)"
               hint={
                 draftEval.systemTelemetry?.ersEnabled ?? isErsAllowedByRegulations(regulations)
                   ? 'Mengkalibrasi penyaluran daya baterai saat Deploy serta kecepatan pengisian saat Harvest / Balance.'
@@ -1064,41 +1449,32 @@ export default function RdWorkbenchTab({
           <DesignDiagnosisCard diagnosis={designDiagnosis} healthAudit={healthAudit} />
         </div>
 
-        {/* Dynamic Apply R&D Bar */}
-        <div
-          style={{
-            marginTop: '16px',
-            paddingTop: '14px',
-            borderTop: '1px solid var(--clr-border-subtle)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '10px',
-          }}
-        >
+        {/* Dynamic Sticky Apply R&D Dock */}
+        <div className={`rm-rd-apply-dock${quote.ok ? ' has-changes' : ''}`}>
           {quote.ok ? (
             <>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 150px), 1fr))', gap: '8px' }}>
-                <div style={{ background: 'var(--clr-bg-elevated)', padding: '8px 10px', borderRadius: 'var(--rm-radius-sharp)' }}>
-                  <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)' }}>Estimasi Biaya</div>
-                  <div className="rm-text-yellow" style={{ fontSize: '15px', fontWeight: 800, fontFeatureSettings: "'tnum' 1" }}>
+              <div className="rm-rd-telemetry-strip">
+                <div className="rm-rd-telemetry-cell">
+                  <div className="rm-rd-telemetry-label">Estimasi Biaya</div>
+                  <div className="rm-rd-telemetry-value rm-text-yellow">
                     {formatCompactCurrency(quote.cost)}
                   </div>
                 </div>
-                <div style={{ background: 'var(--clr-bg-elevated)', padding: '8px 10px', borderRadius: 'var(--rm-radius-sharp)' }}>
-                  <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)' }}>Durasi Riset</div>
-                  <div className="rm-text-blue" style={{ fontSize: '15px', fontWeight: 800, fontFeatureSettings: "'tnum' 1" }}>
+                <div className="rm-rd-telemetry-cell">
+                  <div className="rm-rd-telemetry-label">Durasi Riset</div>
+                  <div className="rm-rd-telemetry-value rm-text-blue">
                     {quote.durationRaces} Seri GP (Maks {MAX_RD_DURATION_RACES})
                   </div>
                 </div>
-                <div style={{ background: 'var(--clr-bg-elevated)', padding: '8px 10px', borderRadius: 'var(--rm-radius-sharp)' }}>
-                  <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)' }}>Sukses Korelasi</div>
-                  <div className="rm-text-green" style={{ fontSize: '15px', fontWeight: 800, fontFeatureSettings: "'tnum' 1" }}>
+                <div className="rm-rd-telemetry-cell">
+                  <div className="rm-rd-telemetry-label">Sukses Korelasi</div>
+                  <div className="rm-rd-telemetry-value rm-text-green">
                     {Math.round(quote.correlationSuccessRate * 100)}%
                   </div>
                 </div>
-                <div style={{ background: 'var(--clr-bg-elevated)', padding: '8px 10px', borderRadius: 'var(--rm-radius-sharp)' }}>
-                  <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)' }}>Nilai Dominan</div>
-                  <div style={{ fontSize: '15px', fontWeight: 800, color: 'var(--clr-heading)', fontFeatureSettings: "'tnum' 1" }}>
+                <div className="rm-rd-telemetry-cell">
+                  <div className="rm-rd-telemetry-label">Nilai Dominan</div>
+                  <div className="rm-rd-telemetry-value">
                     {quote.currentDominantStat} → {quote.projectedDominantStat}{' '}
                     {quote.dominantDelta !== 0 && (
                       <span className={quote.dominantDelta > 0 ? 'rm-text-green' : 'rm-text-red'}>
@@ -1110,24 +1486,17 @@ export default function RdWorkbenchTab({
               </div>
 
               {quote.entersGreyArea && (
-                <div
-                  style={{
-                    background: 'rgba(239, 68, 68, 0.12)',
-                    border: '1px solid var(--clr-status-red)',
-                    borderRadius: 'var(--rm-radius-sharp)',
-                    padding: '10px 12px',
-                    fontSize: '12px',
-                    color: 'var(--clr-text-primary)',
-                  }}
-                >
-                  <strong className="rm-text-red">PERINGATAN GREY AREA FIA:</strong> Target desain melewati batas allowance pada{' '}
-                  <strong>
-                    {quote.departmentViolations
-                      .map((v) => `${v.label} (${formatSubsystemDelta(v.subId, v.allowance, v.currentLevel)})`)
-                      .join(', ')}
-                  </strong>
-                  . Proyeksi risiko razia pasca-GP naik menjadi{' '}
-                  <strong>{Math.round((quote.projectedEval.estimatedDetectionProb || 0) * 100)}%</strong>.
+                <div className="rm-rd-notice is-danger">
+                  <span>
+                    <strong className="rm-text-red">PERINGATAN GREY AREA FIA:</strong> Target desain melewati batas allowance pada{' '}
+                    <strong>
+                      {quote.departmentViolations
+                        .map((v) => `${v.label} (${formatSubsystemDelta(v.subId, v.allowance, v.currentLevel)})`)
+                        .join(', ')}
+                    </strong>
+                    . Proyeksi risiko razia pasca-GP naik menjadi{' '}
+                    <strong>{Math.round((quote.projectedEval.estimatedDetectionProb || 0) * 100)}%</strong>.
+                  </span>
                 </div>
               )}
             </>

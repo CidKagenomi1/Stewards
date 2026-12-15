@@ -28,6 +28,8 @@ import {
   diagnoseCarDesignHealth,
   diagnoseCarDesignChange,
   evaluateDesignSynergies,
+  getActiveAeroRegulationMode,
+  getAeroActiveModeCatalog,
 } from '../src/engine/rdDesignEngine.js';
 import {
   createDesignRdProject,
@@ -952,5 +954,265 @@ describe('rdDesignEngine', () => {
     assert.equal(posterSpec.departmentLabel, 'SISTEM (ECU & ENERGY)');
     assert.ok(posterSpec.archetype && posterSpec.archetype.length > 0);
     assert.ok(posterSpec.systemRating > 0);
+  });
+
+  it('evaluates Engine & Reliability Select-Part trade-offs across weight, response, straight speed, temp, and mechanical risk', () => {
+    const base = createCarDesignFromPerformance({ engine: 82, aero: 82, reliability: 82, chassis: 82 });
+
+    // Top-speed heavy combo: Stage 3 + Overbore + Wide Long Turbo + Aero-Routed
+    const straightSpec = {
+      ...base,
+      engine: {
+        ...base.engine,
+        intakeType: 'stage3',
+        combustionType: 'overbore',
+        turboType: 'wide_long_turbo',
+        exhaustType: 'aero_routed',
+      },
+    };
+    const straightEval = evaluateCarDesign(straightSpec, INITIAL_REGULATIONS);
+
+    // Light agile corner-exit combo: Stage 1 + Overstroke + Short Turbo + Short/Log
+    const agileSpec = {
+      ...base,
+      engine: {
+        ...base.engine,
+        intakeType: 'stage1',
+        combustionType: 'overstroke',
+        turboType: 'short_turbo',
+        exhaustType: 'short_log',
+      },
+    };
+    const agileEval = evaluateCarDesign(agileSpec, INITIAL_REGULATIONS);
+
+    assert.ok(straightEval.engineTelemetry.horsepower > agileEval.engineTelemetry.horsepower);
+    assert.ok(straightEval.engineTelemetry.straightSpeedScore > agileEval.engineTelemetry.straightSpeedScore);
+    assert.ok(agileEval.engineTelemetry.responseScore > straightEval.engineTelemetry.responseScore);
+    assert.ok(agileEval.engineTelemetry.engineWeightKg < straightEval.engineTelemetry.engineWeightKg);
+    assert.ok(straightEval.engineTelemetry.operatingTempC > agileEval.engineTelemetry.operatingTempC);
+
+    // Reliability Select-Part trade-offs: Compact + Low-Drag Oil + Lightweight Race vs Heavy-Duty + High-Pressure + Reinforced
+    const fragileRel = {
+      ...straightSpec,
+      reliability: {
+        ...base.reliability,
+        coolingType: 'compact',
+        lubricationType: 'low_drag',
+        forgingType: 'lightweight_race',
+      },
+    };
+    const enduranceRel = {
+      ...straightSpec,
+      reliability: {
+        ...base.reliability,
+        coolingType: 'heavy_duty',
+        lubricationType: 'high_pressure',
+        forgingType: 'reinforced_endurance',
+      },
+    };
+    const fragileEval = evaluateCarDesign(fragileRel, INITIAL_REGULATIONS);
+    const enduranceEval = evaluateCarDesign(enduranceRel, INITIAL_REGULATIONS);
+
+    assert.ok(enduranceEval.dominantStats.reliability > fragileEval.dominantStats.reliability);
+    assert.ok(enduranceEval.engineTelemetry.operatingTempC < fragileEval.engineTelemetry.operatingTempC);
+    assert.ok(fragileEval.engineTelemetry.horsepower > enduranceEval.engineTelemetry.horsepower);
+    assert.ok(fragileEval.dominantStats.aero > enduranceEval.dominantStats.aero);
+    assert.equal(enduranceEval.reliabilityTelemetry.highGProtection, 'Maksimal');
+    assert.equal(fragileEval.reliabilityTelemetry.highGProtection, 'Tipis');
+
+    // Quote R&D project for changing Engine / Reliability parts without slider deltas
+    const factoryTeam = {
+      id: 'team_parts_quote',
+      name: 'Parts Factory',
+      tier: 'Factory',
+      budget: 100_000_000,
+      performance: { engine: 82, aero: 82, reliability: 82, chassis: 82 },
+      carDesign: base,
+    };
+    const engineQuote = quoteDesignRdProject(factoryTeam, 'engine', straightSpec.engine, INITIAL_REGULATIONS);
+    assert.equal(engineQuote.ok, true);
+    assert.ok(engineQuote.philosophyChanges.length >= 4);
+
+    const relQuote = quoteDesignRdProject(factoryTeam, 'reliability', enduranceRel.reliability, INITIAL_REGULATIONS);
+    assert.equal(relQuote.ok, true);
+    assert.ok(relQuote.philosophyChanges.length >= 2);
+  });
+
+  it('evaluates Venturi Tunnel, regulation-adaptive DRS/Active Aero, and Chassis/System Select-Part trade-offs', () => {
+    const base = createCarDesignFromPerformance({ engine: 82, aero: 82, reliability: 82, chassis: 82 });
+
+    // Regulation mode detection & catalog adaptation
+    assert.equal(getActiveAeroRegulationMode(INITIAL_REGULATIONS), 'drs');
+    assert.equal(
+      getActiveAeroRegulationMode({
+        ...INITIAL_REGULATIONS,
+        aeroActiveWings: 'Active Aerodynamics Bebas (Depan & Belakang Dinamis)',
+      }),
+      'active_aero'
+    );
+    const staticRegs = {
+      ...INITIAL_REGULATIONS,
+      aeroActiveWings: 'Dilarang Sayap Bergerak (Statis)',
+      overtakeSystem: 'Pure Racing (Tanpa Bantuan)',
+    };
+    assert.equal(getActiveAeroRegulationMode(staticRegs), 'disabled');
+    assert.match(getAeroActiveModeCatalog(staticRegs).aggressive_flap.label, /Terkunci/i);
+
+    // Aggressive Venturi + Extreme Stall vs High-Clearance + Compact Flap
+    const deepVenturiDesign = {
+      ...base,
+      aero: {
+        ...base.aero,
+        venturiType: 'aggressive_venturi',
+        activeAeroMode: 'aggressive_flap',
+      },
+    };
+    const highFloorDesign = {
+      ...base,
+      aero: {
+        ...base.aero,
+        venturiType: 'high_clearance_floor',
+        activeAeroMode: 'conservative_flap',
+      },
+    };
+    const deepEval = evaluateCarDesign(deepVenturiDesign, INITIAL_REGULATIONS);
+    const highEval = evaluateCarDesign(highFloorDesign, INITIAL_REGULATIONS);
+
+    assert.ok(deepEval.handlingProfile.porpoisingRisk > highEval.handlingProfile.porpoisingRisk);
+    assert.ok(deepEval.engineTelemetry.straightSpeedScore > highEval.engineTelemetry.straightSpeedScore);
+    assert.equal(deepEval.aeroTelemetry.kerbTolerance, 'Rentan');
+    assert.equal(highEval.aeroTelemetry.kerbTolerance, 'Tinggi');
+    assert.ok(deepEval.aeroTelemetry.vortexIntensity > highEval.aeroTelemetry.vortexIntensity);
+
+    // Under static wing rules, changing activeAeroMode is locked & rejected cleanly
+    const factoryTeam = {
+      id: 'team_aero_chassis_sys',
+      name: 'Aero System Works',
+      tier: 'Factory',
+      budget: 120_000_000,
+      performance: { engine: 82, aero: 82, reliability: 82, chassis: 82 },
+      carDesign: base,
+    };
+    const staticLockedQuote = quoteDesignRdProject(
+      factoryTeam,
+      'aero',
+      { activeAeroMode: 'aggressive_flap' },
+      staticRegs
+    );
+    assert.equal(staticLockedQuote.ok, false);
+
+    const aeroDrsQuote = quoteDesignRdProject(
+      factoryTeam,
+      'aero',
+      { venturiType: 'aggressive_venturi', activeAeroMode: 'aggressive_flap' },
+      INITIAL_REGULATIONS
+    );
+    assert.equal(aeroDrsQuote.ok, true);
+    assert.ok(aeroDrsQuote.philosophyChanges.length >= 2);
+
+    // Track Match: bumpy street circuit punishes deep venturi & favors high clearance
+    const bumpyStreet = { id: 'monaco_test', name: 'Monaco Street', category: 'Street', distanceKm: 3.3 };
+    const fastTrack = { id: 'monza_test', name: 'Monza GP', category: 'High-Speed', distanceKm: 5.79 };
+    const deepBumpyMatch = evaluateTrackMatch(
+      { ...factoryTeam, carDesign: deepVenturiDesign },
+      bumpyStreet,
+      INITIAL_REGULATIONS
+    );
+    const highBumpyMatch = evaluateTrackMatch(
+      { ...factoryTeam, carDesign: highFloorDesign },
+      bumpyStreet,
+      INITIAL_REGULATIONS
+    );
+    const deepFastMatch = evaluateTrackMatch(
+      { ...factoryTeam, carDesign: deepVenturiDesign },
+      fastTrack,
+      INITIAL_REGULATIONS
+    );
+    assert.ok(highBumpyMatch.effectiveCarScoreDelta > deepBumpyMatch.effectiveCarScoreDelta);
+    assert.ok(deepFastMatch.effectiveCarScoreDelta > deepBumpyMatch.effectiveCarScoreDelta);
+
+    // Chassis + System Select-Part trade-offs & quotes
+    const agileChassisSys = {
+      ...base,
+      chassis: {
+        ...base.chassis,
+        suspensionType: 'anti_dive',
+        brakeType: 'sprint_rotors',
+        ballastType: 'front_biased',
+      },
+      system: {
+        ...base.system,
+        batteryType: 'sprint_cell',
+        motorType: 'harvest_winding',
+        gearboxType: 'carbon_ultralight',
+      },
+    };
+    const agileSysEval = evaluateCarDesign(agileChassisSys, INITIAL_REGULATIONS);
+    const baseEval = evaluateCarDesign(base, INITIAL_REGULATIONS);
+    assert.ok(agileSysEval.engineTelemetry.responseScore > baseEval.engineTelemetry.responseScore);
+    assert.ok(agileSysEval.engineTelemetry.engineWeightKg < baseEval.engineTelemetry.engineWeightKg);
+    assert.ok(agileSysEval.chassisTelemetry.partTyreWearDelta > baseEval.chassisTelemetry.partTyreWearDelta);
+    assert.ok(
+      agileSysEval.systemTelemetry.energyMap.harvest.batteryGain >
+        baseEval.systemTelemetry.energyMap.harvest.batteryGain
+    );
+
+    const chassisQuote = quoteDesignRdProject(
+      factoryTeam,
+      'chassis',
+      agileChassisSys.chassis,
+      INITIAL_REGULATIONS
+    );
+    assert.equal(chassisQuote.ok, true);
+    assert.equal(chassisQuote.philosophyChanges.length, 3);
+
+    const systemQuote = quoteDesignRdProject(
+      factoryTeam,
+      'system',
+      agileChassisSys.system,
+      INITIAL_REGULATIONS
+    );
+    assert.equal(systemQuote.ok, true);
+    assert.equal(systemQuote.philosophyChanges.length, 3);
+
+    // Supply Market philosophyOverride exposure for Aero, Chassis & System parts
+    const privateerTeam = {
+      id: 'team_priv_market',
+      name: 'Privateer Test',
+      tier: 'Privateer',
+      budget: 90_000_000,
+      performance: { engine: 78, aero: 78, reliability: 78, chassis: 78 },
+      carDesign: base,
+    };
+    const fwOffers = getCustomerSubsystemCatalog(INITIAL_TEAMS, 'frontWingAngle', privateerTeam, INITIAL_REGULATIONS);
+    assert.ok(fwOffers.length > 0);
+    assert.ok(fwOffers.some((o) => Boolean(o.philosophyOverride?.venturiType)));
+
+    const rwDrsOffers = getCustomerSubsystemCatalog(INITIAL_TEAMS, 'rearWingAngle', privateerTeam, INITIAL_REGULATIONS);
+    assert.ok(rwDrsOffers.some((o) => Boolean(o.philosophyOverride?.activeAeroMode)));
+
+    const rwStaticOffers = getCustomerSubsystemCatalog(INITIAL_TEAMS, 'rearWingAngle', privateerTeam, staticRegs);
+    assert.ok(rwStaticOffers.every((o) => o.philosophyOverride?.activeAeroMode === undefined));
+
+    const rhOffers = getCustomerSubsystemCatalog(INITIAL_TEAMS, 'rideHeight', privateerTeam, INITIAL_REGULATIONS);
+    assert.ok(rhOffers.some((o) => Boolean(o.philosophyOverride?.suspensionType && o.philosophyOverride?.brakeType && o.philosophyOverride?.ballastType)));
+
+    const engMapOffers = getCustomerSubsystemCatalog(INITIAL_TEAMS, 'engineMapping', privateerTeam, INITIAL_REGULATIONS);
+    assert.ok(engMapOffers.some((o) => Boolean(o.philosophyOverride?.gearboxType)));
+
+    const ersMapOffers = getCustomerSubsystemCatalog(INITIAL_TEAMS, 'energyMapping', privateerTeam, INITIAL_REGULATIONS);
+    assert.ok(ersMapOffers.some((o) => Boolean(o.philosophyOverride?.batteryType && o.philosophyOverride?.motorType)));
+
+    // Poster telemetry spec includes Venturi, Active Aero, Chassis & System part labels
+    const posterSpec = buildUpgradePosterSpec({
+      team: { ...factoryTeam, carDesign: agileChassisSys },
+      report: { department: 'aero', label: 'Venturi & DRS Upgrade', previousStat: 82, nextStat: 85, actualGain: 3 },
+      regulations: INITIAL_REGULATIONS,
+      season: 2,
+    });
+    assert.ok(posterSpec.telemetry.venturiLabel);
+    assert.ok(posterSpec.telemetry.activeAeroLabel);
+    assert.ok(posterSpec.telemetry.chassisPartsLabel);
+    assert.ok(posterSpec.telemetry.systemPartsLabel);
   });
 });

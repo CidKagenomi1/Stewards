@@ -10,6 +10,12 @@ import {
   RD_SUBSYSTEMS,
   AIRFLOW_MODES,
   SIDEPOD_DESIGNS,
+  AERO_VENTURI_PARTS,
+  getActiveAeroRegulationMode,
+  getAeroActiveModeCatalog,
+  CHASSIS_SUSPENSION_PARTS,
+  SYSTEM_GEARBOX_PARTS,
+  SYSTEM_BATTERY_PARTS,
   ensureTeamCarDesign,
   getSubsystemLevelValue,
   applySubsystemValueToCarDesign,
@@ -84,8 +90,17 @@ export default function CustomerPartsPanel({
     setPhilosophyFilter('all');
   };
 
+  const activeAeroRegMode = getActiveAeroRegulationMode(regulations);
+  const activeAeroCatalog = getAeroActiveModeCatalog(regulations);
+
   const filteredCatalog = catalog.filter((offer) => {
     if (philosophyFilter === 'all') return true;
+    if (activeSubId === 'frontWingAngle') {
+      return offer.philosophyOverride?.venturiType === philosophyFilter;
+    }
+    if (activeSubId === 'rearWingAngle') {
+      return offer.philosophyOverride?.activeAeroMode === philosophyFilter;
+    }
     if (activeSubId === 'sidepod') {
       return offer.philosophyOverride?.sidepodDesign === philosophyFilter;
     }
@@ -215,18 +230,9 @@ export default function CustomerPartsPanel({
               <button
                 key={sub.id}
                 type="button"
+                aria-pressed={isSelected}
                 onClick={() => handleSelectSub(sub.id)}
-                style={{
-                  textAlign: 'left',
-                  background: isSelected ? 'var(--clr-bg-elevated)' : 'var(--clr-bg-primary)',
-                  border: `2px solid ${isSelected ? 'var(--clr-status-blue)' : 'var(--clr-border-subtle)'}`,
-                  borderRadius: 'var(--rm-radius-sharp)',
-                  padding: '10px 12px',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '4px',
-                }}
+                className={`rm-rd-market-sub-btn${isSelected ? ' is-selected' : ''}`}
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
                   <strong style={{ fontSize: '12px', color: 'var(--clr-heading)' }}>
@@ -257,15 +263,28 @@ export default function CustomerPartsPanel({
           </h3>
           <span className="rm-tag rm-tag-info">
             Spek Anda Saat Ini: {currentSubMetric}
-            {activeSubId === 'sidepod'
+            {activeSubId === 'frontWingAngle'
+              ? ` (${AERO_VENTURI_PARTS[currentDesign.aero.venturiType]?.shortLabel || 'Balanced Venturi'})`
+              : activeSubId === 'rearWingAngle'
+              ? ` (${activeAeroRegMode === 'disabled' ? 'Sayap Statis' : activeAeroCatalog[currentDesign.aero.activeAeroMode]?.shortLabel || 'Balanced'})`
+              : activeSubId === 'sidepod'
               ? ` (${SIDEPOD_DESIGNS[currentDesign.chassis.sidepodDesign]?.label?.split(' (')[0]})`
               : activeSubId === 'chassisAirflow'
               ? ` (${currentDesign.chassis.airflowMode === 'outwash' ? 'Outwash' : 'Inwash'})`
+              : activeSubId === 'rideHeight'
+              ? ` (${CHASSIS_SUSPENSION_PARTS[currentDesign.chassis.suspensionType]?.shortLabel || 'Compliant Grip'})`
+              : activeSubId === 'engineMapping'
+              ? ` (${SYSTEM_GEARBOX_PARTS[currentDesign.system.gearboxType]?.shortLabel || 'Titanium Gearbox'})`
+              : activeSubId === 'energyMapping'
+              ? ` (${SYSTEM_BATTERY_PARTS[currentDesign.system.batteryType]?.shortLabel || 'Endurance Pack'})`
               : ''}
           </span>
         </div>
 
-        {(activeSubId === 'sidepod' || activeSubId === 'chassisAirflow') && (
+        {(activeSubId === 'sidepod' ||
+          activeSubId === 'chassisAirflow' ||
+          activeSubId === 'frontWingAngle' ||
+          (activeSubId === 'rearWingAngle' && activeAeroRegMode !== 'disabled')) && (
           <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '12px', alignItems: 'center' }}>
             <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--clr-text-muted)', marginRight: '4px' }}>
               Filter Konsep:
@@ -278,49 +297,40 @@ export default function CustomerPartsPanel({
             >
               Semua Varian ({catalog.length})
             </button>
-            {(activeSubId === 'sidepod' ? Object.values(SIDEPOD_DESIGNS) : Object.values(AIRFLOW_MODES)).map(
-              (item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  className={`rm-btn ${philosophyFilter === item.id ? 'rm-btn-primary' : 'rm-btn-outline'}`}
-                  style={{ padding: '4px 10px', fontSize: '11px' }}
-                  onClick={() => setPhilosophyFilter(item.id)}
-                >
-                  {item.label.split(' (')[0]}
-                </button>
-              )
-            )}
+            {(activeSubId === 'sidepod'
+              ? Object.values(SIDEPOD_DESIGNS)
+              : activeSubId === 'chassisAirflow'
+              ? Object.values(AIRFLOW_MODES)
+              : activeSubId === 'frontWingAngle'
+              ? Object.values(AERO_VENTURI_PARTS)
+              : Object.values(activeAeroCatalog)
+            ).map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={`rm-btn ${philosophyFilter === item.id ? 'rm-btn-primary' : 'rm-btn-outline'}`}
+                style={{ padding: '4px 10px', fontSize: '11px' }}
+                onClick={() => setPhilosophyFilter(item.id)}
+              >
+                {item.shortLabel || item.label.split(' (')[0]}
+              </button>
+            ))}
           </div>
         )}
 
         {isTurboDisabled ? (
-          <div
-            style={{
-              background: 'var(--clr-bg-elevated)',
-              border: '1px solid var(--clr-status-blue)',
-              borderRadius: 'var(--rm-radius-sharp)',
-              padding: '12px',
-              fontSize: '12px',
-              color: 'var(--clr-text-secondary)',
-            }}
-          >
-            Komponen <strong>Turbo Size</strong> tidak tersedia di Supply Market karena regulasi mesin saat ini menggunakan{' '}
-            <strong>{regulations?.engineAspiration || 'Naturally Aspirated'}</strong>.
+          <div className="rm-rd-notice is-info">
+            <span>
+              Komponen <strong>Turbo Size</strong> tidak tersedia di Supply Market karena regulasi mesin saat ini menggunakan{' '}
+              <strong>{regulations?.engineAspiration || 'Naturally Aspirated'}</strong>.
+            </span>
           </div>
         ) : isErsDisabled ? (
-          <div
-            style={{
-              background: 'var(--clr-bg-elevated)',
-              border: '1px solid var(--clr-status-blue)',
-              borderRadius: 'var(--rm-radius-sharp)',
-              padding: '12px',
-              fontSize: '12px',
-              color: 'var(--clr-text-secondary)',
-            }}
-          >
-            Komponen <strong>Energy Mapping (ERS)</strong> tidak tersedia di Supply Market karena regulasi saat ini memakai{' '}
-            <strong>{regulations?.ersHybridSystem || 'Pure ICE (Tanpa Hybrid)'}</strong>.
+          <div className="rm-rd-notice is-info">
+            <span>
+              Komponen <strong>Energy Mapping (ERS)</strong> tidak tersedia di Supply Market karena regulasi saat ini memakai{' '}
+              <strong>{regulations?.ersHybridSystem || 'Pure ICE (Tanpa Hybrid)'}</strong>.
+            </span>
           </div>
         ) : filteredCatalog.length === 0 ? (
           <div
@@ -341,12 +351,51 @@ export default function CustomerPartsPanel({
               const delta = offer.customerSpecLevel - currentSubLevel;
               const isUpgrade = delta > 0;
               const changesPhilosophy =
+                (offer.subId === 'frontWingAngle' &&
+                  Boolean(offer.philosophyOverride?.venturiType) &&
+                  offer.philosophyOverride.venturiType !== currentDesign.aero.venturiType) ||
+                (offer.subId === 'rearWingAngle' &&
+                  Boolean(offer.philosophyOverride?.activeAeroMode) &&
+                  offer.philosophyOverride.activeAeroMode !== currentDesign.aero.activeAeroMode) ||
                 (offer.subId === 'sidepod' &&
                   Boolean(offer.philosophyOverride?.sidepodDesign) &&
                   offer.philosophyOverride.sidepodDesign !== currentDesign.chassis.sidepodDesign) ||
                 (offer.subId === 'chassisAirflow' &&
                   Boolean(offer.philosophyOverride?.airflowMode) &&
-                  offer.philosophyOverride.airflowMode !== currentDesign.chassis.airflowMode);
+                  offer.philosophyOverride.airflowMode !== currentDesign.chassis.airflowMode) ||
+                (offer.subId === 'intakeSize' &&
+                  ((offer.philosophyOverride?.intakeType &&
+                    offer.philosophyOverride.intakeType !== currentDesign.engine.intakeType) ||
+                    (offer.philosophyOverride?.combustionType &&
+                      offer.philosophyOverride.combustionType !== currentDesign.engine.combustionType))) ||
+                (offer.subId === 'turboSize' &&
+                  Boolean(offer.philosophyOverride?.turboType) &&
+                  offer.philosophyOverride.turboType !== currentDesign.engine.turboType) ||
+                (offer.subId === 'exhaustHeader' &&
+                  Boolean(offer.philosophyOverride?.exhaustType) &&
+                  offer.philosophyOverride.exhaustType !== currentDesign.engine.exhaustType) ||
+                (offer.subId === 'coolingDurability' &&
+                  ((offer.philosophyOverride?.coolingType &&
+                    offer.philosophyOverride.coolingType !== currentDesign.reliability.coolingType) ||
+                    (offer.philosophyOverride?.lubricationType &&
+                      offer.philosophyOverride.lubricationType !== currentDesign.reliability.lubricationType) ||
+                    (offer.philosophyOverride?.forgingType &&
+                      offer.philosophyOverride.forgingType !== currentDesign.reliability.forgingType))) ||
+                (offer.subId === 'rideHeight' &&
+                  ((offer.philosophyOverride?.suspensionType &&
+                    offer.philosophyOverride.suspensionType !== currentDesign.chassis.suspensionType) ||
+                    (offer.philosophyOverride?.brakeType &&
+                      offer.philosophyOverride.brakeType !== currentDesign.chassis.brakeType) ||
+                    (offer.philosophyOverride?.ballastType &&
+                      offer.philosophyOverride.ballastType !== currentDesign.chassis.ballastType))) ||
+                (offer.subId === 'engineMapping' &&
+                  Boolean(offer.philosophyOverride?.gearboxType) &&
+                  offer.philosophyOverride.gearboxType !== currentDesign.system.gearboxType) ||
+                (offer.subId === 'energyMapping' &&
+                  ((offer.philosophyOverride?.batteryType &&
+                    offer.philosophyOverride.batteryType !== currentDesign.system.batteryType) ||
+                    (offer.philosophyOverride?.motorType &&
+                      offer.philosophyOverride.motorType !== currentDesign.system.motorType)));
               const subLocked = Boolean(
                 partSuppliers[activeSubId]?.contractSeason ||
                   partSuppliers[offer.department]?.contractSeason
@@ -365,18 +414,7 @@ export default function CustomerPartsPanel({
               const offerDiagnosis = diagnoseCarDesignChange(currentDesign, simulatedDesign, regulations);
 
               return (
-                <div
-                  key={offer.supplierId}
-                  style={{
-                    background: 'var(--clr-bg-elevated)',
-                    border: '1px solid var(--clr-border-subtle)',
-                    borderRadius: 'var(--rm-radius-sharp)',
-                    padding: '12px',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '10px',
-                  }}
-                >
+                <div key={offer.supplierId} className="rm-rd-market-offer">
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px', flexWrap: 'wrap' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, flex: '1 1 170px' }}>
                       <TeamLogo

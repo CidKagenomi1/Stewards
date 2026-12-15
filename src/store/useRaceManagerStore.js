@@ -41,7 +41,7 @@ export const useRaceManagerStore = create(
     }),
     {
       name: 'race_manager_save',
-      version: 19,
+      version: 22,
       partialize: (state) => {
         const { circuits: _circuits, ...rest } = state;
         return rest;
@@ -633,6 +633,112 @@ export const useRaceManagerStore = create(
                   }
                 : team
             ),
+          };
+        }
+
+        if (version < 20) {
+          nextState = {
+            ...nextState,
+            teams: (nextState.teams || []).map((team) => {
+              if (!team) return team;
+              const currentDesign = ensureTeamCarDesign(team);
+              const profile = team.tier === 'Factory' ? FACTORY_DESIGN_PROFILES[team.id] : null;
+              if (!profile || team.isOwnedByPlayer) {
+                return { ...team, carDesign: currentDesign };
+              }
+              return {
+                ...team,
+                carDesign: {
+                  ...currentDesign,
+                  engine: {
+                    ...currentDesign.engine,
+                    intakeType: profile.intakeType || currentDesign.engine.intakeType,
+                    combustionType: profile.combustionType || currentDesign.engine.combustionType,
+                    turboType: profile.turboType || currentDesign.engine.turboType,
+                    exhaustType: profile.exhaustType || currentDesign.engine.exhaustType,
+                  },
+                  reliability: {
+                    ...currentDesign.reliability,
+                    coolingType: profile.coolingType || currentDesign.reliability.coolingType,
+                    lubricationType:
+                      profile.lubricationType || currentDesign.reliability.lubricationType,
+                    forgingType: profile.forgingType || currentDesign.reliability.forgingType,
+                  },
+                },
+              };
+            }),
+          };
+        }
+
+        if (version < 21) {
+          nextState = {
+            ...nextState,
+            teams: (nextState.teams || []).map((team) => {
+              if (!team) return team;
+              const currentDesign = ensureTeamCarDesign(team);
+              const profile = team.tier === 'Factory' ? FACTORY_DESIGN_PROFILES[team.id] : null;
+              if (!profile || team.isOwnedByPlayer) {
+                return { ...team, carDesign: currentDesign };
+              }
+              return {
+                ...team,
+                carDesign: {
+                  ...currentDesign,
+                  chassis: {
+                    ...currentDesign.chassis,
+                    suspensionType: profile.suspensionType || currentDesign.chassis.suspensionType,
+                    brakeType: profile.brakeType || currentDesign.chassis.brakeType,
+                    ballastType: profile.ballastType || currentDesign.chassis.ballastType,
+                  },
+                  system: {
+                    ...currentDesign.system,
+                    batteryType: profile.batteryType || currentDesign.system.batteryType,
+                    motorType: profile.motorType || currentDesign.system.motorType,
+                    gearboxType: profile.gearboxType || currentDesign.system.gearboxType,
+                  },
+                },
+              };
+            }),
+          };
+        }
+
+        if (version < 22) {
+          nextState = {
+            ...nextState,
+            teams: (nextState.teams || []).map((team) => {
+              if (!team) return team;
+              const currentDesign = ensureTeamCarDesign(team);
+              const profile = team.tier === 'Factory' ? FACTORY_DESIGN_PROFILES[team.id] : null;
+              if (!profile || team.isOwnedByPlayer) {
+                return { ...team, carDesign: currentDesign };
+              }
+              return {
+                ...team,
+                carDesign: {
+                  ...currentDesign,
+                  aero: {
+                    ...currentDesign.aero,
+                    venturiType: profile.venturiType || currentDesign.aero.venturiType,
+                    activeAeroMode: profile.activeAeroMode || currentDesign.aero.activeAeroMode,
+                  },
+                },
+              };
+            }),
+            rdQueue: Array.isArray(nextState.rdQueue)
+              ? nextState.rdQueue.map((project) => {
+                  if (!project || project.department !== 'aero' || !project.targetDepartmentDesign) {
+                    return project;
+                  }
+                  return {
+                    ...project,
+                    targetDepartmentDesign: {
+                      venturiType: 'balanced_venturi',
+                      activeAeroMode: 'balanced_flap',
+                      ...project.targetDepartmentDesign,
+                    },
+                  };
+                })
+              : nextState.rdQueue,
           };
         }
 

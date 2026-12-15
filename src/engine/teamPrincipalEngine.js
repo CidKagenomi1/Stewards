@@ -9,6 +9,22 @@ import {
   isTurboAllowedByRegulations,
   isErsAllowedByRegulations,
   formatSubsystemMetric,
+  AERO_VENTURI_PARTS,
+  getActiveAeroRegulationMode,
+  getAeroActiveModeCatalog,
+  ENGINE_INTAKE_PARTS,
+  ENGINE_COMBUSTION_PARTS,
+  ENGINE_TURBO_PARTS,
+  ENGINE_EXHAUST_PARTS,
+  RELIABILITY_COOLING_PARTS,
+  RELIABILITY_OIL_PARTS,
+  RELIABILITY_FORGING_PARTS,
+  SYSTEM_BATTERY_PARTS,
+  SYSTEM_MOTOR_PARTS,
+  SYSTEM_GEARBOX_PARTS,
+  CHASSIS_SUSPENSION_PARTS,
+  CHASSIS_BRAKE_PARTS,
+  CHASSIS_BALLAST_PARTS,
   syncTeamLoopholesWithDesign,
   MAX_RD_DURATION_RACES,
   RD_DETUNE_COST_PER_COMPONENT,
@@ -234,7 +250,7 @@ const SIDEPOD_PHILOSOPHY_TAGS = {
   downwash: 'Downwash • All-Rounder',
 };
 
-function getSupplierPhilosophyTag(subId, supplierDesign, evalRes) {
+function getSupplierPhilosophyTag(subId, supplierDesign, regulations = {}) {
   if (subId === 'sidepod') {
     return SIDEPOD_PHILOSOPHY_TAGS[supplierDesign.chassis.sidepodDesign] || 'Downwash • All-Rounder';
   }
@@ -243,40 +259,58 @@ function getSupplierPhilosophyTag(subId, supplierDesign, evalRes) {
       ? 'Outwash • Peak Downforce'
       : 'Inwash • Stabil & Legal';
   }
-  if (subId === 'frontWingAngle' || subId === 'rearWingAngle') {
+  if (subId === 'frontWingAngle') {
+    const venturiPart = AERO_VENTURI_PARTS[supplierDesign.aero.venturiType];
     const f = supplierDesign.aero.frontWingAngle;
     const r = supplierDesign.aero.rearWingAngle;
-    if (f - r >= 2) return 'Front-Biased • Turn-In Tajam';
-    if (r - f >= 2) return 'High-Downforce Rear • Traksi';
-    return 'Balanced Aero Wing Spec';
+    const balanceTag = f - r >= 2 ? 'Turn-In Tajam' : r - f >= 2 ? 'High Front Stability' : 'Balanced Wing';
+    return `${venturiPart?.shortLabel || 'Balanced Venturi'} • ${balanceTag}`;
+  }
+  if (subId === 'rearWingAngle') {
+    const mode = getActiveAeroRegulationMode(regulations);
+    const catalog = getAeroActiveModeCatalog(regulations);
+    const flapPart = catalog[supplierDesign.aero.activeAeroMode];
+    if (mode === 'disabled') return 'Sayap Belakang Statis • Regulasi FIA';
+    return flapPart?.label || 'Standard DRS Flap';
   }
   if (subId === 'turboSize') {
-    return evalRes.engineTelemetry?.horsepower >= 920
-      ? 'High-Boost Turbo'
-      : 'Standard Hybrid Turbo';
+    const turboPart = ENGINE_TURBO_PARTS[supplierDesign.engine.turboType];
+    return turboPart ? turboPart.label : 'Standard Hybrid Turbo';
   }
   if (subId === 'exhaustHeader') {
-    return evalRes.engineTelemetry?.weightDeltaKg <= -1
-      ? 'Lightweight Inconel Exhaust'
-      : 'Balanced Thermal Exhaust';
+    const exhaustPart = ENGINE_EXHAUST_PARTS[supplierDesign.engine.exhaustType];
+    return exhaustPart ? exhaustPart.label : 'Balanced Thermal Exhaust';
   }
   if (subId === 'intakeSize') {
-    return 'High-Flow Airbox Plenum';
+    const intakePart = ENGINE_INTAKE_PARTS[supplierDesign.engine.intakeType];
+    const combPart = ENGINE_COMBUSTION_PARTS[supplierDesign.engine.combustionType];
+    return `${intakePart?.shortLabel || 'Stage 2'} • ${combPart?.shortLabel || 'Square'}`;
   }
   if (subId === 'rideHeight') {
-    return 'Ground-Effect Suspension Spec';
+    const suspPart = CHASSIS_SUSPENSION_PARTS[supplierDesign.chassis.suspensionType];
+    const brakePart = CHASSIS_BRAKE_PARTS[supplierDesign.chassis.brakeType];
+    const ballastPart = CHASSIS_BALLAST_PARTS[supplierDesign.chassis.ballastType];
+    return `${suspPart?.shortLabel || 'Compliant'} • ${brakePart?.shortLabel || 'Thermal'} • ${
+      ballastPart?.shortLabel || 'Rear-Biased'
+    }`;
   }
   if (subId === 'engineMapping') {
-    return supplierDesign.system?.engineMapping >= 85
-      ? 'Aggressive Push ECU Map'
-      : 'Balanced Eco ECU Map';
+    const gbPart = SYSTEM_GEARBOX_PARTS[supplierDesign.system.gearboxType];
+    return `${gbPart?.shortLabel || 'Titanium Gearbox'} • ${
+      supplierDesign.system?.engineMapping >= 85 ? 'Push ECU Map' : 'Balanced ECU Map'
+    }`;
   }
   if (subId === 'energyMapping') {
-    return supplierDesign.system?.energyMapping >= 85
-      ? 'High-Deploy ERS Map'
-      : 'Fast-Harvest ERS Map';
+    const batPart = SYSTEM_BATTERY_PARTS[supplierDesign.system.batteryType];
+    const motPart = SYSTEM_MOTOR_PARTS[supplierDesign.system.motorType];
+    return `${batPart?.shortLabel || 'Endurance Pack'} • ${motPart?.shortLabel || 'Deploy Winding'}`;
   }
-  return 'Endurance Cooling Package';
+  const coolPart = RELIABILITY_COOLING_PARTS[supplierDesign.reliability.coolingType];
+  const oilPart = RELIABILITY_OIL_PARTS[supplierDesign.reliability.lubricationType];
+  const forgingPart = RELIABILITY_FORGING_PARTS[supplierDesign.reliability.forgingType];
+  return `${coolPart?.shortLabel || 'Balanced'} • ${oilPart?.shortLabel || 'Standard Oil'} • ${
+    forgingPart?.shortLabel || 'Reinforced'
+  }`;
 }
 
 /**
@@ -317,13 +351,37 @@ export function getManufacturerSubsystemOffer(supplierTeam, subId, regulations =
   const cost = Math.max(minCost, Math.round(rawCost / 100_000) * 100_000);
 
   const philosophyOverride = {};
-  if (subId === 'chassisAirflow') {
+  if (subId === 'frontWingAngle') {
+    philosophyOverride.venturiType = supplierDesign.aero.venturiType;
+  } else if (subId === 'rearWingAngle' && getActiveAeroRegulationMode(regulations) !== 'disabled') {
+    philosophyOverride.activeAeroMode = supplierDesign.aero.activeAeroMode;
+  } else if (subId === 'chassisAirflow') {
     philosophyOverride.airflowMode = supplierDesign.chassis.airflowMode;
   } else if (subId === 'sidepod') {
     philosophyOverride.sidepodDesign = supplierDesign.chassis.sidepodDesign;
+  } else if (subId === 'intakeSize') {
+    philosophyOverride.intakeType = supplierDesign.engine.intakeType;
+    philosophyOverride.combustionType = supplierDesign.engine.combustionType;
+  } else if (subId === 'turboSize') {
+    philosophyOverride.turboType = supplierDesign.engine.turboType;
+  } else if (subId === 'exhaustHeader') {
+    philosophyOverride.exhaustType = supplierDesign.engine.exhaustType;
+  } else if (subId === 'coolingDurability') {
+    philosophyOverride.coolingType = supplierDesign.reliability.coolingType;
+    philosophyOverride.lubricationType = supplierDesign.reliability.lubricationType;
+    philosophyOverride.forgingType = supplierDesign.reliability.forgingType;
+  } else if (subId === 'rideHeight') {
+    philosophyOverride.suspensionType = supplierDesign.chassis.suspensionType;
+    philosophyOverride.brakeType = supplierDesign.chassis.brakeType;
+    philosophyOverride.ballastType = supplierDesign.chassis.ballastType;
+  } else if (subId === 'engineMapping') {
+    philosophyOverride.gearboxType = supplierDesign.system.gearboxType;
+  } else if (subId === 'energyMapping') {
+    philosophyOverride.batteryType = supplierDesign.system.batteryType;
+    philosophyOverride.motorType = supplierDesign.system.motorType;
   }
 
-  const supplierPhilosophyTag = getSupplierPhilosophyTag(subId, supplierDesign, evalRes);
+  const supplierPhilosophyTag = getSupplierPhilosophyTag(subId, supplierDesign, regulations);
 
   return {
     ok: true,

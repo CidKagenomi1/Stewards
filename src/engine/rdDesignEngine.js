@@ -105,6 +105,647 @@ export const SIDEPOD_DESIGNS = {
   },
 };
 
+export const AERO_VENTURI_PARTS = {
+  high_clearance_floor: {
+    id: 'high_clearance_floor',
+    label: 'High-Clearance Floor (Konservatif)',
+    shortLabel: 'High Clearance',
+    desc: 'Terowongan Venturi lebih dangkal dengan jarak lantai aman. Bebas porpoising & tangguh melibas kerb di sirkuit bergelombang, namun puncak downforce lantai sedikit berkurang.',
+    aeroDelta: -1,
+    straightDelta: -1,
+    porpoisingDelta: -12,
+    kerbTolerance: 'Tinggi',
+    weightDeltaKg: 0,
+    legalityOffset: 1,
+    retoolCost: 2_500_000,
+  },
+  balanced_venturi: {
+    id: 'balanced_venturi',
+    label: 'Balanced Ground Effect',
+    shortLabel: 'Balanced Venturi',
+    desc: 'Profil terowongan lantai seimbang antara tarikan ground effect tikungan cepat dan kestabilan plank terhadap gundukan aspal.',
+    aeroDelta: 0,
+    straightDelta: 0,
+    porpoisingDelta: 0,
+    kerbTolerance: 'Normal',
+    weightDeltaKg: 0,
+    legalityOffset: 0,
+    retoolCost: 2_500_000,
+  },
+  aggressive_venturi: {
+    id: 'aggressive_venturi',
+    label: 'Deep Venturi / Low-Ride',
+    shortLabel: 'Deep Venturi',
+    desc: 'Kanal hisap Venturi dalam berprofil agresif menghasilkan downforce ground effect masif dengan drag minim, namun rentan porpoising dan benturan lantai di sirkuit bergelombang.',
+    aeroDelta: 2,
+    straightDelta: 1,
+    porpoisingDelta: 18,
+    kerbTolerance: 'Rentan',
+    weightDeltaKg: 0.5,
+    legalityOffset: -2,
+    retoolCost: 4_500_000,
+  },
+};
+
+export const AERO_ACTIVE_MODE_PARTS = {
+  conservative_flap: {
+    id: 'conservative_flap',
+    label: 'Compact Slot Opening (Grip Bias)',
+    shortLabel: 'Compact Slot',
+    desc: 'Bukaan flap terukur menjaga kestabilan aliran belakang dan transisi pengereman, namun keuntungan top speed lebih moderat.',
+    aeroDelta: 1,
+    straightDelta: -1,
+    responseDelta: 1,
+    vortexIntensity: 0.35,
+    flapOpenDeltaDeg: -4,
+    legalityOffset: 1,
+    retoolCost: 2_000_000,
+  },
+  balanced_flap: {
+    id: 'balanced_flap',
+    label: 'Standard Balanced Transition',
+    shortLabel: 'Balanced Active',
+    desc: 'Kalibrasi bukaan elemen atas seimbang antara pengurangan drag lurusan dan kestabilan penyatuan ulang aliran udara saat flap menutup.',
+    aeroDelta: 0,
+    straightDelta: 0,
+    responseDelta: 0,
+    vortexIntensity: 0.65,
+    flapOpenDeltaDeg: -10,
+    legalityOffset: 0,
+    retoolCost: 2_200_000,
+  },
+  aggressive_flap: {
+    id: 'aggressive_flap',
+    label: 'Extreme Stall Slot (Top Speed Bias)',
+    shortLabel: 'Extreme Stall',
+    desc: 'Bukaan slot lebar melepaskan drag maksimum di trek lurus (kecepatan puncak melejit), dengan risiko pusaran vortex besar dan sensitivitas pengereman.',
+    aeroDelta: -1,
+    straightDelta: 3,
+    responseDelta: -1,
+    vortexIntensity: 0.92,
+    flapOpenDeltaDeg: -17,
+    legalityOffset: -2,
+    retoolCost: 3_800_000,
+  },
+};
+
+export function getActiveAeroRegulationMode(regulations = {}) {
+  const activeWings = String(regulations.aeroActiveWings || '');
+  const overtakeSystem = String(regulations.overtakeSystem || '');
+  if (activeWings.includes('Active') || overtakeSystem.includes('Active Aero')) {
+    return 'active_aero';
+  }
+  if (activeWings.includes('Dilarang') || activeWings.includes('Statis')) {
+    return 'disabled';
+  }
+  if (activeWings.includes('DRS') || overtakeSystem.includes('DRS')) {
+    return 'drs';
+  }
+  return 'disabled';
+}
+
+export function getAeroActiveModeCatalog(regulations = {}) {
+  const mode = getActiveAeroRegulationMode(regulations);
+  const copyByMode = {
+    drs: {
+      conservative_flap: {
+        label: 'Compact DRS Slot',
+        shortLabel: 'Compact DRS',
+        desc: 'Celah bukaan DRS ringkas meminimalkan gangguan stall di tikungan cepat, namun tambahan kecepatan menyalip lebih halus.',
+      },
+      balanced_flap: {
+        label: 'Standard FIA DRS Opening',
+        shortLabel: 'Standard DRS',
+        desc: 'Bukaan DRS belakang standar (gap <1.0s) dengan keseimbangan drag reduction di lurusan dan re-attachment cepat saat mengerem.',
+      },
+      aggressive_flap: {
+        label: 'Max-Gap DRS Stall',
+        shortLabel: 'Max-Gap DRS',
+        desc: 'Desain endplate & engsel DRS bukaan ekstrem untuk top speed agresif di zona DRS, memicu vortex ujung sayap yang tinggi.',
+      },
+    },
+    active_aero: {
+      conservative_flap: {
+        label: 'Z-Mode Cornering Bias',
+        shortLabel: 'Z-Mode Bias',
+        desc: 'Prioritas transisi aktif menuju mode high-downforce tikungan (Z-Mode) dengan stabilitas puncak saat pengereman keras.',
+      },
+      balanced_flap: {
+        label: 'Balanced X-Z Transition',
+        shortLabel: 'Balanced X-Z',
+        desc: 'Perpindahan sinkron antara sayap depan & belakang di lurusan (X-Mode) dan tikungan (Z-Mode) secara seimbang.',
+      },
+      aggressive_flap: {
+        label: 'X-Mode Ultra-Low Drag',
+        shortLabel: 'X-Mode Drag',
+        desc: 'Mengutamakan penataan sudut mendatar ekstrem di trek lurus (X-Mode) demi kecepatan puncak masif dengan konsekuensi vortex lebih kuat.',
+      },
+    },
+    disabled: {
+      conservative_flap: {
+        label: 'Sayap Statis — Terkunci Regulasi',
+        shortLabel: 'Sayap Statis',
+        desc: 'Elemen sayap terkunci permanen oleh regulasi FIA. Perubahan profil flap aktif dinonaktifkan.',
+      },
+      balanced_flap: {
+        label: 'Sayap Statis — Terkunci Regulasi',
+        shortLabel: 'Sayap Statis',
+        desc: 'Elemen sayap terkunci permanen oleh regulasi FIA. Perubahan profil flap aktif dinonaktifkan.',
+      },
+      aggressive_flap: {
+        label: 'Sayap Statis — Terkunci Regulasi',
+        shortLabel: 'Sayap Statis',
+        desc: 'Elemen sayap terkunci permanen oleh regulasi FIA. Perubahan profil flap aktif dinonaktifkan.',
+      },
+    },
+  };
+  const overrides = copyByMode[mode] || copyByMode.disabled;
+  return Object.fromEntries(
+    Object.entries(AERO_ACTIVE_MODE_PARTS).map(([id, part]) => [
+      id,
+      {
+        ...part,
+        ...(overrides[id] || {}),
+      },
+    ])
+  );
+}
+
+export const ENGINE_INTAKE_PARTS = {
+  stage1: {
+    id: 'stage1',
+    label: 'Stage 1 (Compact Stock)',
+    shortLabel: 'Stage 1',
+    desc: 'Plenum ringkas paling ringan dengan respon gas cepat, namun suplai udara RPM atas terbatas.',
+    hpDelta: -8,
+    weightDeltaKg: -1.2,
+    responseDelta: 2,
+    straightDelta: -2,
+    tempDeltaC: -1.0,
+    engineDelta: -1,
+    legalityOffset: 1,
+    retoolCost: 1_800_000,
+  },
+  stage2: {
+    id: 'stage2',
+    label: 'Stage 2 (Mid-Range Plenum)',
+    shortLabel: 'Stage 2',
+    desc: 'Kapasitas plenum seimbang antara respon keluar tikungan dan tenaga trek lurus.',
+    hpDelta: 0,
+    weightDeltaKg: 0,
+    responseDelta: 0,
+    straightDelta: 0,
+    tempDeltaC: 0,
+    engineDelta: 0,
+    legalityOffset: 0,
+    retoolCost: 2_500_000,
+  },
+  stage3: {
+    id: 'stage3',
+    label: 'Stage 3 (High-Flow Carbon)',
+    shortLabel: 'Stage 3',
+    desc: 'Intake karbon bervolume besar untuk tenaga puncak dan tarikan lurusan, dengan bobot & jeda respon lebih tinggi.',
+    hpDelta: 18,
+    weightDeltaKg: 1.5,
+    responseDelta: -1,
+    straightDelta: 3,
+    tempDeltaC: 1.2,
+    engineDelta: 2,
+    legalityOffset: -1,
+    retoolCost: 4_000_000,
+  },
+};
+
+export const ENGINE_COMBUSTION_PARTS = {
+  overstroke: {
+    id: 'overstroke',
+    label: 'Overstroke (Long Stroke)',
+    shortLabel: 'Overstroke',
+    desc: 'Langkah piston panjang memaksimalkan torsi bawah & akselerasi keluar tikungan lambat dengan suhu dingin.',
+    hpDelta: -12,
+    weightDeltaKg: -0.3,
+    responseDelta: 3,
+    straightDelta: -2,
+    tempDeltaC: -1.2,
+    engineDelta: -1,
+    legalityOffset: 1,
+    retoolCost: 3_000_000,
+  },
+  square: {
+    id: 'square',
+    label: 'Square (Balanced 1:1)',
+    shortLabel: 'Square',
+    desc: 'Rasio bore & stroke seimbang 1:1 untuk fleksibilitas torsi menengah maupun top speed.',
+    hpDelta: 0,
+    weightDeltaKg: 0,
+    responseDelta: 0,
+    straightDelta: 0,
+    tempDeltaC: 0,
+    engineDelta: 0,
+    legalityOffset: 0,
+    retoolCost: 3_000_000,
+  },
+  overbore: {
+    id: 'overbore',
+    label: 'Overbore (High-RPM)',
+    shortLabel: 'Overbore',
+    desc: 'Diameter silinder lebar untuk putaran mesin tinggi & kecepatan puncak lurusan, mengorbankan torsi bawah dan suhu.',
+    hpDelta: 16,
+    weightDeltaKg: 0.8,
+    responseDelta: -2,
+    straightDelta: 3,
+    tempDeltaC: 1.8,
+    engineDelta: 2,
+    legalityOffset: -1,
+    retoolCost: 3_800_000,
+  },
+};
+
+export const ENGINE_TURBO_PARTS = {
+  short_turbo: {
+    id: 'short_turbo',
+    label: 'Short Turbo',
+    shortLabel: 'Short Turbo',
+    desc: 'Turbin paling ringan dengan spool instan di tikungan sempit; tekanan boost atas terbatas.',
+    hpDelta: -14,
+    weightDeltaKg: -1.4,
+    responseDelta: 3,
+    straightDelta: -2,
+    tempDeltaC: -1.2,
+    engineDelta: -1,
+    legalityOffset: 1,
+    retoolCost: 2_800_000,
+  },
+  small_turbo: {
+    id: 'small_turbo',
+    label: 'Small Turbo',
+    shortLabel: 'Small Turbo',
+    desc: 'Kompresor kompak yang ringan dan responsif dengan boost menengah yang stabil.',
+    hpDelta: 0,
+    weightDeltaKg: -0.6,
+    responseDelta: 1,
+    straightDelta: 0,
+    tempDeltaC: 0,
+    engineDelta: 0,
+    legalityOffset: 0,
+    retoolCost: 3_200_000,
+  },
+  wide_short_turbo: {
+    id: 'wide_short_turbo',
+    label: 'Wide Short Turbo',
+    shortLabel: 'Wide Short Turbo',
+    desc: 'Kompresor lebar berpipa pendek: mempertahankan respon gesit sekaligus mendongkrak tenaga trek lurus.',
+    hpDelta: 10,
+    weightDeltaKg: 0.9,
+    responseDelta: 1,
+    straightDelta: 2,
+    tempDeltaC: 1.0,
+    engineDelta: 1,
+    legalityOffset: -1,
+    retoolCost: 4_200_000,
+  },
+  wide_long_turbo: {
+    id: 'wide_long_turbo',
+    label: 'Wide Long Turbo',
+    shortLabel: 'Wide Long Turbo',
+    desc: 'Turbo besar berpipa panjang untuk tenaga puncak & top speed maksimal, namun berat, lag, dan panas.',
+    hpDelta: 24,
+    weightDeltaKg: 2.2,
+    responseDelta: -2,
+    straightDelta: 4,
+    tempDeltaC: 2.5,
+    engineDelta: 3,
+    legalityOffset: -2,
+    retoolCost: 5_400_000,
+  },
+};
+
+export const ENGINE_EXHAUST_PARTS = {
+  short_log: {
+    id: 'short_log',
+    label: 'Short / Log',
+    shortLabel: 'Short / Log',
+    desc: 'Header pendek paling ringan dengan respon bawah cepat, namun aliran gas buang atas terbatas & lebih panas.',
+    hpDelta: -8,
+    weightDeltaKg: -1.8,
+    responseDelta: 2,
+    straightDelta: -1,
+    tempDeltaC: 1.2,
+    aeroDelta: 0,
+    engineDelta: -1,
+    legalityOffset: 1,
+    retoolCost: 2_000_000,
+  },
+  equal_length: {
+    id: 'equal_length',
+    label: 'Equal-Length',
+    shortLabel: 'Equal-Length',
+    desc: 'Pipa sama panjang yang menjaga aliran buang seimbang dan mendinginkan ruang mesin secara efektif.',
+    hpDelta: 8,
+    weightDeltaKg: 0,
+    responseDelta: 0,
+    straightDelta: 1,
+    tempDeltaC: -0.8,
+    aeroDelta: 0,
+    engineDelta: 0,
+    legalityOffset: 0,
+    retoolCost: 3_000_000,
+  },
+  aero_routed: {
+    id: 'aero_routed',
+    label: 'Aero-Routed (Inconel)',
+    shortLabel: 'Aero-Routed',
+    desc: 'Rute buang rapat berlapis Inconel ringan yang membantu efisiensi aero belakang dan kecepatan lurus.',
+    hpDelta: 12,
+    weightDeltaKg: -0.8,
+    responseDelta: 0,
+    straightDelta: 2,
+    tempDeltaC: 0.8,
+    aeroDelta: 1,
+    engineDelta: 1,
+    legalityOffset: -1,
+    retoolCost: 4_400_000,
+  },
+};
+
+export const RELIABILITY_COOLING_PARTS = {
+  compact: {
+    id: 'compact',
+    label: 'Compact / Slim Cooling',
+    shortLabel: 'Compact Cooling',
+    desc: 'Radiator ringkas & bobot ringan yang membantu sidepod ramping (aero), namun cepat overheat di sirkuit panas.',
+    weightDeltaKg: -1.3,
+    aeroDelta: 1,
+    straightDelta: 1,
+    coolingMarginDelta: -4,
+    tempDeltaC: 1.8,
+    reliabilityDelta: -2,
+    mechDnfDelta: 0.05,
+    legalityOffset: 0,
+    retoolCost: 2_200_000,
+  },
+  balanced: {
+    id: 'balanced',
+    label: 'Balanced Cooling',
+    shortLabel: 'Balanced Cooling',
+    desc: 'Kapasitas radiator & intercooler standar untuk mayoritas balapan tanpa mengorbankan bobot atau drag.',
+    weightDeltaKg: 0,
+    aeroDelta: 0,
+    straightDelta: 0,
+    coolingMarginDelta: 0,
+    tempDeltaC: 0,
+    reliabilityDelta: 0,
+    mechDnfDelta: 0,
+    legalityOffset: 0,
+    retoolCost: 2_400_000,
+  },
+  heavy_duty: {
+    id: 'heavy_duty',
+    label: 'High-Capacity / Heavy Duty',
+    shortLabel: 'Heavy-Duty Cooling',
+    desc: 'Mencegah overheat saat memakai spek Overbore atau Wide Long Turbo, namun bobot & hambatan udara sedikit naik.',
+    weightDeltaKg: 1.8,
+    aeroDelta: -1,
+    straightDelta: -1,
+    coolingMarginDelta: 6,
+    tempDeltaC: -2.4,
+    reliabilityDelta: 3,
+    mechDnfDelta: -0.08,
+    legalityOffset: 1,
+    retoolCost: 3_600_000,
+  },
+};
+
+export const RELIABILITY_OIL_PARTS = {
+  low_drag: {
+    id: 'low_drag',
+    label: 'Low-Drag / Low-Viscosity Oil Pump',
+    shortLabel: 'Low-Drag Oil Pump',
+    desc: 'Hambatan mekanis kecil sehingga tenaga mesin naik, namun lapisan pelindung tipis pada suhu & RPM ekstrem.',
+    hpDelta: 10,
+    weightDeltaKg: -0.3,
+    responseDelta: 1,
+    straightDelta: 1,
+    tempDeltaC: 0.8,
+    reliabilityDelta: -2,
+    mechDnfDelta: 0.06,
+    highGProtection: 'Tipis',
+    legalityOffset: 0,
+    retoolCost: 2_600_000,
+  },
+  standard_scavenge: {
+    id: 'standard_scavenge',
+    label: 'Standard Multi-Stage Scavenge Pump',
+    shortLabel: 'Standard Scavenge',
+    desc: 'Sirkulasi oli multi-tahap yang seimbang untuk kondisi balap normal.',
+    hpDelta: 0,
+    weightDeltaKg: 0,
+    responseDelta: 0,
+    straightDelta: 0,
+    tempDeltaC: 0,
+    reliabilityDelta: 0,
+    mechDnfDelta: 0,
+    highGProtection: 'Normal',
+    legalityOffset: 0,
+    retoolCost: 2_600_000,
+  },
+  high_pressure: {
+    id: 'high_pressure',
+    label: 'High-Pressure Anti-G Oil System',
+    shortLabel: 'High-Pressure Anti-G',
+    desc: 'Menjaga tekanan oli tetap stabil di tikungan high-G ekstrem (anti oil starvation), namun beban pompa sedikit memakan tenaga.',
+    hpDelta: -8,
+    weightDeltaKg: 0.6,
+    responseDelta: 0,
+    straightDelta: -1,
+    tempDeltaC: -0.6,
+    reliabilityDelta: 3,
+    mechDnfDelta: -0.09,
+    highGProtection: 'Maksimal',
+    legalityOffset: 0,
+    retoolCost: 3_800_000,
+  },
+};
+
+export const RELIABILITY_FORGING_PARTS = {
+  lightweight_race: {
+    id: 'lightweight_race',
+    label: 'Lightweight Race Spec',
+    shortLabel: 'Lightweight Race',
+    desc: 'Piston & conrod ringan untuk akselerasi putaran cepat, namun toleransi umur pakai lebih pendek.',
+    hpDelta: 6,
+    weightDeltaKg: -0.8,
+    responseDelta: 2,
+    straightDelta: 0,
+    tempDeltaC: 0.7,
+    reliabilityDelta: -2,
+    mechDnfDelta: 0.07,
+    legalityOffset: -1,
+    retoolCost: 3_200_000,
+  },
+  reinforced_endurance: {
+    id: 'reinforced_endurance',
+    label: 'Reinforced Endurance Spec',
+    shortLabel: 'Reinforced Endurance',
+    desc: 'Komponen tempa tahan gempuran over-rev & suhu tinggi sepanjang musim; bobot rotasi sedikit lebih berat.',
+    hpDelta: 0,
+    weightDeltaKg: 0.5,
+    responseDelta: -1,
+    straightDelta: 0,
+    tempDeltaC: -0.3,
+    reliabilityDelta: 2,
+    mechDnfDelta: -0.06,
+    legalityOffset: 1,
+    retoolCost: 3_500_000,
+  },
+};
+
+export const SYSTEM_BATTERY_PARTS = {
+  sprint_cell: {
+    id: 'sprint_cell',
+    label: 'High-Discharge Sprint Cell',
+    shortLabel: 'Sprint Cell',
+    desc: 'Baterai ringan dengan semburan daya instan kuat saat Deploy, namun lebih cepat panas & boros baterai.',
+    weightDeltaKg: -1.6,
+    deployDeltaSec: -0.06,
+    batteryDrainDelta: 2,
+    tempDeltaC: 1.1,
+    responseDelta: 1,
+    retoolCost: 3_000_000,
+  },
+  endurance_pack: {
+    id: 'endurance_pack',
+    label: 'High-Density Endurance Pack',
+    shortLabel: 'Endurance Pack',
+    desc: 'Kapasitas & stabilitas termal tinggi untuk stint panjang dengan konsumsi baterai lebih irit; bobot lebih berat.',
+    weightDeltaKg: 0,
+    deployDeltaSec: 0,
+    batteryDrainDelta: -3,
+    tempDeltaC: 0,
+    responseDelta: 0,
+    retoolCost: 3_200_000,
+  },
+};
+
+export const SYSTEM_MOTOR_PARTS = {
+  harvest_winding: {
+    id: 'harvest_winding',
+    label: 'Harvest-Focused Winding',
+    shortLabel: 'Harvest Winding',
+    desc: 'Gulungan motor dioptimalkan untuk memanen energi cepat saat pengereman (efektif di sirkuit stop-and-go).',
+    harvestGainDelta: 4,
+    deployDeltaSec: 0.02,
+    straightDelta: -1,
+    responseDelta: 1,
+    retoolCost: 2_800_000,
+  },
+  deploy_winding: {
+    id: 'deploy_winding',
+    label: 'Deployment-Focused Winding',
+    shortLabel: 'Deploy Winding',
+    desc: 'Fokus menjaga dorongan tenaga listrik berkesinambungan di trek lurus panjang.',
+    harvestGainDelta: 0,
+    deployDeltaSec: -0.04,
+    straightDelta: 1,
+    responseDelta: 0,
+    retoolCost: 3_000_000,
+  },
+};
+
+export const SYSTEM_GEARBOX_PARTS = {
+  carbon_ultralight: {
+    id: 'carbon_ultralight',
+    label: 'Carbon-Composite Ultra-Light Casing',
+    shortLabel: 'Carbon Gearbox',
+    desc: 'Pusat gravitasi lebih rendah & bobot ringan untuk respon tajam, namun lebih rentan saat menghantam kerb tinggi.',
+    weightDeltaKg: -1.6,
+    responseDelta: 2,
+    bumpyMechDnfDelta: 0.05,
+    retoolCost: 3_400_000,
+  },
+  titanium_reinforced: {
+    id: 'titanium_reinforced',
+    label: 'Titanium-Reinforced Casing',
+    shortLabel: 'Titanium Gearbox',
+    desc: 'Casing transmisi sangat kuat untuk sirkuit bergelombang & kerb agresif, dengan bobot sedikit lebih berat.',
+    weightDeltaKg: 0,
+    responseDelta: 0,
+    bumpyMechDnfDelta: -0.06,
+    retoolCost: 3_200_000,
+  },
+};
+
+export const CHASSIS_SUSPENSION_PARTS = {
+  anti_dive: {
+    id: 'anti_dive',
+    label: 'Anti-Dive / Stiff Aero Platform',
+    shortLabel: 'Anti-Dive Stiff',
+    desc: 'Menjaga ketinggian lantai tetap rata saat mengerem & menikung kencang agar aero optimal, tapi lebih keras ke ban & trek bergelombang.',
+    aeroDelta: 1,
+    tyreWearDelta: 0.05,
+    smoothPaceDelta: 0.35,
+    bumpyPaceDelta: -0.4,
+    retoolCost: 3_200_000,
+  },
+  compliant_grip: {
+    id: 'compliant_grip',
+    label: 'Compliant / Mechanical Grip Setup',
+    shortLabel: 'Compliant Grip',
+    desc: 'Suspensi lebih lembut melibas kerb & menjaga ban lebih awet, dengan sedikit kompromi stabilitas aero puncak.',
+    aeroDelta: 0,
+    tyreWearDelta: -0.04,
+    smoothPaceDelta: 0,
+    bumpyPaceDelta: 0.35,
+    retoolCost: 3_000_000,
+  },
+};
+
+export const CHASSIS_BRAKE_PARTS = {
+  sprint_rotors: {
+    id: 'sprint_rotors',
+    label: 'Lightweight Sprint Rotors',
+    shortLabel: 'Sprint Rotors',
+    desc: 'Mengurangi unsprung weight agar mobil lebih lincah belok, namun cepat panas di sirkuit heavy braking.',
+    weightDeltaKg: -1.2,
+    responseDelta: 2,
+    heavyBrakeMechDelta: 0.04,
+    retoolCost: 2_400_000,
+  },
+  high_thermal_discs: {
+    id: 'high_thermal_discs',
+    label: 'High-Thermal Carbon Discs',
+    shortLabel: 'High-Thermal Discs',
+    desc: 'Tahan suhu pengereman ekstrem tanpa brake fade pada trek heavy braking; bobot sedikit lebih berat.',
+    weightDeltaKg: 0,
+    responseDelta: 0,
+    heavyBrakeMechDelta: -0.05,
+    retoolCost: 2_600_000,
+  },
+};
+
+export const CHASSIS_BALLAST_PARTS = {
+  front_biased: {
+    id: 'front_biased',
+    label: 'Front-Biased Ballast',
+    shortLabel: 'Front-Biased',
+    desc: 'Turn-in masuk tikungan lebih tajam dan responsif, tetapi ban depan lebih cepat aus.',
+    responseDelta: 2,
+    tyreWearDelta: 0.03,
+    techPaceDelta: 0.25,
+    retoolCost: 1_800_000,
+  },
+  rear_biased: {
+    id: 'rear_biased',
+    label: 'Rear-Biased Ballast',
+    shortLabel: 'Rear-Biased',
+    desc: 'Traksi keluar tikungan lebih menggigit & ban lebih awet, namun sedikit cenderung understeer saat turn-in.',
+    responseDelta: -1,
+    tyreWearDelta: -0.02,
+    techPaceDelta: 0,
+    retoolCost: 1_800_000,
+  },
+};
+
 export const RD_SUBSYSTEMS = [
   {
     id: 'frontWingAngle',
@@ -420,14 +1061,83 @@ export function createCarDesignFromPerformance(performance = {}, overrides = {})
   const targetEngine = clampInt(perf.engine ?? 80, MIN_DESIGN_LEVEL, MAX_DOMINANT_STAT);
   const targetReliability = clampInt(perf.reliability ?? 80, MIN_DESIGN_LEVEL, MAX_DOMINANT_STAT);
 
-  const baseWing = clampInt(targetAero - sidepodMeta.aeroBonus, MIN_DESIGN_LEVEL, MAX_DESIGN_LEVEL);
+  const venturiType = AERO_VENTURI_PARTS[overrides.venturiType]
+    ? overrides.venturiType
+    : 'balanced_venturi';
+  const activeAeroMode = AERO_ACTIVE_MODE_PARTS[overrides.activeAeroMode]
+    ? overrides.activeAeroMode
+    : 'balanced_flap';
+
+  const intakeType = ENGINE_INTAKE_PARTS[overrides.intakeType] ? overrides.intakeType : 'stage2';
+  const combustionType = ENGINE_COMBUSTION_PARTS[overrides.combustionType]
+    ? overrides.combustionType
+    : 'square';
+  const turboType = ENGINE_TURBO_PARTS[overrides.turboType] ? overrides.turboType : 'small_turbo';
+  const exhaustType = ENGINE_EXHAUST_PARTS[overrides.exhaustType]
+    ? overrides.exhaustType
+    : 'equal_length';
+
+  const partEngineOffset =
+    ENGINE_INTAKE_PARTS[intakeType].engineDelta +
+    ENGINE_COMBUSTION_PARTS[combustionType].engineDelta +
+    ENGINE_TURBO_PARTS[turboType].engineDelta +
+    ENGINE_EXHAUST_PARTS[exhaustType].engineDelta;
+  const coolingType = RELIABILITY_COOLING_PARTS[overrides.coolingType]
+    ? overrides.coolingType
+    : 'balanced';
+  const lubricationType = RELIABILITY_OIL_PARTS[overrides.lubricationType]
+    ? overrides.lubricationType
+    : 'standard_scavenge';
+  const forgingType = RELIABILITY_FORGING_PARTS[overrides.forgingType]
+    ? overrides.forgingType
+    : 'reinforced_endurance';
+  const batteryType = SYSTEM_BATTERY_PARTS[overrides.batteryType]
+    ? overrides.batteryType
+    : 'endurance_pack';
+  const motorType = SYSTEM_MOTOR_PARTS[overrides.motorType]
+    ? overrides.motorType
+    : 'deploy_winding';
+  const gearboxType = SYSTEM_GEARBOX_PARTS[overrides.gearboxType]
+    ? overrides.gearboxType
+    : 'titanium_reinforced';
+  const suspensionType = CHASSIS_SUSPENSION_PARTS[overrides.suspensionType]
+    ? overrides.suspensionType
+    : 'compliant_grip';
+  const brakeType = CHASSIS_BRAKE_PARTS[overrides.brakeType]
+    ? overrides.brakeType
+    : 'high_thermal_discs';
+  const ballastType = CHASSIS_BALLAST_PARTS[overrides.ballastType]
+    ? overrides.ballastType
+    : 'rear_biased';
+
+  const relPartOffset =
+    RELIABILITY_COOLING_PARTS[coolingType].reliabilityDelta +
+    RELIABILITY_OIL_PARTS[lubricationType].reliabilityDelta +
+    RELIABILITY_FORGING_PARTS[forgingType].reliabilityDelta;
+
+  const baseEngine = clampInt(
+    targetEngine - partEngineOffset,
+    MIN_DESIGN_LEVEL,
+    MAX_DESIGN_LEVEL
+  );
+  const baseWing = clampInt(
+    targetAero -
+      sidepodMeta.aeroBonus -
+      (AERO_VENTURI_PARTS[venturiType].aeroDelta || 0) -
+      (AERO_ACTIVE_MODE_PARTS[activeAeroMode].aeroDelta || 0) -
+      (ENGINE_EXHAUST_PARTS[exhaustType].aeroDelta || 0) -
+      (RELIABILITY_COOLING_PARTS[coolingType].aeroDelta || 0) -
+      (CHASSIS_SUSPENSION_PARTS[suspensionType].aeroDelta || 0),
+    MIN_DESIGN_LEVEL,
+    MAX_DESIGN_LEVEL
+  );
   const baseChassis = clampInt(
     (targetChassis - sidepodMeta.chassisBonus) / airflowMeta.downforceMultiplier,
     MIN_DESIGN_LEVEL,
     MAX_DESIGN_LEVEL
   );
   const baseCooling = clampInt(
-    targetReliability - sidepodMeta.coolingDelta * 0.5,
+    targetReliability - sidepodMeta.coolingDelta * 0.5 - relPartOffset,
     MIN_DESIGN_LEVEL,
     MAX_DESIGN_LEVEL
   );
@@ -441,6 +1151,8 @@ export function createCarDesignFromPerformance(performance = {}, overrides = {})
     aero: {
       frontWingAngle: clampInt(overrides.frontWingAngle ?? baseWing, MIN_DESIGN_LEVEL, MAX_DESIGN_LEVEL),
       rearWingAngle: clampInt(overrides.rearWingAngle ?? baseWing, MIN_DESIGN_LEVEL, MAX_DESIGN_LEVEL),
+      venturiType,
+      activeAeroMode,
     },
     chassis: {
       airflowMode,
@@ -448,28 +1160,41 @@ export function createCarDesignFromPerformance(performance = {}, overrides = {})
       rideHeight: clampInt(overrides.rideHeight ?? baseChassis, MIN_DESIGN_LEVEL, MAX_DESIGN_LEVEL),
       sidepodDesign,
       sidepodLevel: clampInt(overrides.sidepodLevel ?? baseChassis, MIN_DESIGN_LEVEL, MAX_DESIGN_LEVEL),
+      suspensionType,
+      brakeType,
+      ballastType,
     },
     engine: {
+      intakeType,
+      combustionType,
+      turboType,
+      exhaustType,
       intakeSize: clampInt(
-        overrides.intakeSize ?? overrides.powerUnit ?? targetEngine,
+        overrides.intakeSize ?? overrides.powerUnit ?? baseEngine,
         MIN_DESIGN_LEVEL,
         MAX_DESIGN_LEVEL
       ),
       turboSize: clampInt(
-        overrides.turboSize ?? overrides.powerUnit ?? targetEngine,
+        overrides.turboSize ?? overrides.powerUnit ?? baseEngine,
         MIN_DESIGN_LEVEL,
         MAX_DESIGN_LEVEL
       ),
       exhaustHeader: clampInt(
-        overrides.exhaustHeader ?? overrides.powerUnit ?? targetEngine,
+        overrides.exhaustHeader ?? overrides.powerUnit ?? baseEngine,
         MIN_DESIGN_LEVEL,
         MAX_DESIGN_LEVEL
       ),
     },
     reliability: {
+      coolingType,
+      lubricationType,
+      forgingType,
       coolingDurability: clampInt(overrides.coolingDurability ?? baseCooling, MIN_DESIGN_LEVEL, MAX_DESIGN_LEVEL),
     },
     system: {
+      batteryType,
+      motorType,
+      gearboxType,
       engineMapping: clampInt(overrides.engineMapping ?? baseSystem, MIN_DESIGN_LEVEL, MAX_DESIGN_LEVEL),
       energyMapping: clampInt(overrides.energyMapping ?? baseSystem, MIN_DESIGN_LEVEL, MAX_DESIGN_LEVEL),
     },
@@ -500,6 +1225,12 @@ function normalizeCarDesign(carDesign, fallbackPerformance = {}) {
         MIN_DESIGN_LEVEL,
         MAX_DESIGN_LEVEL
       ),
+      venturiType: AERO_VENTURI_PARTS[aero.venturiType]
+        ? aero.venturiType
+        : fallback.aero.venturiType,
+      activeAeroMode: AERO_ACTIVE_MODE_PARTS[aero.activeAeroMode]
+        ? aero.activeAeroMode
+        : fallback.aero.activeAeroMode,
     },
     chassis: {
       airflowMode: AIRFLOW_MODES[chassis.airflowMode]
@@ -523,8 +1254,29 @@ function normalizeCarDesign(carDesign, fallbackPerformance = {}) {
         MIN_DESIGN_LEVEL,
         MAX_DESIGN_LEVEL
       ),
+      suspensionType: CHASSIS_SUSPENSION_PARTS[chassis.suspensionType]
+        ? chassis.suspensionType
+        : fallback.chassis.suspensionType,
+      brakeType: CHASSIS_BRAKE_PARTS[chassis.brakeType]
+        ? chassis.brakeType
+        : fallback.chassis.brakeType,
+      ballastType: CHASSIS_BALLAST_PARTS[chassis.ballastType]
+        ? chassis.ballastType
+        : fallback.chassis.ballastType,
     },
     engine: {
+      intakeType: ENGINE_INTAKE_PARTS[engine.intakeType]
+        ? engine.intakeType
+        : fallback.engine.intakeType,
+      combustionType: ENGINE_COMBUSTION_PARTS[engine.combustionType]
+        ? engine.combustionType
+        : fallback.engine.combustionType,
+      turboType: ENGINE_TURBO_PARTS[engine.turboType]
+        ? engine.turboType
+        : fallback.engine.turboType,
+      exhaustType: ENGINE_EXHAUST_PARTS[engine.exhaustType]
+        ? engine.exhaustType
+        : fallback.engine.exhaustType,
       intakeSize: clampInt(
         engine.intakeSize ?? engine.powerUnit ?? fallback.engine.intakeSize,
         MIN_DESIGN_LEVEL,
@@ -542,6 +1294,15 @@ function normalizeCarDesign(carDesign, fallbackPerformance = {}) {
       ),
     },
     reliability: {
+      coolingType: RELIABILITY_COOLING_PARTS[reliability.coolingType]
+        ? reliability.coolingType
+        : fallback.reliability.coolingType,
+      lubricationType: RELIABILITY_OIL_PARTS[reliability.lubricationType]
+        ? reliability.lubricationType
+        : fallback.reliability.lubricationType,
+      forgingType: RELIABILITY_FORGING_PARTS[reliability.forgingType]
+        ? reliability.forgingType
+        : fallback.reliability.forgingType,
       coolingDurability: clampInt(
         reliability.coolingDurability ?? fallback.reliability.coolingDurability,
         MIN_DESIGN_LEVEL,
@@ -549,6 +1310,15 @@ function normalizeCarDesign(carDesign, fallbackPerformance = {}) {
       ),
     },
     system: {
+      batteryType: SYSTEM_BATTERY_PARTS[system.batteryType]
+        ? system.batteryType
+        : fallback.system.batteryType,
+      motorType: SYSTEM_MOTOR_PARTS[system.motorType]
+        ? system.motorType
+        : fallback.system.motorType,
+      gearboxType: SYSTEM_GEARBOX_PARTS[system.gearboxType]
+        ? system.gearboxType
+        : fallback.system.gearboxType,
       engineMapping: clampInt(
         system.engineMapping ?? fallback.system.engineMapping,
         MIN_DESIGN_LEVEL,
@@ -582,27 +1352,141 @@ export function evaluateCarDesign(carDesign, regulations = {}) {
 
   const turboEnabled = isTurboAllowedByRegulations(regulations);
   const ersEnabled = isErsAllowedByRegulations(regulations);
+  const activeAeroRegMode = getActiveAeroRegulationMode(regulations);
+  const activeAeroCatalog = getAeroActiveModeCatalog(regulations);
+  const venturiPart = AERO_VENTURI_PARTS[design.aero.venturiType] || AERO_VENTURI_PARTS.balanced_venturi;
+  const activeAeroPart =
+    activeAeroRegMode === 'disabled'
+      ? activeAeroCatalog.balanced_flap
+      : activeAeroCatalog[design.aero.activeAeroMode] || activeAeroCatalog.balanced_flap;
+
+  const {
+    intakeSize,
+    turboSize,
+    exhaustHeader,
+    intakeType,
+    combustionType,
+    turboType,
+    exhaustType,
+  } = design.engine;
+  const intakePart = ENGINE_INTAKE_PARTS[intakeType] || ENGINE_INTAKE_PARTS.stage2;
+  const combustionPart = ENGINE_COMBUSTION_PARTS[combustionType] || ENGINE_COMBUSTION_PARTS.square;
+  const turboPart = ENGINE_TURBO_PARTS[turboType] || ENGINE_TURBO_PARTS.small_turbo;
+  const exhaustPart = ENGINE_EXHAUST_PARTS[exhaustType] || ENGINE_EXHAUST_PARTS.equal_length;
+
+  const coolingPart =
+    RELIABILITY_COOLING_PARTS[design.reliability.coolingType] || RELIABILITY_COOLING_PARTS.balanced;
+  const oilPart =
+    RELIABILITY_OIL_PARTS[design.reliability.lubricationType] || RELIABILITY_OIL_PARTS.standard_scavenge;
+  const forgingPart =
+    RELIABILITY_FORGING_PARTS[design.reliability.forgingType] || RELIABILITY_FORGING_PARTS.reinforced_endurance;
+
+  const batteryPart =
+    SYSTEM_BATTERY_PARTS[design.system.batteryType] || SYSTEM_BATTERY_PARTS.endurance_pack;
+  const motorPart =
+    SYSTEM_MOTOR_PARTS[design.system.motorType] || SYSTEM_MOTOR_PARTS.deploy_winding;
+  const gearboxPart =
+    SYSTEM_GEARBOX_PARTS[design.system.gearboxType] || SYSTEM_GEARBOX_PARTS.titanium_reinforced;
+
+  const suspensionPart =
+    CHASSIS_SUSPENSION_PARTS[design.chassis.suspensionType] || CHASSIS_SUSPENSION_PARTS.compliant_grip;
+  const brakePart =
+    CHASSIS_BRAKE_PARTS[design.chassis.brakeType] || CHASSIS_BRAKE_PARTS.high_thermal_discs;
+  const ballastPart =
+    CHASSIS_BALLAST_PARTS[design.chassis.ballastType] || CHASSIS_BALLAST_PARTS.rear_biased;
 
   const effectiveAllowances = {
-    frontWingAngle: baseAllowances.frontWingAngle,
-    rearWingAngle: baseAllowances.rearWingAngle,
+    frontWingAngle: clampInt(baseAllowances.frontWingAngle + (venturiPart.legalityOffset || 0), 78, 99),
+    rearWingAngle: clampInt(baseAllowances.rearWingAngle + (activeAeroPart.legalityOffset || 0), 78, 99),
     chassisAirflow: clampInt(baseAllowances.chassisAirflow + airflowMeta.legalityOffset, 78, 99),
     rideHeight: baseAllowances.rideHeight,
     sidepod: clampInt(baseAllowances.sidepod + sidepodMeta.legalityOffset, 78, 99),
-    intakeSize: baseAllowances.intakeSize,
-    turboSize: baseAllowances.turboSize,
-    exhaustHeader: baseAllowances.exhaustHeader,
+    intakeSize: clampInt(baseAllowances.intakeSize + (intakePart.legalityOffset || 0), 80, 99),
+    turboSize: clampInt(baseAllowances.turboSize + (turboPart.legalityOffset || 0), 80, 99),
+    exhaustHeader: clampInt(baseAllowances.exhaustHeader + (exhaustPart.legalityOffset || 0), 80, 99),
     powerUnit: baseAllowances.powerUnit,
-    coolingDurability: baseAllowances.coolingDurability,
+    coolingDurability: clampInt(
+      baseAllowances.coolingDurability +
+        (coolingPart.legalityOffset || 0) +
+        (forgingPart.legalityOffset || 0),
+      82,
+      99
+    ),
     engineMapping: baseAllowances.engineMapping,
     energyMapping: baseAllowances.energyMapping,
   };
 
-  const { intakeSize, turboSize, exhaustHeader } = design.engine;
+  const partEngineDelta =
+    intakePart.engineDelta +
+    combustionPart.engineDelta +
+    (turboEnabled ? turboPart.engineDelta : 0) +
+    exhaustPart.engineDelta;
+  const partHpDelta =
+    intakePart.hpDelta +
+    combustionPart.hpDelta +
+    (turboEnabled ? turboPart.hpDelta : 0) +
+    exhaustPart.hpDelta +
+    (oilPart.hpDelta || 0) +
+    (forgingPart.hpDelta || 0);
+  const partWeightDeltaKg =
+    intakePart.weightDeltaKg +
+    combustionPart.weightDeltaKg +
+    (turboEnabled ? turboPart.weightDeltaKg : 0) +
+    exhaustPart.weightDeltaKg +
+    (coolingPart.weightDeltaKg || 0) +
+    (oilPart.weightDeltaKg || 0) +
+    (forgingPart.weightDeltaKg || 0) +
+    (ersEnabled ? batteryPart.weightDeltaKg || 0 : 0) +
+    (venturiPart.weightDeltaKg || 0) +
+    (gearboxPart.weightDeltaKg || 0) +
+    (brakePart.weightDeltaKg || 0);
+  const partTempDeltaC =
+    intakePart.tempDeltaC +
+    combustionPart.tempDeltaC +
+    (turboEnabled ? turboPart.tempDeltaC : 0) +
+    exhaustPart.tempDeltaC +
+    (coolingPart.tempDeltaC || 0) +
+    (oilPart.tempDeltaC || 0) +
+    (forgingPart.tempDeltaC || 0) +
+    (ersEnabled ? batteryPart.tempDeltaC || 0 : 0);
+  const partResponseDelta =
+    intakePart.responseDelta +
+    combustionPart.responseDelta +
+    (turboEnabled ? turboPart.responseDelta : 0) +
+    exhaustPart.responseDelta +
+    (activeAeroPart.responseDelta || 0) +
+    (oilPart.responseDelta || 0) +
+    (forgingPart.responseDelta || 0) +
+    (ersEnabled ? (batteryPart.responseDelta || 0) + (motorPart.responseDelta || 0) : 0) +
+    (gearboxPart.responseDelta || 0) +
+    (brakePart.responseDelta || 0) +
+    (ballastPart.responseDelta || 0);
+  const partStraightDelta =
+    intakePart.straightDelta +
+    combustionPart.straightDelta +
+    (turboEnabled ? turboPart.straightDelta : 0) +
+    exhaustPart.straightDelta +
+    (venturiPart.straightDelta || 0) +
+    (activeAeroPart.straightDelta || 0) +
+    (coolingPart.straightDelta || 0) +
+    (oilPart.straightDelta || 0) +
+    (ersEnabled ? motorPart.straightDelta || 0 : 0);
+  const partReliabilityDelta =
+    (coolingPart.reliabilityDelta || 0) +
+    (oilPart.reliabilityDelta || 0) +
+    (forgingPart.reliabilityDelta || 0);
+  const partMechDnfDelta = Number(
+    (
+      (coolingPart.mechDnfDelta || 0) +
+      (oilPart.mechDnfDelta || 0) +
+      (forgingPart.mechDnfDelta || 0)
+    ).toFixed(2)
+  );
+
   const dominantEngine = clampInt(
-    turboEnabled
+    (turboEnabled
       ? intakeSize * 0.35 + turboSize * 0.4 + exhaustHeader * 0.25
-      : intakeSize * 0.58 + exhaustHeader * 0.42,
+      : intakeSize * 0.58 + exhaustHeader * 0.42) + partEngineDelta,
     MIN_DESIGN_LEVEL,
     MAX_DOMINANT_STAT
   );
@@ -612,19 +1496,22 @@ export function evaluateCarDesign(carDesign, regulations = {}) {
         800 +
           (intakeSize - MIN_DESIGN_LEVEL) * 1.4 +
           (turboSize - MIN_DESIGN_LEVEL) * 2.0 +
-          (exhaustHeader - MIN_DESIGN_LEVEL) * 1.0
+          (exhaustHeader - MIN_DESIGN_LEVEL) * 1.0 +
+          partHpDelta
       )
     : Math.round(
         780 +
           (intakeSize - MIN_DESIGN_LEVEL) * 2.4 +
-          (exhaustHeader - MIN_DESIGN_LEVEL) * 1.7
+          (exhaustHeader - MIN_DESIGN_LEVEL) * 1.7 +
+          partHpDelta
       );
 
   const weightDeltaKg = Number(
     (
       (intakeSize - 80) * 0.12 +
       (turboEnabled ? (turboSize - 80) * 0.18 : 0) -
-      (exhaustHeader - 80) * 0.22
+      (exhaustHeader - 80) * 0.22 +
+      partWeightDeltaKg
     ).toFixed(1)
   );
   const engineWeightKg = Number((150 + weightDeltaKg).toFixed(1));
@@ -632,11 +1519,22 @@ export function evaluateCarDesign(carDesign, regulations = {}) {
     (turboEnabled ? (turboSize - exhaustHeader) * 0.32 : 0) +
     (intakeSize - exhaustHeader) * 0.16;
   const operatingTempC = Number(
-    (102 + thermalImbalance * 1.4 + Math.max(0, (dominantEngine - 92) * 0.4)).toFixed(1)
+    (102 + thermalImbalance * 1.4 + partTempDeltaC + Math.max(0, (dominantEngine - 92) * 0.4)).toFixed(1)
   );
-  const reliabilityTempDelta = clampInt(-thermalImbalance * 0.45, -4, 3);
+  const reliabilityTempDelta = clampInt(-thermalImbalance * 0.45 - partTempDeltaC * 0.35, -4, 3);
   const chassisWeightDelta =
     Math.abs(weightDeltaKg) >= 1.0 ? clampInt(-weightDeltaKg * 0.3, -2, 2) : 0;
+
+  const responseScore = clampInt(
+    75 + partResponseDelta * 3 + Math.round(-Math.max(0, weightDeltaKg) * 0.8),
+    40,
+    100
+  );
+  const straightSpeedScore = clampInt(
+    75 + partStraightDelta * 3 + Math.round((dominantEngine - 80) * 0.4),
+    40,
+    100
+  );
 
   const frontWing = design.aero.frontWingAngle;
   const rearWing = design.aero.rearWingAngle;
@@ -647,7 +1545,15 @@ export function evaluateCarDesign(carDesign, regulations = {}) {
     absDiff <= 8 ? 'optimal' : diff > 0 ? 'front_heavy' : 'rear_heavy';
 
   const dominantAero = clampInt(
-    frontWing * 0.48 + rearWing * 0.52 - aeroBalancePenalty + sidepodMeta.aeroBonus,
+    frontWing * 0.48 +
+      rearWing * 0.52 -
+      aeroBalancePenalty +
+      sidepodMeta.aeroBonus +
+      (venturiPart.aeroDelta || 0) +
+      (activeAeroPart.aeroDelta || 0) +
+      (exhaustPart.aeroDelta || 0) +
+      (coolingPart.aeroDelta || 0) +
+      (suspensionPart.aeroDelta || 0),
     MIN_DESIGN_LEVEL,
     MAX_DOMINANT_STAT
   );
@@ -662,7 +1568,10 @@ export function evaluateCarDesign(carDesign, regulations = {}) {
   const dominantChassis = clampInt(rawChassis, MIN_DESIGN_LEVEL, MAX_DOMINANT_STAT);
 
   const dominantReliability = clampInt(
-    design.reliability.coolingDurability + sidepodMeta.coolingDelta * 0.5 + reliabilityTempDelta,
+    design.reliability.coolingDurability +
+      sidepodMeta.coolingDelta * 0.5 +
+      reliabilityTempDelta +
+      partReliabilityDelta,
     MIN_DESIGN_LEVEL,
     MAX_DOMINANT_STAT
   );
@@ -715,7 +1624,8 @@ export function evaluateCarDesign(carDesign, regulations = {}) {
   const porpoisingRisk = Number(
     clampNumber(
       Math.max(0, design.chassis.rideHeight - effectiveAllowances.rideHeight) * 0.14 +
-        (design.chassis.rideHeight > 92 ? (design.chassis.rideHeight - 92) * 0.04 : 0),
+        (design.chassis.rideHeight > 92 ? (design.chassis.rideHeight - 92) * 0.04 : 0) +
+        (venturiPart.porpoisingDelta || 0) / 100,
       0,
       1
     ).toFixed(2)
@@ -734,6 +1644,11 @@ export function evaluateCarDesign(carDesign, regulations = {}) {
   const systemTelemetry = {
     ersEnabled,
     systemRating,
+    parts: {
+      batteryType: batteryPart.id,
+      motorType: motorPart.id,
+      gearboxType: gearboxPart.id,
+    },
     engineMap: {
       push: {
         lapDeltaSec: Number((-0.45 - mNorm * 0.12).toFixed(2)),
@@ -754,8 +1669,18 @@ export function evaluateCarDesign(carDesign, regulations = {}) {
     energyMap: {
       deploy: ersEnabled
         ? {
-            lapDeltaSec: Number((-0.35 - eNorm * 0.14).toFixed(2)),
-            batteryDrain: Math.max(14, Math.round(25 - eNorm * 5)),
+            lapDeltaSec: Number(
+              (
+                -0.35 -
+                eNorm * 0.14 +
+                (batteryPart.deployDeltaSec || 0) +
+                (motorPart.deployDeltaSec || 0)
+              ).toFixed(2)
+            ),
+            batteryDrain: Math.max(
+              12,
+              Math.round(25 - eNorm * 5 + (batteryPart.batteryDrainDelta || 0))
+            ),
           }
         : { lapDeltaSec: 0, batteryDrain: 0 },
       balanced: ersEnabled
@@ -767,9 +1692,25 @@ export function evaluateCarDesign(carDesign, regulations = {}) {
       harvest: ersEnabled
         ? {
             lapDeltaSec: Number((0.2 - eNorm * 0.08).toFixed(2)),
-            batteryGain: Math.max(12, Math.round(20 + eNorm * 6)),
+            batteryGain: Math.max(
+              10,
+              Math.round(20 + eNorm * 6 + (motorPart.harvestGainDelta || 0))
+            ),
           }
         : { lapDeltaSec: 0, batteryGain: 0 },
+    },
+  };
+
+  const chassisTelemetry = {
+    partTyreWearDelta: Number(
+      ((suspensionPart.tyreWearDelta || 0) + (ballastPart.tyreWearDelta || 0)).toFixed(2)
+    ),
+    bumpyMechDnfDelta: gearboxPart.bumpyMechDnfDelta || 0,
+    heavyBrakeMechDelta: brakePart.heavyBrakeMechDelta || 0,
+    parts: {
+      suspensionType: suspensionPart.id,
+      brakeType: brakePart.id,
+      ballastType: ballastPart.id,
     },
   };
 
@@ -778,8 +1719,19 @@ export function evaluateCarDesign(carDesign, regulations = {}) {
     rearDownforce: rearWing,
     straightLineEfficiency: clampInt(100 - (rearWing - 70) * 0.45 - sidepodMeta.dragDelta * 2, 40, 100),
     dirtyAirFactor: airflowMeta.dirtyAirFactor,
-    coolingMargin: sidepodMeta.coolingDelta,
+    coolingMargin: sidepodMeta.coolingDelta + (coolingPart.coolingMarginDelta || 0),
     porpoisingRisk,
+  };
+
+  const reliabilityTelemetry = {
+    partMechDnfDelta,
+    partReliabilityDelta,
+    highGProtection: oilPart.highGProtection || 'Normal',
+    parts: {
+      coolingType: coolingPart.id,
+      lubricationType: oilPart.id,
+      forgingType: forgingPart.id,
+    },
   };
 
   const engineTelemetry = {
@@ -791,6 +1743,14 @@ export function evaluateCarDesign(carDesign, regulations = {}) {
     thermalImbalance: Number(thermalImbalance.toFixed(2)),
     reliabilityTempDelta,
     chassisWeightDelta,
+    responseScore,
+    straightSpeedScore,
+    parts: {
+      intakeType: intakePart.id,
+      combustionType: combustionPart.id,
+      turboType: turboPart.id,
+      exhaustType: exhaustPart.id,
+    },
   };
 
   const aeroBalance = {
@@ -814,6 +1774,18 @@ export function evaluateCarDesign(carDesign, regulations = {}) {
     engineTelemetry,
   });
 
+  const aeroTelemetry = {
+    venturiType: venturiPart.id,
+    venturiLabel: venturiPart.shortLabel,
+    kerbTolerance: venturiPart.kerbTolerance || 'Normal',
+    porpoisingRisk,
+    activeAeroRegMode,
+    activeAeroMode: activeAeroPart.id,
+    activeAeroLabel: activeAeroPart.shortLabel,
+    vortexIntensity: activeAeroPart.vortexIntensity ?? 0.65,
+    flapOpenDeltaDeg: activeAeroRegMode === 'disabled' ? 0 : activeAeroPart.flapOpenDeltaDeg ?? -10,
+  };
+
   return {
     design,
     dominantStats,
@@ -825,7 +1797,10 @@ export function evaluateCarDesign(carDesign, regulations = {}) {
     totalCompliancePenalty,
     estimatedDetectionProb,
     handlingProfile,
+    aeroTelemetry,
     engineTelemetry,
+    reliabilityTelemetry,
+    chassisTelemetry,
     systemTelemetry,
     synergyProfile,
   };
@@ -851,20 +1826,24 @@ export function evaluateDesignSynergies(carDesign, evalContext = null) {
   const weightDeltaKg = evalContext?.engineTelemetry?.weightDeltaKg ?? 0;
   const operatingTempC = evalContext?.engineTelemetry?.operatingTempC ?? 102;
   const reliabilityTempDelta = evalContext?.engineTelemetry?.reliabilityTempDelta ?? 0;
+  const responseScore = evalContext?.engineTelemetry?.responseScore ?? 75;
+  const straightSpeedScore = evalContext?.engineTelemetry?.straightSpeedScore ?? 75;
   const aeroBalanceStatus =
     evalContext?.aeroBalance?.status ?? (Math.abs(frontWing - rearWing) <= 8 ? 'optimal' : 'imbalanced');
 
   const lowDrag = clampInt(
-    straightLineEff * 0.6 +
-      (sidepodId === 'zeropod' ? 18 : sidepodId === 'downwash' ? 6 : 0) +
-      Math.max(0, (horsepower - 870) * 0.35) +
+    straightLineEff * 0.52 +
+      straightSpeedScore * 0.22 +
+      (sidepodId === 'zeropod' ? 16 : sidepodId === 'downwash' ? 6 : 0) +
+      Math.max(0, (horsepower - 870) * 0.3) +
       Math.max(0, frontWing - rearWing) * 1.4,
     25,
     100
   );
 
   const agility = clampInt(
-    62 +
+    50 +
+      Math.round((responseScore - 75) * 0.55) +
       (sidepodId === 'aggressive_undercut' ? 14 : sidepodId === 'inwash_bathtub' ? 6 : 0) +
       (frontWing > rearWing ? 8 : 0) +
       (rideHeight >= 85 ? 10 : Math.max(0, (rideHeight - 75) * 0.8)) +
@@ -1069,11 +2048,64 @@ export function applySubsystemValueToCarDesign(
   setSubsystemLevel(nextDesign, subId, nextLevel);
 
   const override = philosophyOverride && typeof philosophyOverride === 'object' ? philosophyOverride : {};
+  if (subId === 'frontWingAngle' && AERO_VENTURI_PARTS[override.venturiType]) {
+    nextDesign.aero.venturiType = override.venturiType;
+  }
+  if (subId === 'rearWingAngle' && AERO_ACTIVE_MODE_PARTS[override.activeAeroMode]) {
+    nextDesign.aero.activeAeroMode = override.activeAeroMode;
+  }
   if (subId === 'chassisAirflow' && AIRFLOW_MODES[override.airflowMode]) {
     nextDesign.chassis.airflowMode = override.airflowMode;
   }
   if (subId === 'sidepod' && SIDEPOD_DESIGNS[override.sidepodDesign]) {
     nextDesign.chassis.sidepodDesign = override.sidepodDesign;
+  }
+  if (subId === 'intakeSize') {
+    if (ENGINE_INTAKE_PARTS[override.intakeType]) {
+      nextDesign.engine.intakeType = override.intakeType;
+    }
+    if (ENGINE_COMBUSTION_PARTS[override.combustionType]) {
+      nextDesign.engine.combustionType = override.combustionType;
+    }
+  }
+  if (subId === 'turboSize' && ENGINE_TURBO_PARTS[override.turboType]) {
+    nextDesign.engine.turboType = override.turboType;
+  }
+  if (subId === 'exhaustHeader' && ENGINE_EXHAUST_PARTS[override.exhaustType]) {
+    nextDesign.engine.exhaustType = override.exhaustType;
+  }
+  if (subId === 'coolingDurability') {
+    if (RELIABILITY_COOLING_PARTS[override.coolingType]) {
+      nextDesign.reliability.coolingType = override.coolingType;
+    }
+    if (RELIABILITY_OIL_PARTS[override.lubricationType]) {
+      nextDesign.reliability.lubricationType = override.lubricationType;
+    }
+    if (RELIABILITY_FORGING_PARTS[override.forgingType]) {
+      nextDesign.reliability.forgingType = override.forgingType;
+    }
+  }
+  if (subId === 'rideHeight') {
+    if (CHASSIS_SUSPENSION_PARTS[override.suspensionType]) {
+      nextDesign.chassis.suspensionType = override.suspensionType;
+    }
+    if (CHASSIS_BRAKE_PARTS[override.brakeType]) {
+      nextDesign.chassis.brakeType = override.brakeType;
+    }
+    if (CHASSIS_BALLAST_PARTS[override.ballastType]) {
+      nextDesign.chassis.ballastType = override.ballastType;
+    }
+  }
+  if (subId === 'engineMapping' && SYSTEM_GEARBOX_PARTS[override.gearboxType]) {
+    nextDesign.system.gearboxType = override.gearboxType;
+  }
+  if (subId === 'energyMapping') {
+    if (SYSTEM_BATTERY_PARTS[override.batteryType]) {
+      nextDesign.system.batteryType = override.batteryType;
+    }
+    if (SYSTEM_MOTOR_PARTS[override.motorType]) {
+      nextDesign.system.motorType = override.motorType;
+    }
   }
   return nextDesign;
 }
@@ -1086,6 +2118,10 @@ function mergeDepartmentDesign(currentDesign, department, targetDepartmentDesign
     return {
       frontWingAngle: clampInt(patch.frontWingAngle ?? curDept.frontWingAngle, MIN_DESIGN_LEVEL, MAX_DESIGN_LEVEL),
       rearWingAngle: clampInt(patch.rearWingAngle ?? curDept.rearWingAngle, MIN_DESIGN_LEVEL, MAX_DESIGN_LEVEL),
+      venturiType: AERO_VENTURI_PARTS[patch.venturiType] ? patch.venturiType : curDept.venturiType,
+      activeAeroMode: AERO_ACTIVE_MODE_PARTS[patch.activeAeroMode]
+        ? patch.activeAeroMode
+        : curDept.activeAeroMode,
     };
   }
   if (department === 'chassis') {
@@ -1095,10 +2131,21 @@ function mergeDepartmentDesign(currentDesign, department, targetDepartmentDesign
       rideHeight: clampInt(patch.rideHeight ?? curDept.rideHeight, MIN_DESIGN_LEVEL, MAX_DESIGN_LEVEL),
       sidepodDesign: SIDEPOD_DESIGNS[patch.sidepodDesign] ? patch.sidepodDesign : curDept.sidepodDesign,
       sidepodLevel: clampInt(patch.sidepodLevel ?? curDept.sidepodLevel, MIN_DESIGN_LEVEL, MAX_DESIGN_LEVEL),
+      suspensionType: CHASSIS_SUSPENSION_PARTS[patch.suspensionType]
+        ? patch.suspensionType
+        : curDept.suspensionType,
+      brakeType: CHASSIS_BRAKE_PARTS[patch.brakeType] ? patch.brakeType : curDept.brakeType,
+      ballastType: CHASSIS_BALLAST_PARTS[patch.ballastType] ? patch.ballastType : curDept.ballastType,
     };
   }
   if (department === 'engine') {
     return {
+      intakeType: ENGINE_INTAKE_PARTS[patch.intakeType] ? patch.intakeType : curDept.intakeType,
+      combustionType: ENGINE_COMBUSTION_PARTS[patch.combustionType]
+        ? patch.combustionType
+        : curDept.combustionType,
+      turboType: ENGINE_TURBO_PARTS[patch.turboType] ? patch.turboType : curDept.turboType,
+      exhaustType: ENGINE_EXHAUST_PARTS[patch.exhaustType] ? patch.exhaustType : curDept.exhaustType,
       intakeSize: clampInt(
         patch.intakeSize ?? patch.powerUnit ?? curDept.intakeSize,
         MIN_DESIGN_LEVEL,
@@ -1118,6 +2165,15 @@ function mergeDepartmentDesign(currentDesign, department, targetDepartmentDesign
   }
   if (department === 'reliability') {
     return {
+      coolingType: RELIABILITY_COOLING_PARTS[patch.coolingType]
+        ? patch.coolingType
+        : curDept.coolingType,
+      lubricationType: RELIABILITY_OIL_PARTS[patch.lubricationType]
+        ? patch.lubricationType
+        : curDept.lubricationType,
+      forgingType: RELIABILITY_FORGING_PARTS[patch.forgingType]
+        ? patch.forgingType
+        : curDept.forgingType,
       coolingDurability: clampInt(
         patch.coolingDurability ?? curDept.coolingDurability,
         MIN_DESIGN_LEVEL,
@@ -1126,6 +2182,9 @@ function mergeDepartmentDesign(currentDesign, department, targetDepartmentDesign
     };
   }
   return {
+    batteryType: SYSTEM_BATTERY_PARTS[patch.batteryType] ? patch.batteryType : curDept.batteryType,
+    motorType: SYSTEM_MOTOR_PARTS[patch.motorType] ? patch.motorType : curDept.motorType,
+    gearboxType: SYSTEM_GEARBOX_PARTS[patch.gearboxType] ? patch.gearboxType : curDept.gearboxType,
     engineMapping: clampInt(patch.engineMapping ?? curDept.engineMapping, MIN_DESIGN_LEVEL, MAX_DESIGN_LEVEL),
     energyMapping: clampInt(patch.energyMapping ?? curDept.energyMapping, MIN_DESIGN_LEVEL, MAX_DESIGN_LEVEL),
   };
@@ -1158,13 +2217,22 @@ export function quoteDesignRdProject(team, department, targetDepartmentDesign, r
     return { ok: false, reason: 'Departemen R&D tidak dikenali.' };
   }
 
+  const turboAllowed = isTurboAllowedByRegulations(regulations);
   const currentDesign = ensureTeamCarDesign(team);
   const nextDept = mergeDepartmentDesign(currentDesign, department, targetDepartmentDesign);
-  if (department === 'engine' && !isTurboAllowedByRegulations(regulations)) {
+  if (department === 'engine' && !turboAllowed) {
     nextDept.turboSize = currentDesign.engine.turboSize;
+    nextDept.turboType = currentDesign.engine.turboType;
   }
-  if (department === 'system' && !isErsAllowedByRegulations(regulations)) {
+  const ersAllowed = isErsAllowedByRegulations(regulations);
+  const activeAeroRegMode = getActiveAeroRegulationMode(regulations);
+  if (department === 'aero' && activeAeroRegMode === 'disabled') {
+    nextDept.activeAeroMode = currentDesign.aero.activeAeroMode;
+  }
+  if (department === 'system' && !ersAllowed) {
     nextDept.energyMapping = currentDesign.system.energyMapping;
+    nextDept.batteryType = currentDesign.system.batteryType;
+    nextDept.motorType = currentDesign.system.motorType;
   }
   const projectedDesign = {
     ...currentDesign,
@@ -1225,6 +2293,75 @@ export function quoteDesignRdProject(team, department, targetDepartmentDesign, r
     });
   }
 
+  let enginePartRetoolCost = 0;
+  let enginePartComplexity = 0;
+  if (
+    department === 'aero' ||
+    department === 'engine' ||
+    department === 'reliability' ||
+    department === 'chassis' ||
+    department === 'system'
+  ) {
+    const partSpecsByDept = {
+      aero: [
+        { key: 'venturiType', catalog: AERO_VENTURI_PARTS, title: 'Venturi Tunnel' },
+        ...(activeAeroRegMode !== 'disabled'
+          ? [
+              {
+                key: 'activeAeroMode',
+                catalog: getAeroActiveModeCatalog(regulations),
+                title: activeAeroRegMode === 'active_aero' ? 'Active Aero' : 'DRS Mode',
+              },
+            ]
+          : []),
+      ],
+      engine: [
+        { key: 'intakeType', catalog: ENGINE_INTAKE_PARTS, title: 'Intake' },
+        { key: 'combustionType', catalog: ENGINE_COMBUSTION_PARTS, title: 'Ruang Bakar' },
+        ...(turboAllowed ? [{ key: 'turboType', catalog: ENGINE_TURBO_PARTS, title: 'Turbo' }] : []),
+        { key: 'exhaustType', catalog: ENGINE_EXHAUST_PARTS, title: 'Exhaust' },
+      ],
+      reliability: [
+        { key: 'coolingType', catalog: RELIABILITY_COOLING_PARTS, title: 'Cooling' },
+        { key: 'lubricationType', catalog: RELIABILITY_OIL_PARTS, title: 'Dry Sump Oil' },
+        { key: 'forgingType', catalog: RELIABILITY_FORGING_PARTS, title: 'Internal Forging' },
+      ],
+      chassis: [
+        { key: 'suspensionType', catalog: CHASSIS_SUSPENSION_PARTS, title: 'Suspensi' },
+        { key: 'brakeType', catalog: CHASSIS_BRAKE_PARTS, title: 'Rem' },
+        { key: 'ballastType', catalog: CHASSIS_BALLAST_PARTS, title: 'Distribusi Bobot' },
+      ],
+      system: [
+        ...(ersAllowed
+          ? [
+              { key: 'batteryType', catalog: SYSTEM_BATTERY_PARTS, title: 'Baterai' },
+              { key: 'motorType', catalog: SYSTEM_MOTOR_PARTS, title: 'Motor ERS' },
+            ]
+          : []),
+        { key: 'gearboxType', catalog: SYSTEM_GEARBOX_PARTS, title: 'Gearbox' },
+      ],
+    };
+    const partSpecs = partSpecsByDept[department] || [];
+    for (const spec of partSpecs) {
+      const fromId = currentDesign[department][spec.key];
+      const toId = projectedDesign[department][spec.key];
+      if (fromId !== toId) {
+        const toPart = spec.catalog[toId];
+        const fromPart = spec.catalog[fromId];
+        philosophyChanges.push({
+          key: spec.key,
+          from: fromId,
+          to: toId,
+          label: `${spec.title}: ${toPart?.label || toId}`,
+          toLabel: toPart?.shortLabel || toId,
+          fromLabel: fromPart?.shortLabel || fromId,
+        });
+        enginePartRetoolCost += toPart?.retoolCost || 2_500_000;
+        enginePartComplexity += 2;
+      }
+    }
+  }
+
   if (changes.length === 0 && philosophyChanges.length === 0) {
     return { ok: false, reason: 'Belum ada perubahan desain untuk diterapkan.' };
   }
@@ -1270,7 +2407,8 @@ export function quoteDesignRdProject(team, department, targetDepartmentDesign, r
       totalPositiveDelta * (DESIGN_RD_BASE_COST_PER_PT[department] || 2_600_000);
     const retoolCost =
       (airflowModeChanged ? PHILOSOPHY_RETOOL_COSTS.airflowMode : 0) +
-      (sidepodDesignChanged ? PHILOSOPHY_RETOOL_COSTS.sidepodDesign : 0);
+      (sidepodDesignChanged ? PHILOSOPHY_RETOOL_COSTS.sidepodDesign : 0) +
+      enginePartRetoolCost;
 
     const positiveTargets = changes.filter((c) => c.delta > 0).map((c) => c.to);
     const maxTarget =
@@ -1295,6 +2433,7 @@ export function quoteDesignRdProject(team, department, targetDepartmentDesign, r
       totalPositiveDelta +
       (airflowModeChanged ? 3 : 0) +
       (sidepodDesignChanged ? 4 : 0) +
+      enginePartComplexity +
       (addedGreyExcess > 0 ? 1 : 0);
 
     if (complexity <= 2) durationRaces = 1;
@@ -1459,9 +2598,17 @@ export function evaluateTrackMatch(team, circuit = null, regulations = {}, setup
   const wingDist = Math.abs(setup.wingTrim - profile.idealWingTrim);
   let delta = 1.1 - wingDist * 0.45;
 
+  const straightSpeedScore = evalRes.engineTelemetry?.straightSpeedScore ?? 75;
+  const responseScore = evalRes.engineTelemetry?.responseScore ?? 75;
+  const venturiType = evalRes.aeroTelemetry?.venturiType || design.aero.venturiType;
+  const activeAeroMode = evalRes.aeroTelemetry?.activeAeroMode || design.aero.activeAeroMode;
+  const activeAeroRegMode = evalRes.aeroTelemetry?.activeAeroRegMode || 'disabled';
+
   if (profile.archetype === 'high_speed') {
     if (sidepodMeta.dragDelta < 0) delta += 0.65;
     else if (sidepodMeta.dragDelta > 0) delta -= 0.35;
+    if (venturiType === 'aggressive_venturi') delta += 0.3;
+    if (activeAeroRegMode !== 'disabled' && activeAeroMode === 'aggressive_flap') delta += 0.45;
     if (
       design.aero.rearWingAngle < design.aero.frontWingAngle ||
       evalRes.handlingProfile.straightLineEfficiency >= 88
@@ -1471,29 +2618,51 @@ export function evaluateTrackMatch(team, circuit = null, regulations = {}, setup
         Math.max(0.15, (evalRes.handlingProfile.straightLineEfficiency - 84) * 0.05)
       );
     }
+    delta += clampNumber((straightSpeedScore - 75) * 0.04, -0.6, 0.8);
   } else if (profile.archetype === 'high_downforce') {
     if (sidepodMeta.id === 'aggressive_undercut' || sidepodMeta.id === 'inwash_bathtub') {
       delta += 0.55;
     } else if (sidepodMeta.id === 'zeropod') {
       delta -= 0.35;
     }
+    if (activeAeroRegMode !== 'disabled' && activeAeroMode === 'conservative_flap') delta += 0.3;
     if (design.aero.frontWingAngle > design.aero.rearWingAngle) {
       delta += 0.25;
     }
+    delta += clampNumber((responseScore - 75) * 0.04, -0.6, 0.8);
   } else {
     if (sidepodMeta.id === 'downwash') delta += 0.35;
     if (evalRes.aeroBalance.status === 'optimal') delta += 0.35;
   }
 
-  // 2. Ride height alignment
+  // 2. Ride height, venturi underbody, suspension, and ballast alignment
+  const suspPart =
+    CHASSIS_SUSPENSION_PARTS[design.chassis.suspensionType] || CHASSIS_SUSPENSION_PARTS.compliant_grip;
+  const ballastPart =
+    CHASSIS_BALLAST_PARTS[design.chassis.ballastType] || CHASSIS_BALLAST_PARTS.rear_biased;
+  const gearboxPart =
+    SYSTEM_GEARBOX_PARTS[design.system.gearboxType] || SYSTEM_GEARBOX_PARTS.titanium_reinforced;
+  const brakePart =
+    CHASSIS_BRAKE_PARTS[design.chassis.brakeType] || CHASSIS_BRAKE_PARTS.high_thermal_discs;
+
   if (profile.isBumpy) {
     if (setup.rideHeightTrim < 0 || porpoisingRisk > 0.2) {
       delta -= setup.rideHeightTrim < 0 && porpoisingRisk > 0.2 ? 0.8 : 0.5;
     } else if (setup.rideHeightTrim >= 1) {
       delta += 0.35;
     }
-  } else if (setup.rideHeightTrim < 0 && porpoisingRisk < 0.35) {
-    delta += 0.4;
+    if (venturiType === 'high_clearance_floor') delta += 0.4;
+    else if (venturiType === 'aggressive_venturi') delta -= 0.45;
+    delta += suspPart.bumpyPaceDelta || 0;
+  } else {
+    if (setup.rideHeightTrim < 0 && porpoisingRisk < 0.35) {
+      delta += 0.4;
+    }
+    if (venturiType === 'aggressive_venturi') delta += 0.35;
+    delta += suspPart.smoothPaceDelta || 0;
+  }
+  if (profile.archetype === 'high_downforce') {
+    delta += ballastPart.techPaceDelta || 0;
   }
 
   // 3. Airflow, cooling trim, and active design synergies
@@ -1524,14 +2693,20 @@ export function evaluateTrackMatch(team, circuit = null, regulations = {}, setup
     setup.rideHeightTrim * 0.03 +
     (profile.isBumpy && setup.rideHeightTrim < 0 ? 0.05 : 0) +
     (evalRes.aeroBalance.penalty > 0 ? 0.03 : 0) +
+    (evalRes.chassisTelemetry?.partTyreWearDelta || 0) +
     synergyWearDelta;
-  const tyreWearMult = Number(clampNumber(rawWear, 0.88, 1.14).toFixed(2));
+  const tyreWearMult = Number(clampNumber(rawWear, 0.88, 1.16).toFixed(2));
 
   const rawMech =
     1 -
     sidepodMeta.coolingDelta * 0.025 -
     setup.coolingTrim * 0.07 +
     (evalRes.engineTelemetry?.thermalImbalance || 0) * 0.015 +
+    (evalRes.reliabilityTelemetry?.partMechDnfDelta || 0) +
+    (profile.isBumpy ? gearboxPart.bumpyMechDnfDelta || 0 : 0) +
+    (profile.archetype === 'high_speed' || profile.isBumpy
+      ? brakePart.heavyBrakeMechDelta || 0
+      : 0) +
     synergyMechDelta;
   const mechDnfMult = Number(clampNumber(rawMech, 0.75, 1.28).toFixed(2));
 
@@ -1813,10 +2988,33 @@ export function diagnoseCarDesignChange(currentDesign, draftDesign, regulations 
 
   const airflowChanged = currentEval.design.chassis.airflowMode !== draftEval.design.chassis.airflowMode;
   const sidepodChanged = currentEval.design.chassis.sidepodDesign !== draftEval.design.chassis.sidepodDesign;
+  const aeroPartChanged = ['venturiType', 'activeAeroMode'].some(
+    (k) => currentEval.design.aero[k] !== draftEval.design.aero[k]
+  );
+  const enginePartChanged = ['intakeType', 'combustionType', 'turboType', 'exhaustType'].some(
+    (k) => currentEval.design.engine[k] !== draftEval.design.engine[k]
+  );
+  const relPartChanged = ['coolingType', 'lubricationType', 'forgingType'].some(
+    (k) => currentEval.design.reliability[k] !== draftEval.design.reliability[k]
+  );
+  const chassisPartChanged = ['suspensionType', 'brakeType', 'ballastType'].some(
+    (k) => currentEval.design.chassis[k] !== draftEval.design.chassis[k]
+  );
+  const systemPartChanged = ['batteryType', 'motorType', 'gearboxType'].some(
+    (k) => currentEval.design.system[k] !== draftEval.design.system[k]
+  );
   const anySubsystemChanged = RD_SUBSYSTEMS.some(
     (sub) => getSubsystemLevel(currentEval.design, sub.id) !== getSubsystemLevel(draftEval.design, sub.id)
   );
-  const hasAnyChange = airflowChanged || sidepodChanged || anySubsystemChanged;
+  const hasAnyChange =
+    airflowChanged ||
+    sidepodChanged ||
+    aeroPartChanged ||
+    enginePartChanged ||
+    relPartChanged ||
+    chassisPartChanged ||
+    systemPartChanged ||
+    anySubsystemChanged;
 
   const positives = [];
   const warnings = [];
@@ -1869,6 +3067,24 @@ export function diagnoseCarDesignChange(currentDesign, draftDesign, regulations 
     (draftEval.engineTelemetry.engineWeightKg - currentEval.engineTelemetry.engineWeightKg).toFixed(1)
   );
   if (weightDelta <= -0.3) positives.push(`Bobot mesin berkurang ${Math.abs(weightDelta)} kg.`);
+
+  const respDelta =
+    (draftEval.engineTelemetry.responseScore ?? 75) -
+    (currentEval.engineTelemetry.responseScore ?? 75);
+  if (respDelta >= 3) {
+    positives.push(`Respon tikungan & torsi bawah meningkat (+${respDelta}).`);
+  } else if (respDelta <= -3) {
+    warnings.push(`Respon keluar tikungan sedikit melambat (${respDelta}).`);
+  }
+
+  const straightEngDelta =
+    (draftEval.engineTelemetry.straightSpeedScore ?? 75) -
+    (currentEval.engineTelemetry.straightSpeedScore ?? 75);
+  if (straightEngDelta >= 3) {
+    positives.push(`Kemampuan trek lurus (top speed mesin) meningkat (+${straightEngDelta}).`);
+  } else if (straightEngDelta <= -3) {
+    warnings.push(`Tarikan trek lurus mesin berkurang (${straightEngDelta}).`);
+  }
 
   if (sidepodChanged) {
     const sp = SIDEPOD_DESIGNS[draftEval.design.chassis.sidepodDesign];
@@ -1936,14 +3152,49 @@ export function diagnoseCarDesignChange(currentDesign, draftDesign, regulations 
     recommendations.push('Kompensasi dengan Header Exhaust ringan atau upgrade komponen Sasis.');
   }
 
-  // Porpoising Risk Check
+  // Porpoising & Venturi Risk Check
   const porpDelta = draftEval.handlingProfile.porpoisingRisk - currentEval.handlingProfile.porpoisingRisk;
-  if (porpDelta >= 0.15 && draftEval.handlingProfile.porpoisingRisk >= 0.2) {
+  if (draftEval.aeroTelemetry?.venturiType !== currentEval.aeroTelemetry?.venturiType) {
+    if (draftEval.aeroTelemetry?.venturiType === 'aggressive_venturi') {
+      newMildTradeoff = true;
+      positives.push('Terowongan Deep Venturi meningkatkan hisapan ground effect (+2 Aero) dengan drag minimal.');
+      warnings.push(
+        `Risiko porpoising & benturan lantai meningkat (${Math.round(
+          draftEval.handlingProfile.porpoisingRisk * 100
+        )}%) di trek bergelombang.`
+      );
+      recommendations.push('Waspadai sirkuit jalan raya/bergelombang — gunakan Ride Height Trim +1 di Setup Mobil.');
+    } else if (draftEval.aeroTelemetry?.venturiType === 'high_clearance_floor') {
+      positives.push('Lantai High-Clearance meredam porpoising secara drastis & aman melibas kerb tinggi.');
+    }
+  } else if (porpDelta >= 0.15 && draftEval.handlingProfile.porpoisingRisk >= 0.2) {
     newTechnicalPenalty = true;
     warnings.push(
       `Risiko porpoising naik menjadi ${Math.round(draftEval.handlingProfile.porpoisingRisk * 100)}%.`
     );
     recommendations.push('Pertimbangkan menaikkan Ride Height Trim di Setup Mobil pada trek bergelombang.');
+  }
+
+  // DRS / Active Aero Flap Check
+  if (
+    draftEval.aeroTelemetry?.activeAeroRegMode !== 'disabled' &&
+    draftEval.aeroTelemetry?.activeAeroMode !== currentEval.aeroTelemetry?.activeAeroMode
+  ) {
+    if (draftEval.aeroTelemetry.activeAeroMode === 'aggressive_flap') {
+      newMildTradeoff = true;
+      positives.push(
+        `Mode ${draftEval.aeroTelemetry.activeAeroLabel} mendongkrak top speed trek lurus (+3 Lurusan).`
+      );
+      warnings.push(
+        `Pusaran vortex belakang tinggi (${Math.round(
+          draftEval.aeroTelemetry.vortexIntensity * 100
+        )}%) menuntut stabilitas pengereman lebih ekstra.`
+      );
+    } else if (draftEval.aeroTelemetry.activeAeroMode === 'conservative_flap') {
+      positives.push(
+        `Mode ${draftEval.aeroTelemetry.activeAeroLabel} menjaga aliran udara tetap menempel dan stabil saat mengerem.`
+      );
+    }
   }
 
   // Sidepod Cooling Margin Trade-off

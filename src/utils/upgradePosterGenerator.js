@@ -1,6 +1,9 @@
 import {
   AIRFLOW_MODES,
   SIDEPOD_DESIGNS,
+  CHASSIS_SUSPENSION_PARTS,
+  SYSTEM_GEARBOX_PARTS,
+  SYSTEM_BATTERY_PARTS,
   ensureTeamCarDesign,
   evaluateCarDesign,
   formatSubsystemMetric,
@@ -121,6 +124,7 @@ export function buildUpgradePosterSpec({
 
   const sidepodMeta = SIDEPOD_DESIGNS[design.chassis.sidepodDesign] || SIDEPOD_DESIGNS.downwash;
   const airflowMeta = AIRFLOW_MODES[design.chassis.airflowMode] || AIRFLOW_MODES.inwash;
+  const aeroTel = evalRes.aeroTelemetry || {};
   const engTel = evalRes.engineTelemetry || {};
   const sysTel = evalRes.systemTelemetry || {};
   const fallbackStat = dept === 'system' ? sysTel.systemRating ?? 80 : dom[dept] ?? 80;
@@ -154,6 +158,14 @@ export function buildUpgradePosterSpec({
       rideHeightText: formatSubsystemMetric('rideHeight', design.chassis.rideHeight),
       sidepodLabel: sidepodMeta.label.split(' (')[0],
       airflowLabel: airflowMeta.id === 'outwash' ? 'Outwash' : 'Inwash',
+      venturiLabel: aeroTel.venturiLabel || 'Balanced Venturi',
+      activeAeroLabel:
+        aeroTel.activeAeroRegMode === 'disabled' ? 'Static Wing' : aeroTel.activeAeroLabel || 'Standard DRS',
+      chassisPartsLabel:
+        CHASSIS_SUSPENSION_PARTS[design.chassis.suspensionType]?.shortLabel || 'Compliant Grip',
+      systemPartsLabel: `${
+        SYSTEM_BATTERY_PARTS[design.system.batteryType]?.shortLabel || 'Endurance Pack'
+      } • ${SYSTEM_GEARBOX_PARTS[design.system.gearboxType]?.shortLabel || 'Titanium Gearbox'}`,
       horsepower: engTel.horsepower ?? 900,
       engineWeightKg: engTel.engineWeightKg ?? 150,
       operatingTempC: engTel.operatingTempC ?? 102,
@@ -700,18 +712,27 @@ export function renderUpgradePosterCanvas(canvas, spec, carImage = null) {
     {
       title: 'AERODINAMIKA',
       val: `${tel.frontWingText} / ${tel.rearWingText}`,
-      sub: `Airflow: ${tel.airflowLabel}`,
+      sub: `${tel.venturiLabel} • ${tel.activeAeroLabel}`,
     },
     {
       title: 'SASIS & SIDEPOD',
       val: `${tel.sidepodLabel} • ${tel.rideHeightText}`,
-      sub: `Arketipe: ${spec.archetype || 'Balanced'} • AVG ${spec.avgPerf}/100`,
+      sub:
+        spec.department === 'chassis'
+          ? `${tel.chassisPartsLabel} • AVG ${spec.avgPerf}/100`
+          : `Arketipe: ${spec.archetype || 'Balanced'} • AVG ${spec.avgPerf}/100`,
     },
-    {
-      title: 'UNIT TENAGA',
-      val: `${tel.horsepower} HP • ${tel.engineWeightKg} kg`,
-      sub: `Suhu ${tel.operatingTempC}°C • Investasi $${(spec.cost / 1_000_000).toFixed(1)}M`,
-    },
+    spec.department === 'system'
+      ? {
+          title: 'SISTEM & ERS',
+          val: `ECU ${spec.systemRating}/99`,
+          sub: tel.systemPartsLabel,
+        }
+      : {
+          title: 'UNIT TENAGA',
+          val: `${tel.horsepower} HP • ${tel.engineWeightKg} kg`,
+          sub: `Suhu ${tel.operatingTempC}°C • Investasi $${(spec.cost / 1_000_000).toFixed(1)}M`,
+        },
   ];
 
   footerCols.forEach((col, idx) => {
