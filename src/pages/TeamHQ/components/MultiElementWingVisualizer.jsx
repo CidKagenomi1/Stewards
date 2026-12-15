@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AERO_ACTIVE_MODE_PARTS } from '../../../engine/rdDesignEngine.js';
 
-function generateAirfoilPoints(cx, cy, chord, aoaDeg, thickness = 0.16, camber = 0.045, samples = 48) {
-  const rad = (aoaDeg * Math.PI) / 180;
+function generateAirfoilPoints(cx, cy, chord, aoaDeg, thickness = 0.14, camber = 0.055, samples = 48) {
+  // Sudut negatif di Canvas agar ekor sayap (trailing edge) mendongak ke kanan-atas
+  const rad = (-aoaDeg * Math.PI) / 180;
   const cosA = Math.cos(rad);
   const sinA = Math.sin(rad);
   const points = [];
@@ -10,7 +11,7 @@ function generateAirfoilPoints(cx, cy, chord, aoaDeg, thickness = 0.16, camber =
 
   for (let i = 0; i <= samples; i += 1) {
     const beta = (Math.PI * i) / samples;
-    const xNorm = 0.5 * (1 - Math.cos(beta));
+    const xNorm = 0.5 * (1 - Math.cos(beta)); // 0 (leading edge) -> 1 (trailing edge)
     const yt =
       5 *
       thickness *
@@ -19,13 +20,15 @@ function generateAirfoilPoints(cx, cy, chord, aoaDeg, thickness = 0.16, camber =
         0.3516 * xNorm * xNorm +
         0.2843 * Math.pow(xNorm, 3) -
         0.1015 * Math.pow(xNorm, 4));
-    const yc = camber * (1 - Math.pow(2 * xNorm - 1, 2));
+    // Camber negatif di koordinat lokal supaya melengkung ke bawah (profil downforce F1)
+    const yc = -camber * Math.sin(Math.PI * xNorm);
     params.push({ xNorm, yt, yc });
   }
 
+  // Permukaan atas (dari trailing edge ke leading edge)
   for (let i = params.length - 1; i >= 0; i -= 1) {
     const p = params[i];
-    const localX = (p.xNorm - 0.35) * chord;
+    const localX = (p.xNorm - 0.4) * chord;
     const localY = -(p.yc + p.yt) * chord;
     points.push({
       x: cx + localX * cosA - localY * sinA,
@@ -33,9 +36,10 @@ function generateAirfoilPoints(cx, cy, chord, aoaDeg, thickness = 0.16, camber =
     });
   }
 
+  // Permukaan bawah (dari leading edge ke trailing edge)
   for (let i = 1; i < params.length; i += 1) {
     const p = params[i];
-    const localX = (p.xNorm - 0.35) * chord;
+    const localX = (p.xNorm - 0.4) * chord;
     const localY = -(p.yc - p.yt) * chord;
     points.push({
       x: cx + localX * cosA - localY * sinA,
@@ -61,8 +65,8 @@ function drawAirfoilBody(ctx, pts, isGreyArea) {
   grad.addColorStop(1, '#94a3b8');
   ctx.fillStyle = grad;
   ctx.fill();
-  ctx.lineWidth = 2;
-  ctx.strokeStyle = isGreyArea ? '#f87171' : '#cbd5e1';
+  ctx.lineWidth = 2.2;
+  ctx.strokeStyle = isGreyArea ? '#f87171' : '#f1f5f9';
   ctx.lineJoin = 'round';
   ctx.stroke();
   ctx.restore();
@@ -73,15 +77,15 @@ function drawVortexLoop(ctx, x, y, radiusX, radiusY, angleDeg, phase, strokeStyl
   ctx.translate(x, y);
   ctx.rotate((angleDeg * Math.PI) / 180);
   ctx.strokeStyle = strokeStyle;
-  ctx.lineWidth = 1.4;
+  ctx.lineWidth = 1.45;
 
   ctx.beginPath();
-  const turns = 1.35;
-  const steps = 26;
+  const turns = 1.5;
+  const steps = 28;
   for (let i = 0; i <= steps; i += 1) {
     const t = i / steps;
     const theta = t * Math.PI * 2 * turns + phase;
-    const spiralScale = 0.25 + 0.75 * t;
+    const spiralScale = 0.22 + 0.78 * t;
     const px = Math.cos(theta) * radiusX * spiralScale;
     const py = Math.sin(theta) * radiusY * spiralScale;
     if (i === 0) ctx.moveTo(px, py);
@@ -214,7 +218,7 @@ export default function MultiElementWingVisualizer({
 
         ctx.clearRect(0, 0, w, h);
 
-        // Dark Steward CFD telemetry background + subtle grid
+        // Background gelap tema Steward + grid tipis
         const bgGrad = ctx.createLinearGradient(0, 0, w, h);
         bgGrad.addColorStop(0, '#091322');
         bgGrad.addColorStop(0.55, '#0c1c32');
@@ -239,73 +243,75 @@ export default function MultiElementWingVisualizer({
         }
         ctx.restore();
 
-        const scaleX = w / 780;
-        const scaleY = h / 250;
-        const lowerCenter = { x: w * 0.36, y: h * 0.72 };
-        const upperCenter = { x: w * 0.64, y: h * 0.34 };
-        const lowerChord = Math.min(w * 0.44, 300);
-        const upperChord = Math.min(w * 0.28, 195);
+        // Pusatkan susunan sayap agar tetap kompak meski layar lebar
+        const midX = w * 0.48;
+        const unit = Math.min(w * 0.55, h * 1.95);
+        const lowerChord = unit * 0.56;
+        const upperChord = unit * 0.36;
+
+        // Posisi bertumpuk rapat membentuk slot gap antara Mainplane (kiri-bawah) & Flap (kanan-atas)
+        const lowerCenter = { x: midX - unit * 0.14, y: h * 0.72 };
+        const upperCenter = { x: midX + unit * 0.18, y: h * 0.36 };
 
         const lowerPts = generateAirfoilPoints(
           lowerCenter.x,
           lowerCenter.y,
           lowerChord,
           displayMainAoA,
-          0.16,
-          0.045
+          0.14,
+          0.055
         );
         const upperPts = generateAirfoilPoints(
           upperCenter.x,
           upperCenter.y,
           upperChord,
           displayUpperAoA,
-          0.14,
-          0.04
+          0.12,
+          0.05
         );
 
-        const lineRatios = [0.16, 0.28, 0.4, 0.52, 0.64, 0.76, 0.87];
-        const deflectLower = Math.max(0, displayMainAoA / 26) * 20 * scaleY;
-        const deflectUpper = Math.max(0, displayUpperAoA / 28) * 16 * scaleY;
+        // Garis aliran udara (streamlines) dari kiri lalu berbelok naik (upwash) mengikuti sayap
+        const lineRatios = [0.22, 0.32, 0.41, 0.49, 0.57, 0.65, 0.73, 0.84, 0.91];
+        const upwashMain = Math.max(0, displayMainAoA / 24) * (h * 0.14);
+        const upwashFlap = Math.max(0, displayUpperAoA / 28) * (h * 0.16);
 
         lineRatios.forEach((yr, idx) => {
           const y0 = h * yr;
-          const isHighWake = idx >= 2 && idx <= 4;
+          const isSlotCore = idx >= 2 && idx <= 6;
           const streamColor = s.effectiveOpen
-            ? 'rgba(56, 189, 248, 0.72)'
-            : isHighWake
-            ? 'rgba(239, 68, 68, 0.82)'
-            : 'rgba(245, 158, 11, 0.52)';
+            ? 'rgba(56, 189, 248, 0.78)'
+            : isSlotCore
+            ? 'rgba(239, 68, 68, 0.85)'
+            : 'rgba(245, 158, 11, 0.55)';
 
           ctx.save();
           ctx.strokeStyle = streamColor;
-          ctx.lineWidth = isHighWake ? 1.7 : 1.25;
+          ctx.lineWidth = isSlotCore ? 1.75 : 1.3;
           ctx.beginPath();
 
-          let prevX = 16;
+          const xStart = 18;
+          const xEnd = w - 26;
+          let prevX = xStart;
           let prevY = y0;
           ctx.moveTo(prevX, prevY);
 
-          for (let x = 26; x <= w - 28; x += 12) {
-            let y = y0;
-            const dxL = (x - lowerCenter.x) / (lowerChord * 0.65);
-            const inflL = Math.exp(-dxL * dxL * 1.4);
-            if (y0 < lowerCenter.y) {
-              y -= deflectLower * 0.65 * inflL * (x > lowerCenter.x - lowerChord * 0.35 ? 1 : 0.35);
-            } else {
-              y += deflectLower * 0.35 * inflL;
-            }
+          for (let x = xStart + 10; x <= xEnd; x += 10) {
+            // Fase 1: sedikit turun/mengikuti perut depan Mainplane (downforce camber)
+            const tLead = (x - (lowerCenter.x - lowerChord * 0.35)) / (lowerChord * 0.5);
+            const dip = Math.exp(-tLead * tLead * 1.8) * (h * 0.032) * (displayMainAoA / 18);
 
-            const dxU = (x - upperCenter.x) / (upperChord * 0.65);
-            const inflU = Math.exp(-dxU * dxU * 1.5);
-            if (y0 < upperCenter.y + 24 * scaleY) {
-              y -= deflectUpper * 0.7 * inflU;
-            } else {
-              y += deflectUpper * 0.35 * inflU;
-            }
+            // Fase 2: pembelokan naik (upwash) saat melewati Mainplane & celah slot Flap
+            const rampMain = 1 / (1 + Math.exp(-(x - lowerCenter.x) / (lowerChord * 0.22)));
+            const rampFlap = 1 / (1 + Math.exp(-(x - upperCenter.x) / (upperChord * 0.25)));
 
-            if (x > lowerCenter.x + 60 * scaleX && Math.abs(y - (lowerCenter.y - 34 * scaleY)) < 58 * scaleY) {
-              const wakeFactor = Math.max(0.1, (displayMainAoA - 9) / 18) * displayVortex;
-              y += Math.sin(x * 0.045 + idx - time * 2.1) * (4.5 * scaleY) * wakeFactor;
+            // Garis paling bawah ikut melengkung di bawah perut sayap, garis tengah-atas terangkat tajam
+            const layerWeight = yr > 0.8 ? 0.55 : 1.0;
+            let y = y0 + dip * layerWeight - (upwashMain * rampMain + upwashFlap * rampFlap) * layerWeight;
+
+            // Gelombang wake di belakang trailing edge saat AoA curam
+            if (x > lowerCenter.x + lowerChord * 0.25 && isSlotCore && displayMainAoA > 10) {
+              const wakeAmp = Math.min(1, (displayMainAoA - 10) / 16) * displayVortex * 3.5;
+              y += Math.sin(x * 0.055 + idx - time * 2.4) * wakeAmp;
             }
 
             ctx.lineTo(x, y);
@@ -313,64 +319,71 @@ export default function MultiElementWingVisualizer({
             prevY = y;
           }
           ctx.stroke();
-          drawArrowHead(
-            ctx,
-            prevX - 10,
-            prevY,
-            prevX + 6,
-            prevY - (displayUpperAoA - 12) * 0.25,
-            streamColor
-          );
+
+          const endLift = (upwashMain + upwashFlap) * 0.06;
+          drawArrowHead(ctx, prevX - 12, prevY + endLift, prevX + 6, prevY - endLift, streamColor);
           ctx.restore();
         });
 
+        // Klaster pusaran (vortices) tepat di zona separasi di atas & belakang ekor Mainplane + Flap
         const vortexColor = s.effectiveOpen
-          ? 'rgba(56, 189, 248, 0.55)'
-          : 'rgba(239, 68, 68, 0.85)';
+          ? 'rgba(56, 189, 248, 0.6)'
+          : 'rgba(239, 68, 68, 0.9)';
 
-        const lowerSep = Math.max(0, (displayMainAoA - 9) / 18) * displayVortex;
+        const lowerSep = Math.max(0, (displayMainAoA - 8) / 18) * displayVortex;
         if (lowerSep > 0.06) {
+          const baseVX = lowerCenter.x + lowerChord * 0.28;
+          const baseVY = lowerCenter.y - h * 0.16;
           const lowerVortices = [
-            { x: w * 0.54, y: h * 0.62, rx: 10, ry: 6.5, rot: -22 },
-            { x: w * 0.62, y: h * 0.56, rx: 12, ry: 8, rot: -15 },
-            { x: w * 0.71, y: h * 0.58, rx: 13, ry: 8.5, rot: 12 },
-            { x: w * 0.79, y: h * 0.5, rx: 11, ry: 7.5, rot: -20 },
+            { dx: 0, dy: 14, rx: 7, ry: 5, rot: -25 },
+            { dx: 20, dy: 4, rx: 9, ry: 6.5, rot: -18 },
+            { dx: 38, dy: -8, rx: 10, ry: 7, rot: -12 },
+            { dx: 56, dy: 6, rx: 9.5, ry: 6.5, rot: 14 },
+            { dx: 74, dy: -16, rx: 10, ry: 7, rot: -22 },
+            { dx: 92, dy: -4, rx: 9, ry: 6, rot: 10 },
+            { dx: 112, dy: -26, rx: 10.5, ry: 7.5, rot: -28 },
           ];
           lowerVortices.forEach((v, i) => {
+            const scale = 0.55 + 0.55 * lowerSep;
             drawVortexLoop(
               ctx,
-              v.x,
-              v.y,
-              v.rx * (0.55 + 0.6 * lowerSep),
-              v.ry * (0.55 + 0.6 * lowerSep),
+              baseVX + v.dx * (unit / 420),
+              baseVY + v.dy * (h / 210),
+              v.rx * scale,
+              v.ry * scale,
               v.rot,
-              -time * 1.9 + i * 0.9,
+              -time * 2.1 + i * 0.85,
               vortexColor
             );
           });
         }
 
-        const upperSep = Math.max(0, (displayUpperAoA - 11) / 24) * displayVortex;
+        const upperSep = Math.max(0, (displayUpperAoA - 10) / 24) * displayVortex;
         if (upperSep > 0.06) {
+          const topVX = upperCenter.x + upperChord * 0.24;
+          const topVY = upperCenter.y - h * 0.14;
           const upperVortices = [
-            { x: w * 0.81, y: h * 0.23, rx: 10, ry: 6.5, rot: -28 },
-            { x: w * 0.88, y: h * 0.2, rx: 11, ry: 7.5, rot: -15 },
-            { x: w * 0.93, y: h * 0.28, rx: 10, ry: 6.5, rot: 10 },
+            { dx: 6, dy: 6, rx: 7.5, ry: 5, rot: -30 },
+            { dx: 24, dy: -8, rx: 9, ry: 6, rot: -20 },
+            { dx: 42, dy: 2, rx: 8.5, ry: 5.5, rot: 12 },
+            { dx: 58, dy: -16, rx: 9, ry: 6, rot: -25 },
           ];
           upperVortices.forEach((v, i) => {
+            const scale = 0.55 + 0.55 * upperSep;
             drawVortexLoop(
               ctx,
-              v.x,
-              v.y,
-              v.rx * (0.55 + 0.6 * upperSep),
-              v.ry * (0.55 + 0.6 * upperSep),
+              topVX + v.dx * (unit / 420),
+              topVY + v.dy * (h / 210),
+              v.rx * scale,
+              v.ry * scale,
               v.rot,
-              -time * 2.2 + i * 1.1,
+              -time * 2.4 + i * 1.05,
               vortexColor
             );
           });
         }
 
+        // Gambar sayap setelah streamlines supaya menutup garis dengan rapi
         drawAirfoilBody(ctx, lowerPts, s.isGreyArea);
         drawAirfoilBody(ctx, upperPts, s.isGreyArea);
 

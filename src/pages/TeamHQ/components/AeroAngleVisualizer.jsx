@@ -1,28 +1,49 @@
 import React, { useEffect, useRef } from 'react';
 
 function traceAirfoilPath(ctx, chordLen, camberRatio) {
-  const steps = 48;
-  const thickness = chordLen * 0.145;
+  const steps = 56;
+  const maxThick = chordLen * 0.125;
   const camber = chordLen * camberRatio;
 
   ctx.beginPath();
+  // Permukaan atas (pressure side): dari leading edge (u = 0) ke trailing edge (u = 1)
   for (let i = 0; i <= steps; i += 1) {
     const u = i / steps;
-    const yc = 4 * camber * u * (1 - u);
-    const yt = thickness * Math.sin(Math.PI * Math.pow(u, 0.72)) * (1 - 0.25 * u);
+    // Camber negatif agar sayap melengkung ke bawah (inverted F1 downforce airfoil)
+    const yc = -4 * camber * u * (1 - u);
+    const yt =
+      maxThick *
+      0.75 *
+      (0.2969 * Math.sqrt(u) -
+        0.126 * u -
+        0.3516 * u * u +
+        0.2843 * Math.pow(u, 3) -
+        0.1036 * Math.pow(u, 4)) *
+      (1 - u);
     const x = u * chordLen;
-    const y = -(yc + yt * 0.65);
+    const y = -(yc + yt);
     if (i === 0) ctx.moveTo(x, y);
     else ctx.lineTo(x, y);
   }
+
+  // Permukaan bawah (suction side melengkung ke bawah): kembali ke leading edge
   for (let i = steps; i >= 0; i -= 1) {
     const u = i / steps;
-    const yc = 4 * camber * u * (1 - u);
-    const yb = thickness * Math.sin(Math.PI * Math.pow(u, 0.72)) * 0.35;
+    const yc = -4 * camber * u * (1 - u);
+    const yb =
+      maxThick *
+      1.25 *
+      (0.2969 * Math.sqrt(u) -
+        0.126 * u -
+        0.3516 * u * u +
+        0.2843 * Math.pow(u, 3) -
+        0.1036 * Math.pow(u, 4)) *
+      (1 - u);
     const x = u * chordLen;
     const y = -(yc - yb);
     ctx.lineTo(x, y);
   }
+
   ctx.closePath();
 }
 
@@ -84,8 +105,8 @@ export default function AeroAngleVisualizer({
       ctx.fillStyle = bgGrad;
       ctx.fillRect(0, 0, w, h);
 
-      const pivotX = w * 0.2;
-      const pivotY = h * 0.72;
+      const pivotX = w * 0.19;
+      const pivotY = h * 0.75;
       const overLimit = greyFlag || activeDeg > fiaLimit;
 
       const lineCount = 5;
@@ -136,9 +157,9 @@ export default function AeroAngleVisualizer({
 
         drawBackgroundAndFlow(w, h, displayAngle, fiaLimit, phase, s.isGreyArea);
 
-        const pivotX = w * 0.2;
-        const pivotY = h * 0.72;
-        const chordLen = Math.min(w * 0.46, 185);
+        const pivotX = w * 0.19;
+        const pivotY = h * 0.75;
+        const chordLen = Math.min(w * 0.44, 180);
         const angleRad = (-displayAngle * Math.PI) / 180;
         const limitRad = (-fiaLimit * Math.PI) / 180;
 
@@ -149,17 +170,17 @@ export default function AeroAngleVisualizer({
           ? 'rgba(245, 158, 11, 0.36)'
           : 'rgba(234, 179, 8, 0.28)';
 
-        // Horizontal red reference line
+        // Garis referensi horizontal merah
         ctx.save();
         ctx.strokeStyle = '#ef4444';
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.moveTo(pivotX - 10, pivotY);
-        ctx.lineTo(pivotX + chordLen + 36, pivotY);
+        ctx.lineTo(pivotX + chordLen + 42, pivotY);
         ctx.stroke();
 
-        // Angle wedge sector between 0° and active angle
-        const arcR = chordLen * 0.56;
+        // Sektor sudut antara 0° dan sudut aktif
+        const arcR = chordLen * 0.54;
         ctx.fillStyle = sectorColor;
         ctx.beginPath();
         ctx.moveTo(pivotX, pivotY);
@@ -167,7 +188,7 @@ export default function AeroAngleVisualizer({
         ctx.closePath();
         ctx.fill();
 
-        // Committed angle dotted ghost ray (when draft differs from committed)
+        // Garis putus-putus sudut yang sudah di-commit
         if (committed !== null && Math.abs(committed - displayAngle) >= 0.1) {
           const comRad = (-committed * Math.PI) / 180;
           ctx.strokeStyle = 'rgba(148, 163, 184, 0.75)';
@@ -183,16 +204,16 @@ export default function AeroAngleVisualizer({
           ctx.setLineDash([]);
         }
 
-        // Dashed yellow FIA Allowance ray + label
+        // Garis batas FIA + label diposisikan di luar ujung sayap agar tidak tumpang tindih
+        const limitTipX = pivotX + Math.cos(limitRad) * (chordLen + 18);
+        const limitTipY = pivotY + Math.sin(limitRad) * (chordLen + 18);
+
         ctx.strokeStyle = 'rgba(250, 204, 21, 0.78)';
         ctx.lineWidth = 1.4;
         ctx.setLineDash([5, 5]);
         ctx.beginPath();
         ctx.moveTo(pivotX, pivotY);
-        ctx.lineTo(
-          pivotX + Math.cos(limitRad) * (chordLen + 24),
-          pivotY + Math.sin(limitRad) * (chordLen + 24)
-        );
+        ctx.lineTo(limitTipX, limitTipY);
         ctx.stroke();
         ctx.setLineDash([]);
 
@@ -200,22 +221,26 @@ export default function AeroAngleVisualizer({
         ctx.font = '700 10.5px ui-monospace, SFMono-Regular, monospace';
         ctx.fillText(
           `FIA ${fiaLimit.toFixed(1)}°`,
-          Math.min(w - 64, pivotX + Math.cos(limitRad) * (chordLen * 0.8) + 6),
-          Math.max(28, pivotY + Math.sin(limitRad) * (chordLen * 0.8) - 6)
+          Math.min(w - 72, limitTipX + 6),
+          Math.max(30, limitTipY - 4)
         );
 
-        // Active angle readout inside sector
+        // Label derajat sudut aktif
         ctx.fillStyle = '#ffffff';
-        ctx.font = '700 12.5px ui-monospace, SFMono-Regular, monospace';
+        ctx.font = '700 12px ui-monospace, SFMono-Regular, monospace';
         const midRad = angleRad * 0.5;
         ctx.fillText(
           `${displayAngle.toFixed(1)}°`,
-          pivotX + Math.cos(midRad) * (arcR * 0.62) - 12,
-          pivotY + Math.sin(midRad) * (arcR * 0.62) + 4
+          pivotX + Math.cos(midRad) * (arcR * 0.64) - 14,
+          pivotY + Math.sin(midRad) * (arcR * 0.64) + 4
         );
         ctx.restore();
 
-        // Smooth rotating cambered airfoil + trailing-edge vortex spiral
+        // Hitung posisi ujung ekor (trailing edge) di koordinat canvas
+        const trailingX = pivotX + Math.cos(angleRad) * chordLen;
+        const trailingY = pivotY + Math.sin(angleRad) * chordLen;
+
+        // Profil airfoil berotasi
         ctx.save();
         ctx.translate(pivotX, pivotY);
         ctx.rotate(angleRad);
@@ -227,38 +252,32 @@ export default function AeroAngleVisualizer({
         ctx.strokeStyle = '#e2e8f0';
         ctx.lineWidth = 1.5;
 
-        traceAirfoilPath(ctx, chordLen, 0.065);
+        traceAirfoilPath(ctx, chordLen, 0.055);
         ctx.fill();
         ctx.stroke();
+        ctx.restore();
 
-        // Thin red inner chord line
-        ctx.strokeStyle = 'rgba(239, 68, 68, 0.75)';
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.moveTo(0, 0);
-        ctx.lineTo(chordLen, 0);
-        ctx.stroke();
-
-        // Animated trailing-edge spiral vortex
-        const tipX = chordLen + 14;
-        const tipY = -4;
-        const vortexAlpha = Math.min(0.78, Math.max(0.15, (displayAngle - 8) / 18));
+        // Spiral vortex di belakang trailing edge (koordinat canvas agar tidak ikut terangkat terlalu tinggi)
+        const vortexAlpha = Math.min(0.8, Math.max(0.18, (displayAngle - 7) / 17));
+        const vortexCenterX = trailingX + 16;
+        const vortexCenterY = trailingY - 4;
+        ctx.save();
         ctx.strokeStyle = overLimit
           ? `rgba(252, 165, 165, ${vortexAlpha})`
           : `rgba(186, 230, 253, ${vortexAlpha})`;
         ctx.lineWidth = 1.4;
         ctx.beginPath();
         for (let a = 0; a < Math.PI * 3.2; a += 0.25) {
-          const r = 2.5 + a * 1.45 + Math.sin(phase * 6 + a) * 0.8;
-          const vx = tipX + 8 + Math.cos(a - phase * 5) * r;
-          const vy = tipY + Math.sin(a - phase * 5) * r;
+          const r = 2.2 + a * 1.35 + Math.sin(phase * 6 + a) * 0.7;
+          const vx = vortexCenterX + Math.cos(a - phase * 5) * r;
+          const vy = vortexCenterY + Math.sin(a - phase * 5) * r;
           if (a === 0) ctx.moveTo(vx, vy);
           else ctx.lineTo(vx, vy);
         }
         ctx.stroke();
         ctx.restore();
 
-        // Top HUD labels
+        // Label HUD atas
         ctx.save();
         ctx.fillStyle = '#bae6fd';
         ctx.font = '700 10px ui-sans-serif, system-ui, sans-serif';
