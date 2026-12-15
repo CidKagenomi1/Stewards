@@ -4,6 +4,10 @@ import {
   ensureTeamCarDesign,
   evaluateCarDesign,
 } from './rdDesignEngine.js';
+import {
+  computeEffectiveDriverStats,
+  rollDriverMicroIncident,
+} from './driverDynamicsEngine.js';
 
 export const MIN_TEAM_HOLD_RACES = 3;
 
@@ -564,6 +568,15 @@ export function simulateRaceLap({
     }
 
     const paceMode = d.paceMode || 'balanced';
+    const isLateRace = totalLaps > 0 && lap >= Math.ceil(totalLaps * 0.72);
+    const isHighPressure =
+      isLateRace && (d.position <= 5 || (typeof d.intervalSeconds === 'number' && d.intervalSeconds > 0 && d.intervalSeconds < 1.5));
+    const effStats = computeEffectiveDriverStats(d, {
+      sessionType: 'race',
+      trackCondition,
+      isHighPressure,
+      isLateRace,
+    });
     const engMap = d.designModifiers?.systemTelemetry?.engineMap;
     const mapKey = paceMode === 'conserve' ? 'save' : paceMode === 'push' ? 'push' : 'balanced';
     const paceDeltaSec = engMap
@@ -668,7 +681,7 @@ export function simulateRaceLap({
     } else {
       const baseWearRate =
         d.tyre === 'Soft' ? 4.6 : d.tyre === 'Medium' ? 3.1 : d.tyre === 'Hard' ? 2.1 : 2.5;
-      const traitWearMult = d.trait === 'Tyre Whisperer' ? 0.88 : 1.0;
+      const traitWearMult = effStats.tyreWearMult ?? (d.trait === 'Tyre Whisperer' ? 0.88 : 1.0);
       const wearLoss =
         baseWearRate *
         scSlowdown *
@@ -731,13 +744,25 @@ export function simulateRaceLap({
       : 0;
     const wetSkillOffset =
       trackCondition === 'Wet' || trackCondition === 'Damp'
-        ? (80 - (d.wetSkill ?? 80)) * 0.04
+        ? (80 - (effStats.effectiveWetSkill ?? d.wetSkill ?? 80)) * 0.04
         : 0;
     const cliffPenalty = newWear < 35 ? (35 - newWear) * 0.16 : 0;
     const compoundDelta = getTyreCompoundPaceDelta(activeTyre, trackCondition);
-    const skillCarOffset = (88 - (d.pace || 85)) * 0.14;
-    const traitAggroMult = d.trait === 'Hothead' || d.trait === 'Aggressive' ? 1.1 : 1.0;
+    const baselineEffSkill = d.effectiveSkill ?? d.skill ?? 80;
+    const liveSkillShift = (effStats.effectiveSkill - baselineEffSkill) * (mods.driverWeight ?? 0.38);
+    const effectivePace = (d.pace || 85) + liveSkillShift;
+    const skillCarOffset = (88 - effectivePace) * 0.14;
+    const traitAggroMult = effStats.varianceMult ?? (d.trait === 'Hothead' || d.trait === 'Aggressive' ? 1.1 : 1.0);
     const varianceSec = (rng() * 2 - 1) * ((mods.overtakeVariance ?? 6.5) * 0.12 * traitAggroMult);
+    const microIncident =
+      !pitDecision.shouldPit && !hadPuncture
+        ? rollDriverMicroIncident(d, effStats, { isGreen, trackCondition, pushMode: paceMode }, rng)
+        : null;
+    const microIncidentSec = microIncident?.timeLossSec ?? 0;
+    if (microIncident?.extraWear) {
+      newWear = Math.max(12, newWear - microIncident.extraWear);
+    }
+    const nextPenaltySec = (d.penaltySeconds || 0) + (microIncident?.penaltySec ?? 0);
 
     let ersCharge = typeof d.ersCharge === 'number' ? d.ersCharge : 80;
     let ersDeltaSec = 0;
@@ -779,6 +804,7 @@ export function simulateRaceLap({
       paceDeltaSec +
       ersDeltaSec +
       p2pDeltaSec +
+      microIncidentSec +
       varianceSec;
 
     const lapTimeSec = Number(
@@ -801,6 +827,8 @@ export function simulateRaceLap({
       pitStops,
       justPitted: pitDecision.shouldPit || hadPuncture,
       pitRequest: pitDecision.shouldPit ? null : d.pitRequest ?? null,
+      penaltySeconds: nextPenaltySec,
+      lastIncidentLabel: microIncident?.label ?? d.lastIncidentLabel ?? null,
       ersCharge,
       p2pActive: false,
       lastLapTimeSec: lapTimeSec,
@@ -1054,16 +1082,21 @@ function computeQualifyingLapSec({
   baseLapSec = 78,
   segmentOffset = 0,
 }) {
-  const consistency = driver.consistency ?? 82;
-  const wetSkill = driver.wetSkill ?? 80;
+  const eff = computeEffectiveDriverStats(driver, {
+    sessionType: 'qualifying',
+    trackCondition,
+    isHighPressure: segmentOffset < 0,
+  });
+  const consistency = eff.effectiveConsistency;
+  const wetSkill = eff.effectiveWetSkill;
   const effectiveSkill =
     trackCondition === 'Wet'
-      ? driver.skill * 0.55 + wetSkill * 0.45
+      ? eff.effectiveSkill * 0.55 + wetSkill * 0.45
       : trackCondition === 'Damp'
-      ? driver.skill * 0.78 + wetSkill * 0.22
-      : driver.skill;
+      ? eff.effectiveSkill * 0.78 + wetSkill * 0.22
+      : eff.effectiveSkill;
 
-  const varianceRange = Math.max(0.18, (105 - consistency) * 0.012);
+  const varianceRange = Math.max(0.18, (105 - consistency) * 0.012) * (eff.varianceMult ?? 1);
   const randomDelta = (Math.random() * 2 - 1) * varianceRange;
   const paceScore =
     effectiveSkill * (mods?.driverWeight ?? 0.38) +

@@ -9,6 +9,8 @@ import {
   rollRandomCircuitProposal,
 } from '../../engine/circuitGeneratorEngine.js';
 import { formatCurrency } from '../../utils/formatters.js';
+import { SEASON_CALENDAR_PRESETS } from '../../engine/championshipEngine.js';
+import ScheduleEditorModal from '../Dashboard/components/hq/ScheduleEditorModal.jsx';
 
 const CATEGORIES = [
   { id: 'ALL', label: 'Semua Kategori' },
@@ -22,18 +24,54 @@ const REGIONS = ['ALL', 'Asia-Pacific', 'Europe', 'Americas', 'Middle East', 'Af
 
 export default function CircuitsPage() {
   const navigate = useNavigate();
-  const { circuits, selectedCircuitId, selectCircuit, funds, acquireGeneratedCircuit, managedTeamId } =
-    useRaceManagerStore(
-      useShallow((state) => ({
-        circuits: state.circuits,
-        selectedCircuitId: state.selectedCircuitId,
-        selectCircuit: state.selectCircuit,
-        funds: state.funds,
-        acquireGeneratedCircuit: state.acquireGeneratedCircuit,
-        managedTeamId: state.managedTeamId,
-      }))
-    );
+  const {
+    circuits,
+    selectedCircuitId,
+    selectCircuit,
+    funds,
+    acquireGeneratedCircuit,
+    managedTeamId,
+    season,
+    calendar,
+    currentRoundIndex,
+    seasonFinished,
+    raceSetup,
+    applyCalendarPreset,
+    reorderCalendarRound,
+    setCalendarRoundCircuit,
+    addCalendarRound,
+    removeCalendarRound,
+    shuffleUpcomingCalendar,
+  } = useRaceManagerStore(
+    useShallow((state) => ({
+      circuits: state.circuits,
+      selectedCircuitId: state.selectedCircuitId,
+      selectCircuit: state.selectCircuit,
+      funds: state.funds,
+      acquireGeneratedCircuit: state.acquireGeneratedCircuit,
+      managedTeamId: state.managedTeamId,
+      season: state.season,
+      calendar: state.calendar,
+      currentRoundIndex: state.currentRoundIndex,
+      seasonFinished: state.seasonFinished,
+      raceSetup: state.raceSetup,
+      applyCalendarPreset: state.applyCalendarPreset,
+      reorderCalendarRound: state.reorderCalendarRound,
+      setCalendarRoundCircuit: state.setCalendarRoundCircuit,
+      addCalendarRound: state.addCalendarRound,
+      removeCalendarRound: state.removeCalendarRound,
+      shuffleUpcomingCalendar: state.shuffleUpcomingCalendar,
+    }))
+  );
   const isTeamPrincipal = Boolean(managedTeamId);
+  const [showScheduleEditor, setShowScheduleEditor] = useState(false);
+
+  const sessionMode = raceSetup?.sessionMode || 'season';
+  const isSeasonMode = sessionMode === 'season';
+  const totalRounds = calendar?.length || 0;
+  const calendarPresetId = raceSetup?.calendarPreset || 'classic_10';
+  const activePreset =
+    SEASON_CALENDAR_PRESETS.find((p) => p.id === calendarPresetId) || SEASON_CALENDAR_PRESETS[0];
 
   const [searchQuery, setSearchQuery] = useState('');
   const [gradeFilter, setGradeFilter] = useState('ALL');
@@ -477,6 +515,55 @@ export default function CircuitsPage() {
         </div>
       )}
 
+      {/* Jadwal Musim */}
+      {calendar?.length > 0 && (
+        <section className="rm-card rm-hq-card" style={{ marginBottom: '20px' }}>
+          <div className="rm-hq-card-head">
+            <div>
+              <h2 className="rm-hq-card-title">
+                Jadwal Musim {season} ({totalRounds} Seri)
+              </h2>
+              {activePreset?.label && (
+                <div className="rm-season-schedule-sub">{activePreset.label}</div>
+              )}
+            </div>
+            {!isTeamPrincipal && (
+              <button
+                type="button"
+                className="rm-btn rm-btn-outline rm-btn-sm"
+                onClick={() => setShowScheduleEditor(true)}
+              >
+                <Icon name="calendar" size={14} />
+                <span>Atur Jadwal</span>
+              </button>
+            )}
+          </div>
+
+          <div className="rm-season-track-pills">
+            {calendar.map((entry, idx) => {
+              const isDone = entry.status === 'completed';
+              const isCurrent = isSeasonMode && !seasonFinished && idx === currentRoundIndex && !isDone;
+              return (
+                <div
+                  key={`${entry.round}-${entry.circuitId}`}
+                  className={`rm-track-order-pill ${isCurrent ? 'is-current' : ''} ${
+                    isDone ? 'is-done' : ''
+                  }`}
+                  title={`Seri ${entry.round}: ${entry.circuitName} (${entry.defaultLaps || 53} Laps)`}
+                >
+                  <span className="rm-track-order-num">R{entry.round}</span>
+                  <span>{entry.flag}</span>
+                  <span className="rm-track-order-name">
+                    {entry.circuitName.replace(/^(Autodromo Nazionale |Autódromo |Circuit de )/i, '')}
+                  </span>
+                  <span className="rm-track-order-laps">{entry.defaultLaps || 53}L</span>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {/* Filter & Search Bar */}
       <div className="rm-filter-bar">
         <div style={{ flexGrow: 1, position: 'relative', display: 'flex', alignItems: 'center' }}>
@@ -662,6 +749,26 @@ export default function CircuitsPage() {
           );
         })}
       </div>
+
+      {!isTeamPrincipal && (
+        <ScheduleEditorModal
+          isOpen={showScheduleEditor}
+          onClose={() => setShowScheduleEditor(false)}
+          season={season}
+          calendar={calendar}
+          circuits={circuits}
+          currentRoundIndex={currentRoundIndex}
+          seasonFinished={seasonFinished}
+          calendarPresetId={calendarPresetId}
+          activePreset={activePreset}
+          applyCalendarPreset={applyCalendarPreset}
+          reorderCalendarRound={reorderCalendarRound}
+          setCalendarRoundCircuit={setCalendarRoundCircuit}
+          addCalendarRound={addCalendarRound}
+          removeCalendarRound={removeCalendarRound}
+          shuffleUpcomingCalendar={shuffleUpcomingCalendar}
+        />
+      )}
     </div>
   );
 }

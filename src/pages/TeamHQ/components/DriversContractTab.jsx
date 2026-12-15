@@ -6,6 +6,13 @@ import {
   getDriverExpectedSalary,
   getDriverSeveranceCost,
 } from '../../../engine/teamPrincipalEngine.js';
+import {
+  TRAINING_PROGRAMS,
+  ACADEMY_FOCUSES,
+  computeEffectiveDriverStats,
+  getTraitMetadata,
+  normalizeDriverDynamics,
+} from '../../../engine/driverDynamicsEngine.js';
 
 const ROLE_LABELS = {
   number1: 'Pembalap No. 1',
@@ -18,9 +25,12 @@ export default function DriversContractTab({
   teams,
   freeAgents,
   setDriverRoleStatus,
+  setDriverTrainingProgram,
+  setDriverAcademyFocus,
   renewDriverContract,
   signFreeAgentToSeat,
   poachRivalDriver,
+  transferDriverBetweenOwnedTeams,
   onFeedback,
 }) {
   const [targetSeat, setTargetSeat] = useState(0); // 0 = Mobil #1, 1 = Mobil #2
@@ -97,8 +107,38 @@ export default function DriversContractTab({
     }
   };
 
+  const handleSisterTransfer = (sisterTeam, driver, mode = 'swap') => {
+    if (!transferDriverBetweenOwnedTeams) return;
+    const res = transferDriverBetweenOwnedTeams(sisterTeam.id, driver.id, targetSeat, { mode });
+    if (res.ok) {
+      const verb = res.isRecall
+        ? 'ditarik kembali dari pinjaman'
+        : res.isLoan
+        ? 'dipinjam'
+        : 'ditukar';
+      onFeedback({
+        ok: true,
+        text: `${driver.name} berhasil ${verb} ke Kursi #${targetSeat + 1} ${activeTeam.name}${
+          res.swappedWith ? ` (bertukar dengan ${res.swappedWith.name})` : ''
+        } — Tanpa Buyout!`,
+      });
+    } else {
+      onFeedback({ ok: false, text: res.reason });
+    }
+  };
+
+  const otherOwnedTeams = (teams || []).filter(
+    (t) => t.id !== activeTeam.id && t.isOwnedByPlayer && (t.drivers || []).length > 0
+  );
+
   const rivalDrivers = teams
-    .filter((t) => t.id !== activeTeam.id && t.licenseActive && (t.drivers || []).length > 0)
+    .filter(
+      (t) =>
+        t.id !== activeTeam.id &&
+        !t.isOwnedByPlayer &&
+        t.licenseActive &&
+        (t.drivers || []).length > 0
+    )
     .flatMap((t) => (t.drivers || []).map((d) => ({ team: t, driver: d })))
     .sort((a, b) => (b.driver.skill || 75) - (a.driver.skill || 75));
 
@@ -121,11 +161,18 @@ export default function DriversContractTab({
           </p>
         ) : (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))', gap: '12px' }}>
-            {teamDrivers.map((d, idx) => {
+            {teamDrivers.map((rawDriver, idx) => {
+              const d = normalizeDriverDynamics(rawDriver);
+              const eff = computeEffectiveDriverStats(d, { sessionType: 'race' });
+              const traitMeta = getTraitMetadata(d.trait);
               const morale = typeof d.morale === 'number' ? d.morale : 75;
               const roleStatus = d.roleStatus || 'equal';
               const moraleTone =
                 morale >= 75 ? 'var(--clr-status-green)' : morale >= 45 ? 'var(--clr-status-yellow)' : 'var(--clr-status-red)';
+              const fatigueTone =
+                d.fatigue >= 70 ? 'var(--clr-status-red)' : d.fatigue >= 45 ? 'var(--clr-status-yellow)' : 'var(--clr-status-green)';
+              const formLabel = d.form > 0 ? `+${d.form}` : `${d.form}`;
+              const isYoungOrAcademy = Boolean(d.isAcademyLoan || (d.age ?? 25) <= 24);
               const isNegotiating = editingDriverId === d.id;
 
               return (
@@ -147,12 +194,58 @@ export default function DriversContractTab({
                         Kursi #{idx + 1} — {d.name} ({d.nationality})
                       </div>
                       <div style={{ fontSize: '11px', color: 'var(--clr-text-secondary)', marginTop: '2px' }}>
-                        Skill <strong>{d.skill}</strong> • Karakter <strong>{d.trait || 'Calm'}</strong> • Gaji{' '}
-                        <strong>{formatCompactCurrency(d.salary ?? 0)}</strong>/musim • Sisa{' '}
+                        Base Skill <strong>{d.skill}</strong> (Efektif{' '}
+                        <strong style={{ color: eff.effectiveSkill >= d.skill ? 'var(--clr-status-green)' : 'var(--clr-status-yellow)' }}>
+                          {eff.effectiveSkill}
+                        </strong>
+                        ) • Karakter <strong>{d.trait || 'Calm'}</strong> • Usia <strong>{d.age}</strong>
+                      </div>
+                      <div style={{ fontSize: '11px', color: 'var(--clr-text-secondary)', marginTop: '2px' }}>
+                        Gaji <strong>{formatCompactCurrency(d.salary ?? 0)}</strong>/musim • Sisa{' '}
                         <strong>{d.contractSeasonsLeft ?? 1}</strong> musim
                       </div>
                     </div>
                     <span className="rm-tag rm-tag-purple">{ROLE_LABELS[roleStatus]}</span>
+                  </div>
+
+                  {/* Trait Pros & Cons */}
+                  <div
+                    style={{
+                      fontSize: '11px',
+                      padding: '6px 8px',
+                      background: 'var(--clr-bg-primary)',
+                      borderRadius: '4px',
+                      color: 'var(--clr-text-secondary)',
+                    }}
+                  >
+                    <div>
+                      <strong style={{ color: 'var(--clr-heading)' }}>{traitMeta.label}:</strong> {traitMeta.pros} |{' '}
+                      <span style={{ color: 'var(--clr-status-yellow)' }}>{traitMeta.cons}</span>
+                    </div>
+                    {d.traitProgress?.targetTrait && (
+                      <div style={{ marginTop: '4px', fontSize: '10px' }}>
+                        Evolusi menuju <strong>{d.traitProgress.targetTrait}</strong>:{' '}
+                        <strong>{Math.min(100, d.traitProgress.points || 0)}%</strong>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Form, Fatigue, Morale Grid */}
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '8px', fontSize: '11px' }}>
+                    <div>
+                      <span style={{ color: 'var(--clr-text-secondary)' }}>Form: </span>
+                      <strong style={{ color: d.form > 0 ? 'var(--clr-status-green)' : d.form < 0 ? 'var(--clr-status-red)' : 'var(--clr-heading)' }}>
+                        {formLabel}
+                      </strong>
+                    </div>
+                    <div>
+                      <span style={{ color: 'var(--clr-text-secondary)' }}>Fatigue: </span>
+                      <strong style={{ color: fatigueTone }}>{d.fatigue}%</strong>
+                    </div>
+                    <div>
+                      <span style={{ color: 'var(--clr-text-secondary)' }}>Adapt: </span>
+                      <strong>{d.adaptability}</strong>
+                    </div>
                   </div>
 
                   {/* Morale Bar */}
@@ -165,6 +258,71 @@ export default function DriversContractTab({
                       <div style={{ width: `${morale}%`, height: '100%', background: moraleTone }} />
                     </div>
                   </div>
+
+                  {/* Training & Academy Program Selectors */}
+                  {setDriverTrainingProgram && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                      <label style={{ fontSize: '11px', color: 'var(--clr-text-secondary)' }}>
+                        Program Latihan Mingguan:
+                        <select
+                          value={d.trainingProgram || 'recovery'}
+                          onChange={(e) => {
+                            const res = setDriverTrainingProgram(d.id, e.target.value);
+                            if (res?.ok && onFeedback) {
+                              onFeedback({ ok: true, text: `Program latihan ${d.name} diubah ke ${res.program.name}.` });
+                            }
+                          }}
+                          style={{
+                            width: '100%',
+                            marginTop: '3px',
+                            padding: '5px 8px',
+                            fontSize: '11px',
+                            background: 'var(--clr-bg-primary)',
+                            color: 'var(--clr-heading)',
+                            border: '1px solid var(--clr-border-subtle)',
+                            borderRadius: '4px',
+                          }}
+                        >
+                          {Object.values(TRAINING_PROGRAMS).map((prog) => (
+                            <option key={prog.id} value={prog.id}>
+                              {prog.name} ({prog.cost > 0 ? `${formatCompactCurrency(prog.cost)}/seri` : 'Gratis'})
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+
+                      {isYoungOrAcademy && setDriverAcademyFocus && (
+                        <label style={{ fontSize: '11px', color: 'var(--clr-text-secondary)' }}>
+                          Fokus Driver Academy (Junior):
+                          <select
+                            value={d.academyFocus || 'mental_discipline'}
+                            onChange={(e) => {
+                              const res = setDriverAcademyFocus(d.id, e.target.value);
+                              if (res?.ok && onFeedback) {
+                                onFeedback({ ok: true, text: `Fokus Academy ${d.name} diubah ke ${res.focus.name}.` });
+                              }
+                            }}
+                            style={{
+                              width: '100%',
+                              marginTop: '3px',
+                              padding: '5px 8px',
+                              fontSize: '11px',
+                              background: 'var(--clr-bg-primary)',
+                              color: 'var(--clr-heading)',
+                              border: '1px solid var(--clr-border-subtle)',
+                              borderRadius: '4px',
+                            }}
+                          >
+                            {Object.values(ACADEMY_FOCUSES).map((foc) => (
+                              <option key={foc.id} value={foc.id}>
+                                {foc.name}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
+                    </div>
+                  )}
 
                   {/* Role Switcher */}
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', flexWrap: 'wrap' }}>
@@ -298,6 +456,89 @@ export default function DriversContractTab({
           ))}
         </div>
       </div>
+
+      {/* Sister-Team Academy & Driver Rotation */}
+      {otherOwnedTeams.length > 0 && (
+        <div className="rm-card-featured">
+          <div className="rm-section-head">
+            <h3 className="rm-section-title">AKADEMI &amp; ROTASI SISTER TEAM ({otherOwnedTeams.length} Tim Lain)</h3>
+            <span className="rm-tag rm-tag-info">Gratis • Tanpa Buyout</span>
+          </div>
+          <p style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', marginTop: 0, marginBottom: '12px' }}>
+            Tukar atau pinjamkan pembalap antar-tim milik Anda ke <strong>Kursi #{targetSeat + 1}</strong> tanpa biaya buyout. Pembalap muda berstatus pinjaman akademi berpeluang mendapat +1 Skill saat balapan.
+          </p>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))', gap: '10px' }}>
+            {otherOwnedTeams.flatMap((st) =>
+              (st.drivers || []).map((sd) => {
+                const isLoanFromActive = sd.loanedFromTeamId === activeTeam.id;
+                return (
+                  <div
+                    key={sd.id}
+                    style={{
+                      background: 'var(--clr-bg-elevated)',
+                      border: '1px solid var(--clr-border-subtle)',
+                      borderRadius: 'var(--rm-radius-sharp)',
+                      padding: '10px 12px',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: '10px',
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                        <TeamLogo team={st} size={16} />
+                        <strong style={{ fontSize: '13px', color: 'var(--clr-heading)' }}>{sd.name}</strong>
+                        <span className="rm-tag rm-tag-info" style={{ fontSize: '10px' }}>{st.name}</span>
+                        {(sd.isAcademyLoan || isLoanFromActive) && (
+                          <span className="rm-tag rm-tag-warning" style={{ fontSize: '10px' }}>
+                            Pinjaman Akademi
+                          </span>
+                        )}
+                      </div>
+                      <div style={{ fontSize: '11px', color: 'var(--clr-text-secondary)', marginTop: '3px' }}>
+                        Skill {sd.skill} • Usia {sd.age || 25} • Gaji {formatCompactCurrency(sd.salary || 0)}
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', gap: '6px' }}>
+                      {isLoanFromActive ? (
+                        <button
+                          type="button"
+                          className="rm-btn rm-btn-primary"
+                          style={{ padding: '5px 10px', fontSize: '11px' }}
+                          onClick={() => handleSisterTransfer(st, sd, 'recall')}
+                        >
+                          Tarik ke Kursi #{targetSeat + 1}
+                        </button>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            className="rm-btn rm-btn-primary"
+                            style={{ padding: '5px 10px', fontSize: '11px' }}
+                            onClick={() => handleSisterTransfer(st, sd, 'swap')}
+                          >
+                            Tukar ke #{targetSeat + 1}
+                          </button>
+                          <button
+                            type="button"
+                            className="rm-btn rm-btn-outline"
+                            style={{ padding: '5px 10px', fontSize: '11px' }}
+                            onClick={() => handleSisterTransfer(st, sd, 'loan')}
+                          >
+                            Pinjam
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Two-Column Market: Free Agents vs Rival Buyout */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))', gap: '16px' }}>

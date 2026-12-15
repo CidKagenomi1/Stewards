@@ -31,23 +31,34 @@ export default function OptionCardGroup({
       <div className={`rm-opt-grid ${columns === 3 ? 'cols-3' : ''}`}>
         {options.map((opt) => {
           const isSelected = value === opt.value;
-          return (
-            <button
-              key={String(opt.value)}
-              type="button"
-              onClick={() => onChange(opt.value)}
-              className={`rm-opt-card ${isSelected ? 'selected' : ''} ${
-                opt.controversial ? 'controversial' : ''
-              }`}
-              aria-pressed={isSelected}
-            >
+          const cardClassName = `rm-opt-card ${isSelected ? 'selected' : ''} ${
+            opt.controversial ? 'controversial' : ''
+          }`;
+          const cardBody = (
+            <>
               <div className="rm-opt-title">
-                <span>{opt.title}</span>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '7px' }}>
+                  {opt.icon && (
+                    <span className="rm-opt-icon" aria-hidden="true">
+                      {opt.icon}
+                    </span>
+                  )}
+                  <span>{opt.title}</span>
+                </span>
                 {opt.controversial && (
                   <span className="rm-eff-badge warn">Kontroversial</span>
                 )}
               </div>
               {opt.desc && <div className="rm-opt-desc">{opt.desc}</div>}
+              {opt.customContent && (
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  onKeyDown={(e) => e.stopPropagation()}
+                  style={{ marginTop: '8px' }}
+                >
+                  {opt.customContent}
+                </div>
+              )}
               {Array.isArray(opt.badges) && opt.badges.length > 0 && (
                 <div className="rm-opt-badges">
                   {opt.badges.map((b, i) => (
@@ -57,6 +68,40 @@ export default function OptionCardGroup({
                   ))}
                 </div>
               )}
+            </>
+          );
+
+          if (opt.customContent) {
+            return (
+              <div
+                key={String(opt.value)}
+                role="button"
+                tabIndex={0}
+                onClick={() => onChange(opt.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onChange(opt.value);
+                  }
+                }}
+                className={cardClassName}
+                aria-pressed={isSelected}
+                style={{ textAlign: 'left' }}
+              >
+                {cardBody}
+              </div>
+            );
+          }
+
+          return (
+            <button
+              key={String(opt.value)}
+              type="button"
+              onClick={() => onChange(opt.value)}
+              className={cardClassName}
+              aria-pressed={isSelected}
+            >
+              {cardBody}
             </button>
           );
         })}

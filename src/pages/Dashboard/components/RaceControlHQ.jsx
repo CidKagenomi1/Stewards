@@ -1,13 +1,11 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { MIN_ACTIVE_GRID_TEAMS, MAX_ACTIVE_GRID_TEAMS } from '../../../store/initialState.js';
 import { getGridHeatModifier } from '../../../engine/raceSimulationEngine.js';
-import { SEASON_CALENDAR_PRESETS } from '../../../engine/championshipEngine.js';
 import { getWeekendSessions, getSprintLapCount } from '../../../engine/weekendEngine.js';
 import HQCommandBar from './hq/HQCommandBar.jsx';
 import HQLeftColumn from './hq/HQLeftColumn.jsx';
 import HQCenterColumn from './hq/HQCenterColumn.jsx';
 import HQRightColumn from './hq/HQRightColumn.jsx';
-import ScheduleEditorModal from './hq/ScheduleEditorModal.jsx';
 
 export default function RaceControlHQ({
   season,
@@ -26,12 +24,6 @@ export default function RaceControlHQ({
   setRaceSetup,
   setSessionMode,
   toggleSprintWeekend,
-  applyCalendarPreset,
-  reorderCalendarRound,
-  setCalendarRoundCircuit,
-  addCalendarRound,
-  removeCalendarRound,
-  shuffleUpcomingCalendar,
   startNextWeekendSession,
   skipCurrentSession,
   skipAllThisWeek,
@@ -41,7 +33,6 @@ export default function RaceControlHQ({
   regulations,
   characteristics,
 }) {
-  const [showScheduleEditor, setShowScheduleEditor] = useState(false);
 
   const sessionMode = raceSetup?.sessionMode || 'season';
   const isSeasonMode = sessionMode === 'season';
@@ -67,9 +58,6 @@ export default function RaceControlHQ({
   const layoutKm = activeLayout?.lengthKm || selectedCircuit?.lengthKm || 5.5;
   const totalRaceKm = (layoutKm * (raceSetup.totalLaps || fullLayoutLaps)).toFixed(1);
   const raceDistancePct = raceSetup.raceDistancePct ?? 100;
-  const calendarPresetId = raceSetup.calendarPreset || 'classic_10';
-  const activePreset =
-    SEASON_CALENDAR_PRESETS.find((p) => p.id === calendarPresetId) || SEASON_CALENDAR_PRESETS[0];
 
   const isSprintWeekend = Boolean(raceSetup.sprintRace) && !isTestMode;
   const sprintLaps = getSprintLapCount(raceSetup?.totalLaps || fullLayoutLaps);
@@ -142,9 +130,6 @@ export default function RaceControlHQ({
           season={season}
           totalRounds={totalRounds}
           currentRoundNum={currentRoundNum}
-          currentRoundIndex={currentRoundIndex}
-          calendar={calendar}
-          activePreset={activePreset}
           driverChamp={topDrivers[0]}
           constructorChamp={topConstructors[0]}
           startNextSeason={startNextSeason}
@@ -167,7 +152,6 @@ export default function RaceControlHQ({
           sprintQualiResult={sprintQualiResult}
           sprintResult={sprintResult}
           previewGrid={previewGrid}
-          onOpenScheduleEditor={() => setShowScheduleEditor(true)}
         />
 
         <HQRightColumn
@@ -177,24 +161,6 @@ export default function RaceControlHQ({
           newsFeed={newsFeed || []}
         />
       </div>
-
-      <ScheduleEditorModal
-        isOpen={showScheduleEditor}
-        onClose={() => setShowScheduleEditor(false)}
-        season={season}
-        calendar={calendar}
-        circuits={circuits}
-        currentRoundIndex={currentRoundIndex}
-        seasonFinished={seasonFinished}
-        calendarPresetId={calendarPresetId}
-        activePreset={activePreset}
-        applyCalendarPreset={applyCalendarPreset}
-        reorderCalendarRound={reorderCalendarRound}
-        setCalendarRoundCircuit={setCalendarRoundCircuit}
-        addCalendarRound={addCalendarRound}
-        removeCalendarRound={removeCalendarRound}
-        shuffleUpcomingCalendar={shuffleUpcomingCalendar}
-      />
     </div>
   );
 }

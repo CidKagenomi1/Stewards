@@ -24,6 +24,7 @@ import { createRaceSlice } from './slices/raceSlice.js';
 import {
   createTeamPrincipalSlice,
   INITIAL_TEAM_PRINCIPAL_STATE,
+  INITIAL_TEAM_SCOPE_STATE,
 } from './slices/teamPrincipalSlice.js';
 import {
   MIN_DESIGN_LEVEL,
@@ -41,7 +42,7 @@ export const useRaceManagerStore = create(
     }),
     {
       name: 'race_manager_save',
-      version: 22,
+      version: 29,
       partialize: (state) => {
         const { circuits: _circuits, ...rest } = state;
         return rest;
@@ -739,6 +740,160 @@ export const useRaceManagerStore = create(
                   };
                 })
               : nextState.rdQueue,
+          };
+        }
+
+        if (version < 23) {
+          const tp = nextState.teamPrincipalState || { ...INITIAL_TEAM_PRINCIPAL_STATE };
+          const existingByTeam =
+            tp.teamStateByTeam && typeof tp.teamStateByTeam === 'object'
+              ? { ...tp.teamStateByTeam }
+              : {};
+          const ownedTeams = (nextState.teams || []).filter((t) => t && t.isOwnedByPlayer);
+          const primaryTeamId =
+            nextState.managedTeamId || ownedTeams[0]?.id || null;
+
+          if (primaryTeamId && !existingByTeam[primaryTeamId]) {
+            existingByTeam[primaryTeamId] = {
+              ...INITIAL_TEAM_SCOPE_STATE,
+              boardConfidence:
+                typeof tp.boardConfidence === 'number' ? tp.boardConfidence : 75,
+              teamTransactions: Array.isArray(tp.teamTransactions)
+                ? tp.teamTransactions
+                : [],
+              lastRaceSummary: tp.lastRaceSummary || null,
+              lastProtestRace: tp.lastProtestRace ?? -10,
+              lastLobbyRace: tp.lastLobbyRace ?? -10,
+              lastPressRound: tp.lastPressRound ?? 0,
+            };
+          }
+
+          ownedTeams.forEach((ot) => {
+            if (!existingByTeam[ot.id]) {
+              existingByTeam[ot.id] = { ...INITIAL_TEAM_SCOPE_STATE };
+            }
+          });
+
+          nextState = {
+            ...nextState,
+            teamPrincipalState: {
+              ...INITIAL_TEAM_PRINCIPAL_STATE,
+              ...tp,
+              teamStateByTeam: existingByTeam,
+            },
+          };
+        }
+
+        if (version < 24) {
+          const tp = nextState.teamPrincipalState || {};
+          nextState = {
+            ...nextState,
+            teamPrincipalState: {
+              ...INITIAL_TEAM_PRINCIPAL_STATE,
+              ...tp,
+              hadBiasedActionThisRace: Boolean(tp.hadBiasedActionThisRace),
+              rejectedFlagProposalsThisRace: Number(tp.rejectedFlagProposalsThisRace) || 0,
+              suspicionLog: Array.isArray(tp.suspicionLog) ? tp.suspicionLog : [],
+            },
+          };
+        }
+
+        if (version < 25) {
+          const tp = nextState.teamPrincipalState || {};
+          nextState = {
+            ...nextState,
+            teamPrincipalState: {
+              ...INITIAL_TEAM_PRINCIPAL_STATE,
+              ...tp,
+              lastAuditRace: tp.lastAuditRace ?? -10,
+            },
+          };
+        }
+
+        if (version < 26) {
+          const tp = nextState.teamPrincipalState || {};
+          nextState = {
+            ...nextState,
+            teamPrincipalState: {
+              ...INITIAL_TEAM_PRINCIPAL_STATE,
+              ...tp,
+              politicalCapital:
+                typeof tp.politicalCapital === 'number'
+                  ? tp.politicalCapital
+                  : INITIAL_TEAM_PRINCIPAL_STATE.politicalCapital,
+              rivalHostility:
+                tp.rivalHostility && typeof tp.rivalHostility === 'object'
+                  ? tp.rivalHostility
+                  : {},
+              scoutedRivals:
+                tp.scoutedRivals && typeof tp.scoutedRivals === 'object'
+                  ? tp.scoutedRivals
+                  : {},
+            },
+          };
+        }
+
+        if (version < 27) {
+          const tp = nextState.teamPrincipalState || {};
+          nextState = {
+            ...nextState,
+            teamPrincipalState: {
+              ...INITIAL_TEAM_PRINCIPAL_STATE,
+              ...tp,
+              pendingRegulationChanges: Array.isArray(tp.pendingRegulationChanges)
+                ? tp.pendingRegulationChanges
+                : [],
+            },
+          };
+        }
+
+        if (version < 28) {
+          nextState = {
+            ...nextState,
+            teams: (nextState.teams || []).map((team) => {
+              if (!team) return team;
+              const currentDesign = ensureTeamCarDesign(team);
+              const profile = team.tier === 'Factory' ? FACTORY_DESIGN_PROFILES[team.id] : null;
+              if (!profile || team.isOwnedByPlayer) {
+                return { ...team, carDesign: currentDesign };
+              }
+              return {
+                ...team,
+                carDesign: {
+                  ...currentDesign,
+                  aero: {
+                    ...currentDesign.aero,
+                    frontWingType: profile.frontWingType || currentDesign.aero.frontWingType,
+                    rearWingType: profile.rearWingType || currentDesign.aero.rearWingType,
+                  },
+                },
+              };
+            }),
+          };
+        }
+
+        if (version < 29) {
+          nextState = {
+            ...nextState,
+            teams: (nextState.teams || []).map((team) => {
+              if (!team) return team;
+              const currentDesign = ensureTeamCarDesign(team);
+              const profile = team.tier === 'Factory' ? FACTORY_DESIGN_PROFILES[team.id] : null;
+              if (!profile || team.isOwnedByPlayer) {
+                return { ...team, carDesign: currentDesign };
+              }
+              return {
+                ...team,
+                carDesign: {
+                  ...currentDesign,
+                  chassis: {
+                    ...currentDesign.chassis,
+                    bargeboardType: profile.bargeboardType || currentDesign.chassis.bargeboardType,
+                    floorEdgeType: profile.floorEdgeType || currentDesign.chassis.floorEdgeType,
+                  },
+                },
+              };
+            }),
           };
         }
 

@@ -5,6 +5,7 @@ import { useRaceManagerStore } from '../../store/useRaceManagerStore.js';
 import RMLogo from '../common/RMLogo.jsx';
 import Icon from '../common/Icon.jsx';
 import { formatCurrency, formatCompactCurrency } from '../../utils/formatters.js';
+import { getTeamPrincipalTeamState } from '../../store/slices/teamPrincipalSlice.js';
 
 export default function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -31,8 +32,12 @@ export default function Navbar() {
         (state.teams || []).find(
           (t) => t.id === state.managedTeamId && t.isOwnedByPlayer
         ) || null,
-      boardConfidence: state.teamPrincipalState?.boardConfidence ?? 80,
-      rdQueueCount: (state.teamPrincipalState?.rdQueue || []).length,
+      boardConfidence: state.managedTeamId
+        ? getTeamPrincipalTeamState(state.teamPrincipalState, state.managedTeamId).boardConfidence
+        : 80,
+      rdQueueCount: (state.teamPrincipalState?.rdQueue || []).filter(
+        (p) => !state.managedTeamId || p.teamId === state.managedTeamId
+      ).length,
     }))
   );
 

@@ -1433,6 +1433,18 @@
     padding: 10px 14px;
   }
 
+  .rm-tabs-bar--wrap-mobile {
+    flex-wrap: wrap;
+    overflow-x: visible;
+    gap: 4px 8px;
+  }
+
+  .rm-tabs-bar--wrap-mobile .rm-tab-btn {
+    min-height: 40px;
+    padding: 8px 10px;
+    font-size: 13px;
+  }
+
   .rm-card,
   .rm-card-featured {
     padding: 16px 14px;

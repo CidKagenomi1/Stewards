@@ -1,6 +1,8 @@
 import { evaluateRegulationTelemetry } from './regulationModifiers.js';
+import { clampSuspicion, getIntegrityModifiers } from './governanceEngine.js';
 import {
   RD_SUBSYSTEMS,
+  createCarDesignFromPerformance,
   ensureTeamCarDesign,
   evaluateCarDesign,
   quoteDesignRdProject,
@@ -9,6 +11,8 @@ import {
   isTurboAllowedByRegulations,
   isErsAllowedByRegulations,
   formatSubsystemMetric,
+  AERO_FRONT_WING_PARTS,
+  AERO_REAR_WING_PARTS,
   AERO_VENTURI_PARTS,
   getActiveAeroRegulationMode,
   getAeroActiveModeCatalog,
@@ -25,6 +29,8 @@ import {
   CHASSIS_SUSPENSION_PARTS,
   CHASSIS_BRAKE_PARTS,
   CHASSIS_BALLAST_PARTS,
+  CHASSIS_BARGEBOARD_PARTS,
+  CHASSIS_FLOOR_EDGE_PARTS,
   syncTeamLoopholesWithDesign,
   MAX_RD_DURATION_RACES,
   RD_DETUNE_COST_PER_COMPONENT,
@@ -39,7 +45,281 @@ export {
 };
 
 export const MAX_CONCURRENT_RD = 2;
+export const ENGINE_RD_SLOTS_PER_WEEK = 1;
+export const UPGRADE_TOKENS_PER_SEASON = 5;
 export const MAX_PERFORMANCE_STAT = 99;
+
+/**
+ * Evaluate a team's active R&D allocation mode (Engine Equalization, Upgrade Token, or ADUO Catch-Up).
+ * Only Engine Equalization removes the non-engine concurrent slot cap and caps Engine R&D at 1 slot/week.
+ */
+export function getTeamRdAllocationStatus(
+  team,
+  regulations = {},
+  allTeams = [],
+  season = 1,
+  teamState = {},
+  currentWeek = 1,
+  activeTeamQueue = []
+) {
+  const system = String(regulations?.rdAllocationSystem || 'ADUO (Catch-Up)');
+  const isEngineEqualizationMode = system === 'Engine Equalization';
+  const isTokenMode = system === 'Upgrade Token';
+  const isAduoMode = system === 'ADUO (Catch-Up)';
+
+  let aduoBonusSlots = 0;
+  let performanceRank = null;
+  if (isAduoMode && team) {
+    const activeTeams = (allTeams || []).filter((t) => t && t.active !== false);
+    const ranked = [...activeTeams].sort(
+      (a, b) => getTeamAvgPerformance(b.performance) - getTeamAvgPerformance(a.performance)
+    );
+    const idx = ranked.findIndex((t) => t.id === team.id);
+    if (idx !== -1) {
+      performanceRank = idx + 1;
+      if (idx >= 3) {
+        aduoBonusSlots = 1;
+      }
+    }
+  }
+
+  const nonEngineUnlimited = isEngineEqualizationMode;
+  const maxConcurrentSlots = nonEngineUnlimited ? null : MAX_CONCURRENT_RD + aduoBonusSlots;
+
+  const hasActiveEngineProject = (activeTeamQueue || []).some((p) => p?.department === 'engine');
+  const usedEngineThisWeek =
+    isEngineEqualizationMode &&
+    (hasActiveEngineProject || Number(teamState?.lastEngineRdWeek) === Number(currentWeek));
+  const engineMaxSlotsPerWeek = isEngineEqualizationMode ? ENGINE_RD_SLOTS_PER_WEEK : null;
+  const engineSlotsUsedThisWeek = isEngineEqualizationMode ? (usedEngineThisWeek ? 1 : 0) : 0;
+  const engineSlotsRemainingThisWeek = isEngineEqualizationMode
+    ? Math.max(0, ENGINE_RD_SLOTS_PER_WEEK - engineSlotsUsedThisWeek)
+    : null;
+
+  const tokenQuota = isTokenMode ? UPGRADE_TOKENS_PER_SEASON : null;
+  const tokensUsed = isTokenMode && teamState?.rdTokenSeason === season
+    ? Math.max(0, Number(teamState?.rdTokensUsed || 0))
+    : 0;
+  const tokensRemaining = isTokenMode
+    ? Math.max(0, UPGRADE_TOKENS_PER_SEASON - tokensUsed)
+    : null;
+
+  const nextSeasonOnlyDepts = isAduoMode ? ['engine', 'reliability'] : [];
+  const dnfRiskIncreased = isTokenMode;
+
+  return {
+    system,
+    isEngineEqualizationMode,
+    isTokenMode,
+    isAduoMode,
+    aduoBonusSlots,
+    performanceRank,
+    maxConcurrentSlots,
+    nonEngineUnlimited,
+    nextSeasonOnlyDepts,
+    dnfRiskIncreased,
+    engineMaxSlotsPerWeek,
+    engineSlotsUsedThisWeek,
+    engineSlotsRemainingThisWeek,
+    tokenQuota,
+    tokensUsed,
+    tokensRemaining,
+  };
+}
+
+/**
+ * Resolve the active concurrent R&D slot limit from FIA regulations.
+ */
+export function getMaxConcurrentRdSlots(
+  regulations = {},
+  team = null,
+  allTeams = [],
+  department = null
+) {
+  if (regulations?.rdAllocationSystem === 'Engine Equalization') {
+    return department === 'engine' ? ENGINE_RD_SLOTS_PER_WEEK : null;
+  }
+  return getTeamRdAllocationStatus(team, regulations, allTeams).maxConcurrentSlots;
+}
+
+export const CUSTOM_TEAM_FOUNDING_FEE = 45_000_000;
+export const FACTORY_UPGRADE_COST = 50_000_000;
+export const FACTORY_UPGRADE_MIN_AVG_PERF = 76;
+export const FACTORY_UPGRADE_MIN_BOARD = 65;
+export const FACTORY_UPGRADE_MIN_RACES = 3;
+export const FACTORY_UPGRADE_VALUATION_BONUS = 70_000_000;
+
+/**
+ * Evaluate whether a Privateer team is eligible to upgrade into a full Factory (Works) team.
+ */
+export function evaluateFactoryUpgradeEligibility(
+  team,
+  { racesCompleted = 0, boardConfidence = 75 } = {}
+) {
+  if (!team) {
+    return {
+      eligible: false,
+      isAlreadyFactory: false,
+      cost: FACTORY_UPGRADE_COST,
+      valuationBonus: FACTORY_UPGRADE_VALUATION_BONUS,
+      avgPerf: 0,
+      racesActive: 0,
+      checks: { budget: false, avgPerf: false, boardConfidence: false, racesActive: false },
+      missingReasons: ['Data tim tidak ditemukan.'],
+    };
+  }
+  if (isFactoryTeam(team)) {
+    return {
+      eligible: false,
+      isAlreadyFactory: true,
+      cost: FACTORY_UPGRADE_COST,
+      valuationBonus: FACTORY_UPGRADE_VALUATION_BONUS,
+      avgPerf: getTeamAvgPerformance(team),
+      racesActive: Math.max(0, (racesCompleted || 0) - (team.purchasedAtRace ?? 0)),
+      checks: { budget: true, avgPerf: true, boardConfidence: true, racesActive: true },
+      missingReasons: ['Tim sudah berstatus Pabrikan (Factory).'],
+    };
+  }
+
+  const avgPerf = getTeamAvgPerformance(team);
+  const racesActive = Math.max(0, (racesCompleted || 0) - (team.purchasedAtRace ?? 0));
+  const budgetOk = (team.budget || 0) >= FACTORY_UPGRADE_COST;
+  const avgPerfOk = avgPerf >= FACTORY_UPGRADE_MIN_AVG_PERF;
+  const boardOk = (boardConfidence ?? 75) >= FACTORY_UPGRADE_MIN_BOARD;
+  const racesOk = racesActive >= FACTORY_UPGRADE_MIN_RACES;
+
+  const missingReasons = [];
+  if (!budgetOk) {
+    missingReasons.push(
+      `Kas tim belum cukup (butuh $${(FACTORY_UPGRADE_COST / 1_000_000).toFixed(0)}M).`
+    );
+  }
+  if (!avgPerfOk) {
+    missingReasons.push(
+      `Rata-rata performa mobil minimal ${FACTORY_UPGRADE_MIN_AVG_PERF} (saat ini ${avgPerf}).`
+    );
+  }
+  if (!boardOk) {
+    missingReasons.push(
+      `Kepercayaan Dewan minimal ${FACTORY_UPGRADE_MIN_BOARD}% (saat ini ${boardConfidence}%).`
+    );
+  }
+  if (!racesOk) {
+    missingReasons.push(
+      `Tim harus aktif minimal ${FACTORY_UPGRADE_MIN_RACES} seri balapan (saat ini ${racesActive}/${FACTORY_UPGRADE_MIN_RACES}).`
+    );
+  }
+
+  return {
+    eligible: budgetOk && avgPerfOk && boardOk && racesOk,
+    isAlreadyFactory: false,
+    cost: FACTORY_UPGRADE_COST,
+    valuationBonus: FACTORY_UPGRADE_VALUATION_BONUS,
+    avgPerf,
+    racesActive,
+    checks: {
+      budget: budgetOk,
+      avgPerf: avgPerfOk,
+      boardConfidence: boardOk,
+      racesActive: racesOk,
+    },
+    missingReasons,
+  };
+}
+export const CUSTOM_TEAM_BUDGET_TIERS = {
+  shoestring: {
+    id: 'shoestring',
+    label: 'Sederhana (Perintis)',
+    initialBudget: 15_000_000,
+    performance: { engine: 64, aero: 66, reliability: 67, chassis: 65 },
+  },
+  lean: {
+    id: 'lean',
+    label: 'Hemat (Lean)',
+    initialBudget: 30_000_000,
+    performance: { engine: 67, aero: 69, reliability: 70, chassis: 68 },
+  },
+  standard: {
+    id: 'standard',
+    label: 'Standar (Standard)',
+    initialBudget: 50_000_000,
+    performance: { engine: 69, aero: 71, reliability: 72, chassis: 70 },
+  },
+  ambitious: {
+    id: 'ambitious',
+    label: 'Ambisius (Ambitious)',
+    initialBudget: 75_000_000,
+    performance: { engine: 71, aero: 73, reliability: 73, chassis: 72 },
+  },
+};
+
+/**
+ * Build a brand-new player-owned Privateer team ready for league registration.
+ */
+export function buildCustomTeam({
+  id = null,
+  name,
+  country = 'Indonesia',
+  color = '#38BDF8',
+  budgetTier = 'standard',
+  ownerName = 'FIA Commissioner',
+  licenseActive = true,
+  currentRace = 0,
+} = {}) {
+  const cleanName = typeof name === 'string' ? name.trim() : '';
+  if (cleanName.length < 2 || cleanName.length > 36) {
+    return { ok: false, reason: 'Nama tim harus 2–36 karakter.' };
+  }
+
+  const tierCfg = CUSTOM_TEAM_BUDGET_TIERS[budgetTier] || CUSTOM_TEAM_BUDGET_TIERS.standard;
+  const cleanCountry =
+    typeof country === 'string' && country.trim().length > 0 ? country.trim() : 'Indonesia';
+  const cleanColor = /^#[0-9A-Fa-f]{6}$/.test(String(color || '').trim())
+    ? String(color).trim().toUpperCase()
+    : '#38BDF8';
+
+  const teamId =
+    id || `team_custom_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+  const entryFee = CUSTOM_TEAM_FOUNDING_FEE;
+  const initialBudget = tierCfg.initialBudget;
+  const totalCost = entryFee + initialBudget;
+  const performance = { ...tierCfg.performance };
+  const valuation = Math.round(totalCost * 1.15);
+
+  const team = {
+    id: teamId,
+    name: cleanName,
+    country: cleanCountry,
+    tier: 'Privateer',
+    color: cleanColor,
+    valuation,
+    budget: initialBudget,
+    performance,
+    carDesign: createCarDesignFromPerformance(performance),
+    drivers: [],
+    partSuppliers: {},
+    complianceRating: 88,
+    activeLoopholes: [],
+    activeGreyAreas: [],
+    owner: ownerName || 'FIA Commissioner',
+    isOwnedByPlayer: true,
+    isCustomTeam: true,
+    forSale: false,
+    askingPrice: Math.round(valuation * 1.05),
+    purchasedAtRace: currentRace,
+    licenseActive: Boolean(licenseActive),
+    bannedFromGrid: false,
+  };
+
+  return {
+    ok: true,
+    team,
+    entryFee,
+    initialBudget,
+    totalCost,
+    budgetTier: tierCfg.id,
+  };
+}
 
 export const RD_DEPARTMENTS = [
   {
@@ -145,6 +425,50 @@ export function isFactoryTeam(team) {
 }
 
 /**
+ * Compute internal R&D & data synergy when the player owns multiple active teams.
+ */
+export function getSisterTeamRdSynergy(team, teams = []) {
+  const empty = {
+    active: false,
+    sisterCount: 0,
+    sharedParts: false,
+    costDiscountPct: 0,
+    correlationBonus: 0,
+    durationReduction: 0,
+    sisterTeamNames: [],
+  };
+  if (!team || !team.isOwnedByPlayer || !Array.isArray(teams) || teams.length === 0) {
+    return empty;
+  }
+
+  const sisterTeams = teams.filter(
+    (t) => t && t.id !== team.id && t.isOwnedByPlayer && t.licenseActive
+  );
+  if (sisterTeams.length === 0) {
+    return empty;
+  }
+
+  const sisterIds = new Set(sisterTeams.map((t) => t.id));
+  const buyerUsesSisterPart = Object.values(team.partSuppliers || {}).some(
+    (sup) => sup && sisterIds.has(sup.supplierId)
+  );
+  const sisterUsesTeamPart = sisterTeams.some((st) =>
+    Object.values(st.partSuppliers || {}).some((sup) => sup && sup.supplierId === team.id)
+  );
+  const sharedParts = buyerUsesSisterPart || sisterUsesTeamPart;
+
+  return {
+    active: true,
+    sisterCount: sisterTeams.length,
+    sharedParts,
+    costDiscountPct: sharedParts ? 0.15 : 0.1,
+    correlationBonus: sharedParts ? 0.08 : 0.05,
+    durationReduction: sharedParts ? 1 : 0,
+    sisterTeamNames: sisterTeams.map((t) => t.name),
+  };
+}
+
+/**
  * Compute dynamic R&D cost and eligibility for a team's department and package.
  */
 export function getRdProjectQuote(team, department, packageId) {
@@ -158,23 +482,6 @@ export function getRdProjectQuote(team, department, packageId) {
   const pkg = RD_PACKAGES[packageId];
   if (!pkg) {
     return { ok: false, reason: 'Paket R&D tidak valid.' };
-  }
-
-  if (!isFactoryTeam(team)) {
-    if (department === 'engine') {
-      return {
-        ok: false,
-        reason:
-          'Tim Privateer tidak memiliki pabrik mesin — wajib membeli Power Unit dari Pabrikan.',
-      };
-    }
-    if (packageId !== 'minor') {
-      return {
-        ok: false,
-        reason:
-          'Paket Major & Radikal khusus tim Pabrikan (Factory). Privateer hanya bisa riset Paket Minor atau beli part dari Pabrikan.',
-      };
-    }
   }
 
   const currentStat = Number(team.performance[department] ?? 0);
@@ -250,28 +557,35 @@ const SIDEPOD_PHILOSOPHY_TAGS = {
   downwash: 'Downwash • All-Rounder',
 };
 
+function capAirflowStageForSupply(stageId) {
+  return stageId === 'stage1' ? 'stage1' : 'stage2';
+}
+
 function getSupplierPhilosophyTag(subId, supplierDesign, regulations = {}) {
   if (subId === 'sidepod') {
     return SIDEPOD_PHILOSOPHY_TAGS[supplierDesign.chassis.sidepodDesign] || 'Downwash • All-Rounder';
   }
   if (subId === 'chassisAirflow') {
-    return supplierDesign.chassis.airflowMode === 'outwash'
-      ? 'Outwash • Peak Downforce'
-      : 'Inwash • Stabil & Legal';
+    const modeTag =
+      supplierDesign.chassis.airflowMode === 'outwash'
+        ? 'Outwash • Peak Downforce'
+        : 'Inwash • Stabil & Legal';
+    const bbCapped = capAirflowStageForSupply(supplierDesign.chassis.bargeboardType);
+    const feCapped = capAirflowStageForSupply(supplierDesign.chassis.floorEdgeType);
+    return `${modeTag} • Bargeboard ${CHASSIS_BARGEBOARD_PARTS[bbCapped]?.shortLabel || 'Stage 2'} • Floor ${CHASSIS_FLOOR_EDGE_PARTS[feCapped]?.shortLabel || 'Stage 2'}`;
   }
   if (subId === 'frontWingAngle') {
+    const fwPart = AERO_FRONT_WING_PARTS[supplierDesign.aero.frontWingType];
     const venturiPart = AERO_VENTURI_PARTS[supplierDesign.aero.venturiType];
-    const f = supplierDesign.aero.frontWingAngle;
-    const r = supplierDesign.aero.rearWingAngle;
-    const balanceTag = f - r >= 2 ? 'Turn-In Tajam' : r - f >= 2 ? 'High Front Stability' : 'Balanced Wing';
-    return `${venturiPart?.shortLabel || 'Balanced Venturi'} • ${balanceTag}`;
+    return `${fwPart?.shortLabel || 'Flow-Opt'} Front • ${venturiPart?.shortLabel || 'Balanced Venturi'}`;
   }
   if (subId === 'rearWingAngle') {
+    const rwPart = AERO_REAR_WING_PARTS[supplierDesign.aero.rearWingType];
     const mode = getActiveAeroRegulationMode(regulations);
     const catalog = getAeroActiveModeCatalog(regulations);
     const flapPart = catalog[supplierDesign.aero.activeAeroMode];
-    if (mode === 'disabled') return 'Sayap Belakang Statis • Regulasi FIA';
-    return flapPart?.label || 'Standard DRS Flap';
+    if (mode === 'disabled') return `${rwPart?.shortLabel || 'Flow-Opt'} Rear • Sayap Statis`;
+    return `${rwPart?.shortLabel || 'Flow-Opt'} Rear • ${flapPart?.shortLabel || 'Standard DRS'}`;
   }
   if (subId === 'turboSize') {
     const turboPart = ENGINE_TURBO_PARTS[supplierDesign.engine.turboType];
@@ -283,8 +597,11 @@ function getSupplierPhilosophyTag(subId, supplierDesign, regulations = {}) {
   }
   if (subId === 'intakeSize') {
     const intakePart = ENGINE_INTAKE_PARTS[supplierDesign.engine.intakeType];
+    return intakePart ? intakePart.label : 'Stage 2 (Balanced)';
+  }
+  if (subId === 'combustionChamber') {
     const combPart = ENGINE_COMBUSTION_PARTS[supplierDesign.engine.combustionType];
-    return `${intakePart?.shortLabel || 'Stage 2'} • ${combPart?.shortLabel || 'Square'}`;
+    return combPart ? combPart.label : 'Square (Balanced)';
   }
   if (subId === 'rideHeight') {
     const suspPart = CHASSIS_SUSPENSION_PARTS[supplierDesign.chassis.suspensionType];
@@ -305,18 +622,27 @@ function getSupplierPhilosophyTag(subId, supplierDesign, regulations = {}) {
     const motPart = SYSTEM_MOTOR_PARTS[supplierDesign.system.motorType];
     return `${batPart?.shortLabel || 'Endurance Pack'} • ${motPart?.shortLabel || 'Deploy Winding'}`;
   }
+  if (subId === 'lubricationSystem') {
+    const oilPart = RELIABILITY_OIL_PARTS[supplierDesign.reliability.lubricationType];
+    return oilPart ? oilPart.label : 'Standard Multi-Stage Scavenge Pump';
+  }
+  if (subId === 'internalForging') {
+    const forgingPart = RELIABILITY_FORGING_PARTS[supplierDesign.reliability.forgingType];
+    return forgingPart ? forgingPart.label : 'Reinforced Endurance Spec';
+  }
   const coolPart = RELIABILITY_COOLING_PARTS[supplierDesign.reliability.coolingType];
-  const oilPart = RELIABILITY_OIL_PARTS[supplierDesign.reliability.lubricationType];
-  const forgingPart = RELIABILITY_FORGING_PARTS[supplierDesign.reliability.forgingType];
-  return `${coolPart?.shortLabel || 'Balanced'} • ${oilPart?.shortLabel || 'Standard Oil'} • ${
-    forgingPart?.shortLabel || 'Reinforced'
-  }`;
+  return coolPart ? coolPart.label : 'Balanced Cooling';
 }
 
 /**
  * Calculate Customer Spec sub-component level, physical metric, and price offered by a Factory supplier.
  */
-export function getManufacturerSubsystemOffer(supplierTeam, subId, regulations = {}) {
+export function getManufacturerSubsystemOffer(
+  supplierTeam,
+  subId,
+  regulations = {},
+  buyerTeam = null
+) {
   if (!supplierTeam || !isFactoryTeam(supplierTeam)) {
     return { ok: false, reason: 'Pemasok harus merupakan tim Pabrikan (Factory).' };
   }
@@ -341,26 +667,42 @@ export function getManufacturerSubsystemOffer(supplierTeam, subId, regulations =
   const evalRes = evaluateCarDesign(supplierDesign, regulations);
   const legalAllowance = evalRes.effectiveAllowances[subId] ?? 90;
   const supplierLevel = getSubsystemLevelValue(supplierDesign, subId);
-  const customerSpecLevel = Math.min(legalAllowance, Math.max(60, supplierLevel - 2));
+  const isSisterTeam = Boolean(
+    buyerTeam?.isOwnedByPlayer &&
+      supplierTeam?.isOwnedByPlayer &&
+      buyerTeam.id !== supplierTeam.id
+  );
+  const customerSpecLevel = Math.min(
+    legalAllowance,
+    Math.max(60, supplierLevel - (isSisterTeam ? 1 : 2))
+  );
 
   const rawCost =
     sub.department === 'engine'
       ? 2_400_000 + Math.max(0, customerSpecLevel - 70) * 180_000
       : 1_600_000 + Math.max(0, customerSpecLevel - 70) * 140_000;
   const minCost = sub.department === 'engine' ? 1_800_000 : 1_400_000;
-  const cost = Math.max(minCost, Math.round(rawCost / 100_000) * 100_000);
+  const discountedRaw = isSisterTeam ? rawCost * 0.7 : rawCost;
+  const cost = Math.max(minCost, Math.round(discountedRaw / 100_000) * 100_000);
 
   const philosophyOverride = {};
   if (subId === 'frontWingAngle') {
+    philosophyOverride.frontWingType = supplierDesign.aero.frontWingType;
     philosophyOverride.venturiType = supplierDesign.aero.venturiType;
-  } else if (subId === 'rearWingAngle' && getActiveAeroRegulationMode(regulations) !== 'disabled') {
-    philosophyOverride.activeAeroMode = supplierDesign.aero.activeAeroMode;
+  } else if (subId === 'rearWingAngle') {
+    philosophyOverride.rearWingType = supplierDesign.aero.rearWingType;
+    if (getActiveAeroRegulationMode(regulations) !== 'disabled') {
+      philosophyOverride.activeAeroMode = supplierDesign.aero.activeAeroMode;
+    }
   } else if (subId === 'chassisAirflow') {
     philosophyOverride.airflowMode = supplierDesign.chassis.airflowMode;
+    philosophyOverride.bargeboardType = capAirflowStageForSupply(supplierDesign.chassis.bargeboardType);
+    philosophyOverride.floorEdgeType = capAirflowStageForSupply(supplierDesign.chassis.floorEdgeType);
   } else if (subId === 'sidepod') {
     philosophyOverride.sidepodDesign = supplierDesign.chassis.sidepodDesign;
   } else if (subId === 'intakeSize') {
     philosophyOverride.intakeType = supplierDesign.engine.intakeType;
+  } else if (subId === 'combustionChamber') {
     philosophyOverride.combustionType = supplierDesign.engine.combustionType;
   } else if (subId === 'turboSize') {
     philosophyOverride.turboType = supplierDesign.engine.turboType;
@@ -368,7 +710,9 @@ export function getManufacturerSubsystemOffer(supplierTeam, subId, regulations =
     philosophyOverride.exhaustType = supplierDesign.engine.exhaustType;
   } else if (subId === 'coolingDurability') {
     philosophyOverride.coolingType = supplierDesign.reliability.coolingType;
+  } else if (subId === 'lubricationSystem') {
     philosophyOverride.lubricationType = supplierDesign.reliability.lubricationType;
+  } else if (subId === 'internalForging') {
     philosophyOverride.forgingType = supplierDesign.reliability.forgingType;
   } else if (subId === 'rideHeight') {
     philosophyOverride.suspensionType = supplierDesign.chassis.suspensionType;
@@ -396,6 +740,8 @@ export function getManufacturerSubsystemOffer(supplierTeam, subId, regulations =
     customerSpecLevel,
     customerSpecMetric: formatSubsystemMetric(subId, customerSpecLevel),
     cost,
+    isSisterTeam,
+    discountPct: isSisterTeam ? 30 : 0,
     philosophyOverride,
     supplierPhilosophyTag,
   };
@@ -412,7 +758,7 @@ export function getCustomerSubsystemCatalog(
 ) {
   return (teams || [])
     .filter((t) => t && isFactoryTeam(t) && t.id !== buyerTeam?.id)
-    .map((t) => getManufacturerSubsystemOffer(t, subId, regulations))
+    .map((t) => getManufacturerSubsystemOffer(t, subId, regulations, buyerTeam))
     .filter((offer) => offer.ok)
     .sort((a, b) => b.customerSpecLevel - a.customerSpecLevel);
 }
@@ -452,12 +798,29 @@ export function createDesignRdProject(
   department,
   targetDepartmentDesign,
   regulations = {},
-  currentRace = 0
+  currentRace = 0,
+  teams = []
 ) {
   const quote = quoteDesignRdProject(team, department, targetDepartmentDesign, regulations);
   if (!quote.ok) {
     return { ok: false, reason: quote.reason };
   }
+
+  const synergy = getSisterTeamRdSynergy(team, teams);
+  const finalCost = synergy.active
+    ? Math.max(1_200_000, Math.round((quote.cost * (1 - synergy.costDiscountPct)) / 100_000) * 100_000)
+    : quote.cost;
+  const finalDuration =
+    synergy.active && synergy.durationReduction > 0 && quote.durationRaces >= 3
+      ? Math.max(2, quote.durationRaces - synergy.durationReduction)
+      : quote.durationRaces;
+  const finalCorrelation = synergy.active
+    ? Math.min(0.98, Number((quote.correlationSuccessRate + synergy.correlationBonus).toFixed(2)))
+    : quote.correlationSuccessRate;
+
+  const forNextSeason =
+    regulations?.rdAllocationSystem === 'ADUO (Catch-Up)' &&
+    (department === 'engine' || department === 'reliability');
 
   const project = {
     id: `rd_design_${team.id}_${department}_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
@@ -465,19 +828,31 @@ export function createDesignRdProject(
     teamId: team.id,
     department,
     label: quote.label,
-    cost: quote.cost,
-    totalRaces: quote.durationRaces,
-    racesRemaining: quote.durationRaces,
-    correlationSuccessRate: quote.correlationSuccessRate,
+    cost: finalCost,
+    totalRaces: finalDuration,
+    racesRemaining: finalDuration,
+    correlationSuccessRate: finalCorrelation,
     targetDepartmentDesign: quote.targetDepartmentDesign,
     changes: quote.changes,
     philosophyChanges: quote.philosophyChanges,
     entersGreyArea: quote.entersGreyArea,
+    forNextSeason,
     projectedDominantStat: quote.projectedDominantStat,
+    sisterSynergy: synergy.active ? synergy : null,
     startedAtRace: currentRace,
   };
 
-  return { ok: true, project, quote };
+  return {
+    ok: true,
+    project,
+    quote: {
+      ...quote,
+      cost: finalCost,
+      durationRaces: finalDuration,
+      correlationSuccessRate: finalCorrelation,
+      sisterSynergy: synergy.active ? synergy : null,
+    },
+  };
 }
 
 /**
@@ -496,6 +871,9 @@ export function advanceTeamRdProjects(
 
   let updatedPerformance = { ...(team.performance || {}) };
   let updatedCarDesign = ensureTeamCarDesign(team);
+  let updatedPendingNextSeasonDesign = team.pendingNextSeasonDesign
+    ? { ...team.pendingNextSeasonDesign }
+    : {};
   let updatedCompliance = team.complianceRating ?? 85;
   let updatedLoopholes = [...(team.activeLoopholes || [])];
   const remainingQueue = [];
@@ -527,28 +905,43 @@ export function advanceTeamRdProjects(
     if (success) {
       if (project.kind === 'design_rd' && project.targetDepartmentDesign) {
         const prevEval = prevDesignEval || evaluateCarDesign(updatedCarDesign, regulations);
-        updatedCarDesign = {
+        const projectedCarDesign = {
           ...updatedCarDesign,
           [project.department]: {
             ...(updatedCarDesign[project.department] || {}),
             ...project.targetDepartmentDesign,
           },
         };
-        const evalRes = evaluateCarDesign(updatedCarDesign, regulations);
-        updatedPerformance = {
-          ...updatedPerformance,
-          ...evalRes.dominantStats,
-        };
+        const evalRes = evaluateCarDesign(projectedCarDesign, regulations);
         const nextVal =
           project.department === 'system'
             ? Number(evalRes.systemTelemetry?.systemRating ?? current)
-            : Number(updatedPerformance[project.department] ?? current);
-        const penaltyDelta = evalRes.totalCompliancePenalty - prevEval.totalCompliancePenalty;
-        updatedCompliance = Math.max(20, Math.min(98, Math.round(updatedCompliance - penaltyDelta)));
-        updatedLoopholes = syncTeamLoopholesWithDesign(
-          updatedLoopholes,
-          evalRes.greyAreaViolations
-        );
+            : Number(evalRes.dominantStats?.[project.department] ?? current);
+
+        if (project.forNextSeason) {
+          updatedPendingNextSeasonDesign = {
+            ...updatedPendingNextSeasonDesign,
+            [project.department]: {
+              ...(updatedPendingNextSeasonDesign[project.department] || {}),
+              ...project.targetDepartmentDesign,
+            },
+          };
+        } else {
+          updatedCarDesign = projectedCarDesign;
+          updatedPerformance = {
+            ...updatedPerformance,
+            ...evalRes.dominantStats,
+          };
+          const penaltyDelta = evalRes.totalCompliancePenalty - prevEval.totalCompliancePenalty;
+          updatedCompliance = Math.max(
+            20,
+            Math.min(98, Math.round(updatedCompliance - penaltyDelta))
+          );
+          updatedLoopholes = syncTeamLoopholesWithDesign(
+            updatedLoopholes,
+            evalRes.greyAreaViolations
+          );
+        }
 
         completedReports.push({
           ...project,
@@ -558,6 +951,7 @@ export function advanceTeamRdProjects(
           previousStat: current,
           nextStat: nextVal,
           failedCorrelation: false,
+          forNextSeason: Boolean(project.forNextSeason),
           entersGreyArea: Boolean(project.entersGreyArea),
           greyAreaViolations: evalRes.greyAreaViolations,
         });
@@ -602,10 +996,53 @@ export function advanceTeamRdProjects(
       carDesign: updatedCarDesign,
       complianceRating: updatedCompliance,
       activeLoopholes: updatedLoopholes,
+      ...(Object.keys(updatedPendingNextSeasonDesign).length > 0
+        ? { pendingNextSeasonDesign: updatedPendingNextSeasonDesign }
+        : {}),
     },
     remainingQueue,
     completedReports,
   };
+}
+
+/**
+ * Apply any queued next-season R&D upgrades (e.g. ADUO Engine & Reliability) at season rollover.
+ */
+export function applyPendingNextSeasonDesigns(team, regulations = {}) {
+  if (!team?.pendingNextSeasonDesign || Object.keys(team.pendingNextSeasonDesign).length === 0) {
+    return { updatedTeam: team, appliedDepartments: [] };
+  }
+  const currentDesign = ensureTeamCarDesign(team);
+  const appliedDepartments = [];
+  const nextDesign = { ...currentDesign };
+
+  Object.entries(team.pendingNextSeasonDesign).forEach(([dept, patch]) => {
+    if (!patch || typeof patch !== 'object') return;
+    nextDesign[dept] = {
+      ...(nextDesign[dept] || {}),
+      ...patch,
+    };
+    appliedDepartments.push(dept);
+  });
+
+  if (appliedDepartments.length === 0) {
+    const cleanTeam = { ...team };
+    delete cleanTeam.pendingNextSeasonDesign;
+    return { updatedTeam: cleanTeam, appliedDepartments: [] };
+  }
+
+  const evalRes = evaluateCarDesign(nextDesign, regulations);
+  const updatedTeam = {
+    ...team,
+    carDesign: nextDesign,
+    performance: {
+      ...(team.performance || {}),
+      ...evalRes.dominantStats,
+    },
+  };
+  delete updatedTeam.pendingNextSeasonDesign;
+
+  return { updatedTeam, appliedDepartments };
 }
 
 /**
@@ -653,12 +1090,7 @@ export function calculateTeamRacePrize(teamId, classification = [], teamTier = '
   };
 }
 
-/**
- * Clamp integrity suspicion strictly within 0..100 integer range.
- */
-export function clampSuspicion(val) {
-  return Math.max(0, Math.min(100, Math.round(Number(val) || 0)));
-}
+export { clampSuspicion };
 
 /**
  * Map numeric integrity suspicion to UI tier metadata.
@@ -1479,6 +1911,7 @@ export const REGULATION_LOBBY_TOPICS = [
     id: 'lobby_cost_cap',
     label: 'Longgarkan Cost Cap (+$10M)',
     desc: 'Melobi FIA menaikkan plafon anggaran liga sebesar $10M.',
+    timing: 'major_rule_change',
     patchFn: (regs = {}) => ({
       budgetCapMillions: Math.min(200, (regs.budgetCapMillions ?? 135) + 10),
     }),
@@ -1487,20 +1920,14 @@ export const REGULATION_LOBBY_TOPICS = [
     id: 'lobby_radio_ban',
     label: 'Cabut Larangan Radio Coaching',
     desc: 'Menuntut FIA mencabut pembatasan instruksi radio dari Pit Wall.',
+    timing: 'technical_directive',
     patchFn: () => ({ radioCoachingBan: false }),
-  },
-  {
-    id: 'lobby_flexi_wing',
-    label: 'Longgarkan Toleransi Flexi-Wing (+2mm)',
-    desc: 'Mengajukan toleransi defleksi sayap lebih longgar agar desain aero lebih bebas.',
-    patchFn: (regs = {}) => ({
-      flexiWingToleranceMm: Math.min(18, (regs.flexiWingToleranceMm ?? 8) + 2),
-    }),
   },
   {
     id: 'lobby_bop',
     label: 'Hapus Penyetaraan BoP',
     desc: 'Memprotes sistem BoP agar keunggulan teknik mobil tidak dipangkas.',
+    timing: 'major_rule_change',
     patchFn: () => ({ balanceOfPerformance: 'Tanpa BoP (Kebebasan Murni)' }),
   },
 ];
@@ -1669,9 +2096,39 @@ export function maybeGenerateMidSeasonFiaDirective(
 }
 
 /**
+ * Return true once any player-owned/managed team has won at least 1 Constructors' Championship.
+ */
+export function hasPlayerWonConstructorChampionship({
+  teams = [],
+  managedTeamId = null,
+  championshipHistory = [],
+} = {}) {
+  const playerTeamIds = new Set(
+    (teams || [])
+      .filter((t) => t && (t.isOwnedByPlayer || (managedTeamId && t.id === managedTeamId)))
+      .map((t) => t.id)
+  );
+  if (managedTeamId) {
+    playerTeamIds.add(managedTeamId);
+  }
+  if (playerTeamIds.size === 0) return false;
+
+  return (championshipHistory || []).some(
+    (entry) =>
+      entry?.constructorChampion?.teamId &&
+      playerTeamIds.has(entry.constructorChampion.teamId)
+  );
+}
+
+/**
  * Evaluate a Team Principal's regulation protest/lobbying petition.
  */
-export function evaluateRegulationLobby(topicId, regulations = {}, rng = Math.random) {
+export function evaluateRegulationLobby(
+  topicId,
+  regulations = {},
+  rng = Math.random,
+  { suspicion = 0 } = {}
+) {
   const topic = REGULATION_LOBBY_TOPICS.find((t) => t.id === topicId);
   if (!topic) {
     return { ok: false, reason: 'Topik lobi regulasi tidak ditemukan.' };
@@ -1696,19 +2153,23 @@ export function evaluateRegulationLobby(topicId, regulations = {}, rng = Math.ra
       ok: true,
       approved: false,
       patch: null,
+      approvalProb: 0,
       headline: `PETISI DITOLAK FIA: ${topic.label.toUpperCase()}`,
       detail:
         'Komite Keselamatan FIA menolak: kebijakan baru harus tetap aman dan non-kontroversial.',
     };
   }
 
-  const approved = rng() <= 0.55;
+  const { lobbyApprovalPenalty } = getIntegrityModifiers(suspicion);
+  const approvalProb = Number(Math.max(0.1, 0.55 - lobbyApprovalPenalty).toFixed(2));
+  const approved = rng() <= approvalProb;
   const patch = approved ? candidatePatch : null;
 
   return {
     ok: true,
     approved,
     patch,
+    approvalProb,
     headline: approved
       ? `LOBI DIKABULKAN FIA: ${topic.label.toUpperCase()}!`
       : `PETISI DITOLAK FIA: ${topic.label.toUpperCase()}`,

@@ -1,8 +1,13 @@
+import { getSimulationModifiers } from '../src/engine/regulationModifiers.js';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   MAX_PERFORMANCE_STAT,
   CRASH_DAMAGE_COSTS,
+  getMaxConcurrentRdSlots,
+  getTeamRdAllocationStatus,
+  UPGRADE_TOKENS_PER_SEASON,
+  applyPendingNextSeasonDesigns,
   getRdProjectQuote,
   createRdProject,
   advanceTeamRdProjects,
@@ -28,7 +33,17 @@ import {
   evaluateRaceControlFlagProposal,
   isRegulationPackageSafe,
   generateSafeFiaSeasonUpdate,
+  getSisterTeamRdSynergy,
+  getManufacturerSubsystemOffer,
+  createDesignRdProject,
+  CUSTOM_TEAM_FOUNDING_FEE,
+  CUSTOM_TEAM_BUDGET_TIERS,
+  buildCustomTeam,
+  FACTORY_UPGRADE_COST,
+  FACTORY_UPGRADE_VALUATION_BONUS,
+  evaluateFactoryUpgradeEligibility,
   maybeGenerateMidSeasonFiaDirective,
+  hasPlayerWonConstructorChampionship,
   SAFE_FIA_SEASON_DIRECTIVES,
   isFactoryTeam,
   getManufacturerPartOffer,
@@ -453,10 +468,10 @@ describe('teamPrincipalEngine', () => {
     assert.equal(isFactoryTeam(mockTeam), true);
     assert.equal(isFactoryTeam(privateer), false);
 
-    // Privateer cannot do in-house engine R&D or major/radical aero R&D, but CAN do minor aero R&D
-    assert.equal(getRdProjectQuote(privateer, 'engine', 'minor').ok, false);
-    assert.equal(getRdProjectQuote(privateer, 'aero', 'major').ok, false);
-    assert.equal(getRdProjectQuote(privateer, 'aero', 'radical').ok, false);
+    // Privateer now has unrestricted in-house R&D across all departments and package sizes
+    assert.equal(getRdProjectQuote(privateer, 'engine', 'minor').ok, true);
+    assert.equal(getRdProjectQuote(privateer, 'aero', 'major').ok, true);
+    assert.equal(getRdProjectQuote(privateer, 'aero', 'radical').ok, true);
     assert.equal(getRdProjectQuote(privateer, 'aero', 'minor').ok, true);
     assert.equal(getRdProjectQuote(privateer, 'chassis', 'minor').ok, true);
     assert.equal(getRdProjectQuote(privateer, 'reliability', 'minor').ok, true);
@@ -465,5 +480,560 @@ describe('teamPrincipalEngine', () => {
     assert.ok(catalog.length >= 10);
     assert.ok(catalog[0].customerSpecStat >= catalog[1].customerSpecStat);
     assert.equal(getManufacturerPartOffer(privateer, 'engine').ok, false);
+  });
+
+  it('applies sister-team Customer Parts discount and R&D data synergy for multi-team owners', () => {
+    const ownedFactory = {
+      ...mockTeam,
+      id: 'owned_factory',
+      name: 'Apex Works',
+      tier: 'Factory',
+      isOwnedByPlayer: true,
+      licenseActive: true,
+      performance: { engine: 90, aero: 88, reliability: 86, chassis: 87 },
+    };
+    const ownedPrivateer = {
+      id: 'owned_priv',
+      name: 'Apex Junior',
+      tier: 'Privateer',
+      isOwnedByPlayer: true,
+      licenseActive: true,
+      performance: { engine: 78, aero: 78, reliability: 80, chassis: 77 },
+      partSuppliers: {},
+    };
+    const rivalPrivateer = {
+      ...ownedPrivateer,
+      id: 'rival_priv',
+      isOwnedByPlayer: false,
+    };
+
+    const sisterOffer = getManufacturerSubsystemOffer(
+      ownedFactory,
+      'intakeSize',
+      INITIAL_REGULATIONS,
+      ownedPrivateer
+    );
+    const rivalOffer = getManufacturerSubsystemOffer(
+      ownedFactory,
+      'intakeSize',
+      INITIAL_REGULATIONS,
+      rivalPrivateer
+    );
+
+    assert.equal(sisterOffer.ok, true);
+    assert.equal(sisterOffer.isSisterTeam, true);
+    assert.equal(sisterOffer.discountPct, 30);
+    assert.ok(sisterOffer.cost < rivalOffer.cost);
+    assert.ok(sisterOffer.customerSpecLevel >= rivalOffer.customerSpecLevel);
+
+    const baseSynergy = getSisterTeamRdSynergy(ownedFactory, [ownedFactory, ownedPrivateer]);
+    assert.equal(baseSynergy.active, true);
+    assert.equal(baseSynergy.sharedParts, false);
+    assert.equal(baseSynergy.costDiscountPct, 0.1);
+    assert.equal(baseSynergy.correlationBonus, 0.05);
+
+    const linkedPrivateer = {
+      ...ownedPrivateer,
+      partSuppliers: {
+        intakeSize: { supplierId: ownedFactory.id, contractSeason: 1 },
+      },
+    };
+    const sharedSynergy = getSisterTeamRdSynergy(ownedFactory, [ownedFactory, linkedPrivateer]);
+    assert.equal(sharedSynergy.sharedParts, true);
+    assert.equal(sharedSynergy.costDiscountPct, 0.15);
+    assert.equal(sharedSynergy.correlationBonus, 0.08);
+    assert.equal(sharedSynergy.durationReduction, 1);
+
+    const soloQuote = createDesignRdProject(
+      ownedFactory,
+      'aero',
+      { frontWingAngle: 91 },
+      INITIAL_REGULATIONS,
+      1,
+      [ownedFactory]
+    );
+    const synergyQuote = createDesignRdProject(
+      ownedFactory,
+      'aero',
+      { frontWingAngle: 91 },
+      INITIAL_REGULATIONS,
+      1,
+      [ownedFactory, linkedPrivateer]
+    );
+    assert.equal(soloQuote.ok, true);
+    assert.equal(synergyQuote.ok, true);
+    assert.ok(synergyQuote.project.cost < soloQuote.project.cost);
+    assert.ok(
+      synergyQuote.project.correlationSuccessRate >= soloQuote.project.correlationSuccessRate
+    );
+  });
+
+  it('isolates per-team teamPrincipalState and supports sister-team driver academy loan & recall', async () => {
+    const {
+      createTeamPrincipalSlice,
+      INITIAL_TEAM_PRINCIPAL_STATE,
+      getTeamPrincipalTeamState,
+      patchTeamPrincipalTeamState,
+      appendTeamTransaction,
+    } = await import('../src/store/slices/teamPrincipalSlice.js');
+
+    let storeState = {
+      managedTeamId: 'team_a',
+      racesCompleted: 2,
+      season: 1,
+      newsFeed: [],
+      transferHistory: [],
+      teams: [
+        {
+          id: 'team_a',
+          name: 'Team Alpha',
+          isOwnedByPlayer: true,
+          drivers: [
+            { id: 'd_a1', name: 'Driver A1', teamId: 'team_a', skill: 90, age: 27, morale: 80 },
+            { id: 'd_a2', name: 'Driver A2', teamId: 'team_a', skill: 78, age: 21, morale: 76 },
+          ],
+        },
+        {
+          id: 'team_b',
+          name: 'Team Beta',
+          isOwnedByPlayer: true,
+          drivers: [
+            { id: 'd_b1', name: 'Driver B1', teamId: 'team_b', skill: 82, age: 29, morale: 75 },
+            { id: 'd_b2', name: 'Driver B2', teamId: 'team_b', skill: 76, age: 24, morale: 74 },
+          ],
+        },
+      ],
+      teamPrincipalState: { ...INITIAL_TEAM_PRINCIPAL_STATE },
+    };
+
+    const set = (partial) => {
+      storeState = { ...storeState, ...(typeof partial === 'function' ? partial(storeState) : partial) };
+    };
+    const get = () => storeState;
+    const slice = createTeamPrincipalSlice(set, get);
+
+    // Per-team state isolation
+    let tp = patchTeamPrincipalTeamState(storeState.teamPrincipalState, 'team_a', {
+      boardConfidence: 88,
+      lastProtestRace: 2,
+    });
+    tp = appendTeamTransaction(tp, 'team_a', { id: 'tx1', label: 'Alpha Tx', amount: 1000, type: 'expense', week: 3 });
+    tp = patchTeamPrincipalTeamState(tp, 'team_b', { boardConfidence: 62 });
+
+    assert.equal(getTeamPrincipalTeamState(tp, 'team_a').boardConfidence, 88);
+    assert.equal(getTeamPrincipalTeamState(tp, 'team_a').lastProtestRace, 2);
+    assert.equal(getTeamPrincipalTeamState(tp, 'team_a').teamTransactions.length, 1);
+    assert.equal(getTeamPrincipalTeamState(tp, 'team_b').boardConfidence, 62);
+    assert.equal(getTeamPrincipalTeamState(tp, 'team_b').lastProtestRace, -10);
+    assert.equal(getTeamPrincipalTeamState(tp, 'team_b').teamTransactions.length, 0);
+
+    // Academy loan: loan d_b2 from team_b into team_a seat #1 (swapping with d_a2)
+    const loanRes = slice.transferDriverBetweenOwnedTeams('team_b', 'd_b2', 1, { mode: 'loan' });
+    assert.equal(loanRes.ok, true);
+    assert.equal(loanRes.isLoan, true);
+    assert.equal(storeState.teams[0].drivers.length, 2);
+    assert.equal(storeState.teams[1].drivers.length, 2);
+    assert.equal(storeState.teams[0].drivers[1].id, 'd_b2');
+    assert.equal(storeState.teams[0].drivers[1].isAcademyLoan, true);
+    assert.equal(storeState.teams[0].drivers[1].loanedFromTeamId, 'team_b');
+
+    // Switch managedTeamId to team_b and recall d_b2 back to team_b
+    storeState.managedTeamId = 'team_b';
+    const recallRes = slice.transferDriverBetweenOwnedTeams('team_a', 'd_b2', 1, { mode: 'recall' });
+    assert.equal(recallRes.ok, true);
+    assert.equal(recallRes.isRecall, true);
+    assert.equal(storeState.teams[1].drivers[1].id, 'd_b2');
+    assert.equal(storeState.teams[1].drivers[1].isAcademyLoan, false);
+    assert.equal(storeState.teams[1].drivers[1].loanedFromTeamId, null);
+  });
+
+  it('builds a custom Privateer team and assigns 2 drivers cleanly', async () => {
+    const { ensureTeamHasTwoDrivers } = await import('../src/engine/driverMarketEngine.js');
+    const { INITIAL_TEAM_PRINCIPAL_STATE, getTeamPrincipalTeamState, patchTeamPrincipalTeamState, appendTeamTransaction } =
+      await import('../src/store/slices/teamPrincipalSlice.js');
+
+    const invalid = buildCustomTeam({ name: 'A' });
+    assert.equal(invalid.ok, false);
+
+    const built = buildCustomTeam({
+      id: 'team_custom_test',
+      name: 'Nusantara GP',
+      country: 'Indonesia',
+      color: '#10b981',
+      budgetTier: 'standard',
+      licenseActive: true,
+    });
+    assert.equal(built.ok, true);
+    assert.equal(built.team.tier, 'Privateer');
+    assert.equal(built.team.isOwnedByPlayer, true);
+    assert.equal(built.team.isCustomTeam, true);
+    assert.equal(built.team.color, '#10B981');
+    assert.equal(
+      built.totalCost,
+      CUSTOM_TEAM_FOUNDING_FEE + CUSTOM_TEAM_BUDGET_TIERS.standard.initialBudget
+    );
+    assert.ok(built.team.carDesign && built.team.carDesign.aero);
+
+    const signed = ensureTeamHasTwoDrivers(built.team, [
+      { id: 'fa_1', name: 'Free Agent 1', skill: 80, salary: 2_000_000 },
+      { id: 'fa_2', name: 'Free Agent 2', skill: 78, salary: 1_800_000 },
+    ]);
+    assert.equal(signed.updatedTeam.drivers.length, 2);
+    assert.equal(signed.remainingFreeAgents.length, 0);
+
+    let tp = patchTeamPrincipalTeamState(
+      { ...INITIAL_TEAM_PRINCIPAL_STATE },
+      built.team.id,
+      { boardConfidence: 75 }
+    );
+    tp = appendTeamTransaction(tp, built.team.id, {
+      id: 'tx_cap',
+      label: 'Modal Awal',
+      amount: built.initialBudget,
+      type: 'income',
+      week: 1,
+    });
+    assert.equal(getTeamPrincipalTeamState(tp, built.team.id).teamTransactions.length, 1);
+  });
+
+  it('evaluates Privateer-to-Factory eligibility and executes upgradePrivateerToFactory cleanly', async () => {
+    const {
+      createTeamPrincipalSlice,
+      INITIAL_TEAM_PRINCIPAL_STATE,
+      getTeamPrincipalTeamState,
+      patchTeamPrincipalTeamState,
+    } = await import('../src/store/slices/teamPrincipalSlice.js');
+
+    const newPriv = {
+      id: 'priv_up_1',
+      name: 'Garuda Works Candidate',
+      tier: 'Privateer',
+      isOwnedByPlayer: true,
+      purchasedAtRace: 0,
+      budget: 20_000_000,
+      valuation: 110_000_000,
+      performance: { engine: 72, aero: 73, reliability: 74, chassis: 72 },
+    };
+
+    const ineligibleEval = evaluateFactoryUpgradeEligibility(newPriv, {
+      racesCompleted: 1,
+      boardConfidence: 60,
+    });
+    assert.equal(ineligibleEval.eligible, false);
+    assert.equal(ineligibleEval.checks.budget, false);
+    assert.equal(ineligibleEval.checks.avgPerf, false);
+    assert.equal(ineligibleEval.checks.boardConfidence, false);
+    assert.equal(ineligibleEval.checks.racesActive, false);
+    assert.equal(ineligibleEval.missingReasons.length, 4);
+
+    const readyPriv = {
+      ...newPriv,
+      budget: 65_000_000,
+      performance: { engine: 78, aero: 77, reliability: 76, chassis: 77 },
+    };
+    const readyEval = evaluateFactoryUpgradeEligibility(readyPriv, {
+      racesCompleted: 3,
+      boardConfidence: 70,
+    });
+    assert.equal(readyEval.eligible, true);
+    assert.equal(readyEval.missingReasons.length, 0);
+
+    const alreadyFactoryEval = evaluateFactoryUpgradeEligibility({
+      ...readyPriv,
+      tier: 'Factory',
+    });
+    assert.equal(alreadyFactoryEval.eligible, false);
+    assert.equal(alreadyFactoryEval.isAlreadyFactory, true);
+
+    let storeState = {
+      managedTeamId: readyPriv.id,
+      racesCompleted: 3,
+      newsFeed: [],
+      teams: [readyPriv],
+      teamPrincipalState: patchTeamPrincipalTeamState(
+        { ...INITIAL_TEAM_PRINCIPAL_STATE },
+        readyPriv.id,
+        { boardConfidence: 70 }
+      ),
+    };
+    const set = (partial) => {
+      storeState = { ...storeState, ...(typeof partial === 'function' ? partial(storeState) : partial) };
+    };
+    const get = () => storeState;
+    const slice = createTeamPrincipalSlice(set, get);
+
+    const upgradeRes = slice.upgradePrivateerToFactory();
+    assert.equal(upgradeRes.ok, true);
+    assert.equal(upgradeRes.cost, FACTORY_UPGRADE_COST);
+    assert.equal(upgradeRes.valuation, 110_000_000 + FACTORY_UPGRADE_VALUATION_BONUS);
+    assert.equal(upgradeRes.boardConfidence, 78);
+
+    const upgradedTeam = storeState.teams[0];
+    assert.equal(upgradedTeam.tier, 'Factory');
+    assert.equal(upgradedTeam.budget, 65_000_000 - FACTORY_UPGRADE_COST);
+    assert.equal(upgradedTeam.valuation, 110_000_000 + FACTORY_UPGRADE_VALUATION_BONUS);
+    assert.equal(storeState.newsFeed.length, 1);
+
+    const updatedScope = getTeamPrincipalTeamState(storeState.teamPrincipalState, readyPriv.id);
+    assert.equal(updatedScope.boardConfidence, 78);
+    assert.equal(updatedScope.teamTransactions.length, 1);
+
+    // Second attempt must fail since team is now Factory
+    const repeatRes = slice.upgradePrivateerToFactory();
+    assert.equal(repeatRes.ok, false);
+  });
+
+  it('generates upgrade poster specs cleanly for dynamically created custom teams', async () => {
+    const { buildUpgradePosterSpec } = await import('../src/utils/upgradePosterGenerator.js');
+
+    const built = buildCustomTeam({
+      name: 'Nusantara GP',
+      country: 'Indonesia',
+      color: '#10b981',
+      budgetTier: 'standard',
+    });
+    assert.equal(built.ok, true);
+
+    const spec = buildUpgradePosterSpec({
+      team: built.team,
+      report: {
+        department: 'aero',
+        label: 'Paket Aero Perdana',
+        previousStat: 71,
+        nextStat: 74,
+        actualGain: 3,
+        cost: 3_500_000,
+        totalRaces: 2,
+        completedAtRace: 3,
+      },
+      regulations: INITIAL_REGULATIONS,
+      season: 1,
+    });
+
+    assert.equal(spec.teamName, 'Nusantara GP');
+    assert.ok(spec.filename.includes('nusantara-gp'));
+    assert.ok(spec.avgPerf > 0);
+  });
+
+  it('disburses and repays team bank loans using Race Manager association funds and enforces Cost Cap loan policy', async () => {
+    const {
+      createTeamPrincipalSlice,
+      INITIAL_TEAM_PRINCIPAL_STATE,
+      getTeamPrincipalTeamState,
+      getTeamLoanRegulationRule,
+      TEAM_LOAN_INTEREST_RATE,
+    } = await import('../src/store/slices/teamPrincipalSlice.js');
+
+    let storeState = {
+      managedTeamId: 'team_loan_1',
+      racesCompleted: 1,
+      funds: 40_000_000,
+      regulations: { teamLoanPolicy: 'Terbatas (Maks $25M • Dihitung Cost Cap)' },
+      finances: { recentTransactions: [] },
+      teams: [
+        {
+          id: 'team_loan_1',
+          name: 'Nusantara GP',
+          isOwnedByPlayer: true,
+          budget: 5_000_000,
+        },
+      ],
+      teamPrincipalState: { ...INITIAL_TEAM_PRINCIPAL_STATE },
+    };
+
+    const set = (partial) => {
+      storeState = { ...storeState, ...(typeof partial === 'function' ? partial(storeState) : partial) };
+    };
+    const get = () => storeState;
+    const slice = createTeamPrincipalSlice(set, get);
+
+    // Reject when debt would exceed $25M Cost Cap loan limit
+    const overCap = slice.takeTeamLoan(25_000_000);
+    assert.equal(overCap.ok, false);
+
+    // Reject when policy bans loans
+    storeState.regulations = { teamLoanPolicy: 'Dilarang (Anti-Utang FIA)' };
+    assert.equal(getTeamLoanRegulationRule(storeState.regulations).allowed, false);
+    const bannedRes = slice.takeTeamLoan(10_000_000);
+    assert.equal(bannedRes.ok, false);
+
+    // Custom max loan cap (e.g. $40M) should allow larger loans up to the configured cap
+    storeState.regulations = {
+      teamLoanPolicy: 'Terbatas (Maks $25M • Dihitung Cost Cap)',
+      teamLoanMaxDebtMillions: 40,
+    };
+    const customRule = getTeamLoanRegulationRule(storeState.regulations);
+    assert.equal(customRule.maxDebt, 40_000_000);
+    assert.equal(customRule.label, 'Maks Utang $40M • Dihitung Cost Cap');
+
+    // Restore limited policy & disburse $10M loan
+    storeState.regulations = { teamLoanPolicy: 'Terbatas (Maks $25M • Dihitung Cost Cap)' };
+    const loanRes = slice.takeTeamLoan(10_000_000);
+    assert.equal(loanRes.ok, true);
+    assert.equal(loanRes.amount, 10_000_000);
+    assert.equal(loanRes.totalRepayment, Math.round(10_000_000 * (1 + TEAM_LOAN_INTEREST_RATE)));
+    assert.equal(storeState.funds, 30_000_000);
+    assert.equal(storeState.teams[0].budget, 15_000_000);
+    assert.equal(
+      getTeamPrincipalTeamState(storeState.teamPrincipalState, 'team_loan_1').loanBalance,
+      10_500_000
+    );
+
+    // Repay $5M partial
+    const partialRepay = slice.repayTeamLoan(5_000_000);
+    assert.equal(partialRepay.ok, true);
+    assert.equal(partialRepay.paid, 5_000_000);
+    assert.equal(partialRepay.remainingLoan, 5_500_000);
+    assert.equal(storeState.funds, 35_000_000);
+    assert.equal(storeState.teams[0].budget, 10_000_000);
+
+    // Repay remaining in full
+    const fullRepay = slice.repayTeamLoan(null);
+    assert.equal(fullRepay.ok, true);
+    assert.equal(fullRepay.paid, 5_500_000);
+    assert.equal(fullRepay.remainingLoan, 0);
+    assert.equal(storeState.funds, 40_500_000);
+    assert.equal(storeState.teams[0].budget, 4_500_000);
+  });
+
+  it('allows unlimited non-engine R&D and 1/week engine only in Engine Equalization, while keeping Token and ADUO slot caps', () => {
+    assert.equal(getMaxConcurrentRdSlots({ rdAllocationSystem: 'Engine Equalization' }, null, [], 'aero'), null);
+    assert.equal(getMaxConcurrentRdSlots({ rdAllocationSystem: 'Engine Equalization' }, null, [], 'chassis'), null);
+    assert.equal(getMaxConcurrentRdSlots({ rdAllocationSystem: 'Engine Equalization' }, null, [], 'engine'), 1);
+    assert.equal(getMaxConcurrentRdSlots({ rdAllocationSystem: 'Upgrade Token' }, null, [], 'aero'), 2);
+
+    const mockTeams = [
+      { id: 't1', active: true, performance: { engine: 95, aero: 95, chassis: 95, reliability: 95 } },
+      { id: 't2', active: true, performance: { engine: 90, aero: 90, chassis: 90, reliability: 90 } },
+      { id: 't3', active: true, performance: { engine: 86, aero: 86, chassis: 86, reliability: 86 } },
+      { id: 't4', active: true, performance: { engine: 78, aero: 78, chassis: 78, reliability: 78 } },
+    ];
+
+    const eqStatus = getTeamRdAllocationStatus(
+      mockTeams[3],
+      { rdAllocationSystem: 'Engine Equalization' },
+      mockTeams,
+      1,
+      { lastEngineRdWeek: 2 },
+      2
+    );
+    assert.equal(eqStatus.isEngineEqualizationMode, true);
+    assert.equal(eqStatus.nonEngineUnlimited, true);
+    assert.equal(eqStatus.maxConcurrentSlots, null);
+    assert.equal(eqStatus.engineMaxSlotsPerWeek, 1);
+    assert.equal(eqStatus.engineSlotsRemainingThisWeek, 0);
+
+    const eqNextWeek = getTeamRdAllocationStatus(
+      mockTeams[3],
+      { rdAllocationSystem: 'Engine Equalization' },
+      mockTeams,
+      1,
+      { lastEngineRdWeek: 2 },
+      3
+    );
+    assert.equal(eqNextWeek.engineSlotsRemainingThisWeek, 1);
+
+    const topAduo = getTeamRdAllocationStatus(mockTeams[1], { rdAllocationSystem: 'ADUO (Catch-Up)' }, mockTeams);
+    assert.equal(topAduo.nonEngineUnlimited, false);
+    assert.equal(topAduo.aduoBonusSlots, 0);
+    assert.equal(topAduo.maxConcurrentSlots, 2);
+
+    const catchupAduo = getTeamRdAllocationStatus(mockTeams[3], { rdAllocationSystem: 'ADUO (Catch-Up)' }, mockTeams);
+    assert.equal(catchupAduo.nonEngineUnlimited, false);
+    assert.equal(catchupAduo.aduoBonusSlots, 1);
+    assert.equal(catchupAduo.maxConcurrentSlots, 3);
+
+    const tokenFresh = getTeamRdAllocationStatus(
+      mockTeams[0],
+      { rdAllocationSystem: 'Upgrade Token' },
+      mockTeams,
+      2,
+      { rdTokenSeason: 1, rdTokensUsed: 5 }
+    );
+    assert.equal(tokenFresh.isTokenMode, true);
+    assert.equal(tokenFresh.tokensRemaining, UPGRADE_TOKENS_PER_SEASON);
+
+    const tokenUsed = getTeamRdAllocationStatus(
+      mockTeams[0],
+      { rdAllocationSystem: 'Upgrade Token' },
+      mockTeams,
+      2,
+      { rdTokenSeason: 2, rdTokensUsed: 3 }
+    );
+    assert.equal(tokenUsed.tokensRemaining, UPGRADE_TOKENS_PER_SEASON - 3);
+    assert.equal(tokenUsed.dnfRiskIncreased, true);
+
+    // Upgrade Token mode increases mechanical DNF probability
+    const aduoMods = getSimulationModifiers({ rdAllocationSystem: 'ADUO (Catch-Up)' });
+    const tokenMods = getSimulationModifiers({ rdAllocationSystem: 'Upgrade Token' });
+    assert.ok(tokenMods.mechanicalDnfChance > aduoMods.mechanicalDnfChance);
+
+    // ADUO (Catch-Up): Engine & Reliability R&D runs now but applies on next season rollover
+    const aduoRegs = { rdAllocationSystem: 'ADUO (Catch-Up)' };
+    const aduoTeam = {
+      id: 't_aduo',
+      name: 'ADUO Works',
+      tier: 'Factory',
+      budget: 50_000_000,
+      performance: { engine: 80, aero: 80, chassis: 80, reliability: 80 },
+    };
+    const createdEngine = createDesignRdProject(
+      aduoTeam,
+      'engine',
+      { intakeSize: 90, combustionChamber: 90, turboSize: 90, exhaustHeader: 90 },
+      aduoRegs,
+      1,
+      [aduoTeam]
+    );
+    assert.equal(createdEngine.ok, true);
+    assert.equal(createdEngine.project.forNextSeason, true);
+
+    const instantProject = { ...createdEngine.project, racesRemaining: 1 };
+    const outcome = advanceTeamRdProjects(aduoTeam, [instantProject], () => 0.1, aduoRegs);
+    assert.equal(outcome.completedReports[0].forNextSeason, true);
+    assert.equal(outcome.updatedTeam.performance.engine, 80);
+    assert.ok(outcome.updatedTeam.pendingNextSeasonDesign?.engine);
+
+    const rollover = applyPendingNextSeasonDesigns(outcome.updatedTeam, aduoRegs);
+    assert.deepEqual(rollover.appliedDepartments, ['engine']);
+    assert.ok(rollover.updatedTeam.performance.engine > 80);
+    assert.equal(rollover.updatedTeam.pendingNextSeasonDesign, undefined);
+  });
+
+  it('unlocks automatic FIA regulation updates only after player wins 1 Constructors Championship', () => {
+    const teams = [
+      { id: 'team_player', isOwnedByPlayer: true },
+      { id: 'team_rival', isOwnedByPlayer: false },
+    ];
+
+    assert.equal(
+      hasPlayerWonConstructorChampionship({
+        teams,
+        managedTeamId: 'team_player',
+        championshipHistory: [],
+      }),
+      false
+    );
+
+    assert.equal(
+      hasPlayerWonConstructorChampionship({
+        teams,
+        managedTeamId: 'team_player',
+        championshipHistory: [{ season: 1, constructorChampion: { teamId: 'team_rival' } }],
+      }),
+      false
+    );
+
+    assert.equal(
+      hasPlayerWonConstructorChampionship({
+        teams,
+        managedTeamId: 'team_player',
+        championshipHistory: [
+          { season: 1, constructorChampion: { teamId: 'team_rival' } },
+          { season: 2, constructorChampion: { teamId: 'team_player' } },
+        ],
+      }),
+      true
+    );
   });
 });

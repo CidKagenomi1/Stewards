@@ -123,6 +123,7 @@ export default function DashboardPage() {
       regulations: state.regulations,
       characteristics: state.characteristics,
       rdQueueCount: (state.teamPrincipalState?.rdQueue || []).length,
+      raceControlSuspendedRaces: state.teamPrincipalState?.raceControlSuspendedRaces ?? 0,
     }))
   );
 
@@ -179,6 +180,7 @@ export default function DashboardPage() {
         issueTeamOrder={issueTeamOrder}
         resolvePendingFlagProposal={resolvePendingFlagProposal}
         dismissFlagProposalNotice={dismissFlagProposalNotice}
+        raceControlSuspendedRaces={raceControlSuspendedRaces}
       />
     );
   }

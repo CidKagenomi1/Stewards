@@ -8,6 +8,12 @@ import { formatCurrency, formatCompactCurrency } from '../../utils/formatters.js
 import { calculateGrandPrixFinancials } from '../../engine/regulationModifiers.js';
 import { getTeamResaleInfo } from '../../engine/raceSimulationEngine.js';
 import { RD_DEPARTMENTS } from '../../engine/teamPrincipalEngine.js';
+import {
+  getTeamPrincipalTeamState,
+  getTeamLoanRegulationRule,
+  TEAM_LOAN_INTEREST_RATE,
+  TEAM_LOAN_PRESETS,
+} from '../../store/slices/teamPrincipalSlice.js';
 
 export default function FinancePage() {
   const {
@@ -25,6 +31,8 @@ export default function FinancePage() {
     racesCompleted,
     constructorStandings,
     issues,
+    takeTeamLoan,
+    repayTeamLoan,
   } = useRaceManagerStore(
     useShallow((state) => ({
       funds: state.funds,
@@ -41,10 +49,14 @@ export default function FinancePage() {
       racesCompleted: state.racesCompleted,
       constructorStandings: state.constructorStandings,
       issues: state.issues,
+      takeTeamLoan: state.takeTeamLoan,
+      repayTeamLoan: state.repayTeamLoan,
     }))
   );
 
   const [ledgerFilter, setLedgerFilter] = useState('all'); // 'all' | 'income' | 'expense'
+  const [loanAmountMillions, setLoanAmountMillions] = useState(10);
+  const [loanFeedback, setLoanFeedback] = useState(null);
 
   const managedTeam =
     (teams || []).find((t) => t.id === managedTeamId && t.isOwnedByPlayer) || null;
@@ -66,9 +78,23 @@ export default function FinancePage() {
       (sum, d) => sum + (d.salary || 0),
       0
     );
-    const activeRdCount = (teamPrincipalState.rdQueue || []).length;
+    const teamScope = getTeamPrincipalTeamState(teamPrincipalState, managedTeam.id);
+    const loanBalance = teamScope.loanBalance || 0;
+    const loanRule = getTeamLoanRegulationRule(regulations);
+    const requestedLoanAmount = Math.max(0, Math.round(Number(loanAmountMillions || 0) * 1_000_000));
+    const projectedLoanRepayment = Math.round(requestedLoanAmount * (1 + TEAM_LOAN_INTEREST_RATE));
+    const withinDebtCap =
+      !Number.isFinite(loanRule.maxDebt) || loanBalance + projectedLoanRepayment <= loanRule.maxDebt;
+    const canTakeLoan =
+      loanRule.allowed &&
+      withinDebtCap &&
+      requestedLoanAmount >= 1_000_000 &&
+      (funds ?? 0) >= requestedLoanAmount;
+    const activeRdCount = (teamPrincipalState.rdQueue || []).filter(
+      (p) => p.teamId === managedTeam.id
+    ).length;
     const partSuppliers = managedTeam.partSuppliers || {};
-    const teamTransactions = teamPrincipalState.teamTransactions || [];
+    const teamTransactions = teamScope.teamTransactions || [];
     const filteredTeamTxs = teamTransactions.filter((tx) =>
       ledgerFilter === 'all' ? true : tx.type === ledgerFilter
     );
@@ -135,12 +161,180 @@ export default function FinancePage() {
           <div className="rm-stat-card">
             <div className="rm-stat-chip-label">Batas Cost Cap FIA</div>
             <div className="rm-text-blue" style={{ fontSize: '21px', fontWeight: 700, fontFamily: 'var(--font-heading)', fontFeatureSettings: "'tnum' 1" }}>
-              ${regulations.budgetCapMillion}M
+              ${regulations.budgetCapMillions ?? 135}M
             </div>
             <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)' }}>
-              Tipe: {regulations.budgetCapType}
+              {regulations.costCapModel || 'Soft Cost Cap + Luxury Tax'}
             </div>
           </div>
+        </div>
+
+        {/* Pinjaman Bank (Sumber Saldo Race Manager) */}
+        <div className="rm-card-featured" style={{ marginBottom: '16px' }}>
+          <div className="rm-section-head">
+            <div>
+              <h2 className="rm-section-title" style={{ margin: 0 }}>
+                FASILITAS PINJAMAN BANK (DANA RACE MANAGER)
+              </h2>
+              <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)', marginTop: '2px' }}>
+                Regulasi Cost Cap: <strong style={{ color: 'var(--clr-heading)' }}>{loanRule.label}</strong> • Bunga tetap 5% • Cicilan otomatis 25% pasca-GP
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+              <span className={`rm-tag ${loanRule.allowed ? 'rm-tag-info' : 'rm-tag-danger'}`}>
+                {loanRule.allowed
+                  ? Number.isFinite(loanRule.maxDebt)
+                    ? `Plafon Utang: ${formatCompactCurrency(loanRule.maxDebt)}`
+                    : 'Tanpa Plafon'
+                  : 'Dilarang Regulasi'}
+              </span>
+              <span
+                className={`rm-tag ${loanBalance > 0 ? 'rm-tag-warning' : 'rm-tag-success'}`}
+                style={{ fontFeatureSettings: "'tnum' 1" }}
+              >
+                Utang Aktif: {formatCompactCurrency(loanBalance)}
+              </span>
+            </div>
+          </div>
+
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))',
+              gap: '14px',
+              alignItems: 'center',
+            }}
+          >
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px' }}>
+                <span style={{ color: 'var(--clr-text-secondary)' }}>Saldo Race Manager Tersedia</span>
+                <strong className="rm-text-green" style={{ fontFeatureSettings: "'tnum' 1" }}>
+                  {formatCurrency(funds ?? 0)}
+                </strong>
+              </div>
+              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+                {TEAM_LOAN_PRESETS.map((preset) => {
+                  const presetM = preset / 1_000_000;
+                  const activePreset = Number(loanAmountMillions) === presetM;
+                  return (
+                    <button
+                      key={preset}
+                      type="button"
+                      className={`rm-btn ${activePreset ? 'rm-btn-primary' : 'rm-btn-outline'}`}
+                      style={{ padding: '5px 10px', fontSize: '11px', fontFeatureSettings: "'tnum' 1" }}
+                      onClick={() => setLoanAmountMillions(presetM)}
+                    >
+                      +${presetM}M
+                    </button>
+                  );
+                })}
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '11px', color: 'var(--clr-text-secondary)' }}>
+                  <span>$</span>
+                  <input
+                    type="number"
+                    min="1"
+                    step="1"
+                    aria-label="Nominal pinjaman dalam juta dolar"
+                    className="rm-input"
+                    value={loanAmountMillions}
+                    onChange={(e) => setLoanAmountMillions(Number(e.target.value || 0))}
+                    style={{ width: '74px', padding: '5px 8px', fontSize: '12px' }}
+                  />
+                  <span>M</span>
+                </label>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px' }}>
+                <span style={{ color: 'var(--clr-text-secondary)' }}>Total Kewajiban (+5% Bunga)</span>
+                <strong style={{ fontFeatureSettings: "'tnum' 1", color: 'var(--clr-heading)' }}>
+                  {formatCompactCurrency(projectedLoanRepayment)}
+                </strong>
+              </div>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="rm-btn rm-btn-primary"
+                  disabled={!canTakeLoan}
+                  style={{ flex: '1 1 160px', opacity: canTakeLoan ? 1 : 0.55 }}
+                  onClick={() => {
+                    const res = takeTeamLoan(requestedLoanAmount);
+                    if (res?.ok) {
+                      setLoanFeedback({
+                        ok: true,
+                        text: `Pinjaman ${formatCompactCurrency(res.amount)} cair dari Saldo Race Manager! Total kewajiban tim: ${formatCompactCurrency(res.nextLoanBalance)}.`,
+                      });
+                    } else {
+                      setLoanFeedback({
+                        ok: false,
+                        text: res?.reason || 'Gagal mengajukan pinjaman bank.',
+                      });
+                    }
+                  }}
+                >
+                  <Icon name="dollar" size={14} />
+                  <span>Cairkan Pinjaman ({formatCompactCurrency(requestedLoanAmount)})</span>
+                </button>
+                {loanBalance > 0 && (
+                  <>
+                    <button
+                      type="button"
+                      className="rm-btn rm-btn-outline"
+                      disabled={(managedTeam.budget ?? 0) < Math.min(5_000_000, loanBalance)}
+                      onClick={() => {
+                        const res = repayTeamLoan(Math.min(5_000_000, loanBalance));
+                        if (res?.ok) {
+                          setLoanFeedback({
+                            ok: true,
+                            text: `Cicilan ${formatCompactCurrency(res.paid)} dikembalikan ke Saldo Race Manager. Sisa utang: ${formatCompactCurrency(res.remainingLoan)}.`,
+                          });
+                        } else {
+                          setLoanFeedback({ ok: false, text: res?.reason || 'Gagal membayar cicilan.' });
+                        }
+                      }}
+                    >
+                      Cicil {formatCompactCurrency(Math.min(5_000_000, loanBalance))}
+                    </button>
+                    <button
+                      type="button"
+                      className="rm-btn rm-btn-outline"
+                      disabled={(managedTeam.budget ?? 0) < loanBalance}
+                      onClick={() => {
+                        const res = repayTeamLoan(null);
+                        if (res?.ok) {
+                          setLoanFeedback({
+                            ok: true,
+                            text: `Pinjaman ${formatCompactCurrency(res.paid)} lunas! Dana dikembalikan ke Saldo Race Manager.`,
+                          });
+                        } else {
+                          setLoanFeedback({ ok: false, text: res?.reason || 'Gagal melunasi pinjaman.' });
+                        }
+                      }}
+                    >
+                      Lunasi Semua
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {loanFeedback && (
+            <div
+              style={{
+                marginTop: '10px',
+                padding: '8px 10px',
+                borderRadius: 'var(--rm-radius-sharp)',
+                fontSize: '12px',
+                background: loanFeedback.ok ? 'rgba(0, 210, 106, 0.12)' : 'rgba(255, 59, 48, 0.12)',
+                border: `1px solid ${loanFeedback.ok ? 'var(--clr-status-green)' : 'var(--clr-status-red)'}`,
+                color: loanFeedback.ok ? 'var(--clr-status-green)' : 'var(--clr-status-red)',
+              }}
+            >
+              {loanFeedback.text}
+            </div>
+          )}
         </div>
 
         <div className="rm-grid-2">

@@ -10,12 +10,23 @@ import {
   RD_SUBSYSTEMS,
   AIRFLOW_MODES,
   SIDEPOD_DESIGNS,
+  AERO_FRONT_WING_PARTS,
+  AERO_REAR_WING_PARTS,
   AERO_VENTURI_PARTS,
   getActiveAeroRegulationMode,
   getAeroActiveModeCatalog,
   CHASSIS_SUSPENSION_PARTS,
+  CHASSIS_BARGEBOARD_PARTS,
+  CHASSIS_FLOOR_EDGE_PARTS,
   SYSTEM_GEARBOX_PARTS,
   SYSTEM_BATTERY_PARTS,
+  ENGINE_INTAKE_PARTS,
+  ENGINE_COMBUSTION_PARTS,
+  ENGINE_TURBO_PARTS,
+  ENGINE_EXHAUST_PARTS,
+  RELIABILITY_COOLING_PARTS,
+  RELIABILITY_OIL_PARTS,
+  RELIABILITY_FORGING_PARTS,
   ensureTeamCarDesign,
   getSubsystemLevelValue,
   applySubsystemValueToCarDesign,
@@ -264,15 +275,37 @@ export default function CustomerPartsPanel({
           <span className="rm-tag rm-tag-info">
             Spek Anda Saat Ini: {currentSubMetric}
             {activeSubId === 'frontWingAngle'
-              ? ` (${AERO_VENTURI_PARTS[currentDesign.aero.venturiType]?.shortLabel || 'Balanced Venturi'})`
+              ? ` (${AERO_FRONT_WING_PARTS[currentDesign.aero.frontWingType]?.shortLabel || 'Flow-Opt'} • ${
+                  AERO_VENTURI_PARTS[currentDesign.aero.venturiType]?.shortLabel || 'Balanced Venturi'
+                })`
               : activeSubId === 'rearWingAngle'
-              ? ` (${activeAeroRegMode === 'disabled' ? 'Sayap Statis' : activeAeroCatalog[currentDesign.aero.activeAeroMode]?.shortLabel || 'Balanced'})`
+              ? ` (${AERO_REAR_WING_PARTS[currentDesign.aero.rearWingType]?.shortLabel || 'Flow-Opt'} • ${
+                  activeAeroRegMode === 'disabled'
+                    ? 'Sayap Statis'
+                    : activeAeroCatalog[currentDesign.aero.activeAeroMode]?.shortLabel || 'Balanced'
+                })`
               : activeSubId === 'sidepod'
               ? ` (${SIDEPOD_DESIGNS[currentDesign.chassis.sidepodDesign]?.label?.split(' (')[0]})`
               : activeSubId === 'chassisAirflow'
-              ? ` (${currentDesign.chassis.airflowMode === 'outwash' ? 'Outwash' : 'Inwash'})`
+              ? ` (${currentDesign.chassis.airflowMode === 'outwash' ? 'Outwash' : 'Inwash'} • Bargeboard ${
+                  CHASSIS_BARGEBOARD_PARTS[currentDesign.chassis.bargeboardType]?.shortLabel || 'Stage 2'
+                } • Floor ${CHASSIS_FLOOR_EDGE_PARTS[currentDesign.chassis.floorEdgeType]?.shortLabel || 'Stage 2'})`
               : activeSubId === 'rideHeight'
               ? ` (${CHASSIS_SUSPENSION_PARTS[currentDesign.chassis.suspensionType]?.shortLabel || 'Compliant Grip'})`
+              : activeSubId === 'intakeSize'
+              ? ` (${ENGINE_INTAKE_PARTS[currentDesign.engine.intakeType]?.shortLabel || 'Stage 2'})`
+              : activeSubId === 'combustionChamber'
+              ? ` (${ENGINE_COMBUSTION_PARTS[currentDesign.engine.combustionType]?.shortLabel || 'Square'})`
+              : activeSubId === 'turboSize'
+              ? ` (${ENGINE_TURBO_PARTS[currentDesign.engine.turboType]?.shortLabel || 'Small Turbo'})`
+              : activeSubId === 'exhaustHeader'
+              ? ` (${ENGINE_EXHAUST_PARTS[currentDesign.engine.exhaustType]?.shortLabel || 'Equal-Length'})`
+              : activeSubId === 'coolingDurability'
+              ? ` (${RELIABILITY_COOLING_PARTS[currentDesign.reliability.coolingType]?.shortLabel || 'Balanced Cooling'})`
+              : activeSubId === 'lubricationSystem'
+              ? ` (${RELIABILITY_OIL_PARTS[currentDesign.reliability.lubricationType]?.shortLabel || 'Standard Scavenge'})`
+              : activeSubId === 'internalForging'
+              ? ` (${RELIABILITY_FORGING_PARTS[currentDesign.reliability.forgingType]?.shortLabel || 'Reinforced Endurance'})`
               : activeSubId === 'engineMapping'
               ? ` (${SYSTEM_GEARBOX_PARTS[currentDesign.system.gearboxType]?.shortLabel || 'Titanium Gearbox'})`
               : activeSubId === 'energyMapping'
@@ -352,22 +385,31 @@ export default function CustomerPartsPanel({
               const isUpgrade = delta > 0;
               const changesPhilosophy =
                 (offer.subId === 'frontWingAngle' &&
-                  Boolean(offer.philosophyOverride?.venturiType) &&
-                  offer.philosophyOverride.venturiType !== currentDesign.aero.venturiType) ||
+                  ((offer.philosophyOverride?.frontWingType &&
+                    offer.philosophyOverride.frontWingType !== currentDesign.aero.frontWingType) ||
+                    (offer.philosophyOverride?.venturiType &&
+                      offer.philosophyOverride.venturiType !== currentDesign.aero.venturiType))) ||
                 (offer.subId === 'rearWingAngle' &&
-                  Boolean(offer.philosophyOverride?.activeAeroMode) &&
-                  offer.philosophyOverride.activeAeroMode !== currentDesign.aero.activeAeroMode) ||
+                  ((offer.philosophyOverride?.rearWingType &&
+                    offer.philosophyOverride.rearWingType !== currentDesign.aero.rearWingType) ||
+                    (offer.philosophyOverride?.activeAeroMode &&
+                      offer.philosophyOverride.activeAeroMode !== currentDesign.aero.activeAeroMode))) ||
                 (offer.subId === 'sidepod' &&
                   Boolean(offer.philosophyOverride?.sidepodDesign) &&
                   offer.philosophyOverride.sidepodDesign !== currentDesign.chassis.sidepodDesign) ||
                 (offer.subId === 'chassisAirflow' &&
-                  Boolean(offer.philosophyOverride?.airflowMode) &&
-                  offer.philosophyOverride.airflowMode !== currentDesign.chassis.airflowMode) ||
+                  ((offer.philosophyOverride?.airflowMode &&
+                    offer.philosophyOverride.airflowMode !== currentDesign.chassis.airflowMode) ||
+                    (offer.philosophyOverride?.bargeboardType &&
+                      offer.philosophyOverride.bargeboardType !== currentDesign.chassis.bargeboardType) ||
+                    (offer.philosophyOverride?.floorEdgeType &&
+                      offer.philosophyOverride.floorEdgeType !== currentDesign.chassis.floorEdgeType))) ||
                 (offer.subId === 'intakeSize' &&
-                  ((offer.philosophyOverride?.intakeType &&
-                    offer.philosophyOverride.intakeType !== currentDesign.engine.intakeType) ||
-                    (offer.philosophyOverride?.combustionType &&
-                      offer.philosophyOverride.combustionType !== currentDesign.engine.combustionType))) ||
+                  Boolean(offer.philosophyOverride?.intakeType) &&
+                  offer.philosophyOverride.intakeType !== currentDesign.engine.intakeType) ||
+                (offer.subId === 'combustionChamber' &&
+                  Boolean(offer.philosophyOverride?.combustionType) &&
+                  offer.philosophyOverride.combustionType !== currentDesign.engine.combustionType) ||
                 (offer.subId === 'turboSize' &&
                   Boolean(offer.philosophyOverride?.turboType) &&
                   offer.philosophyOverride.turboType !== currentDesign.engine.turboType) ||
@@ -375,12 +417,14 @@ export default function CustomerPartsPanel({
                   Boolean(offer.philosophyOverride?.exhaustType) &&
                   offer.philosophyOverride.exhaustType !== currentDesign.engine.exhaustType) ||
                 (offer.subId === 'coolingDurability' &&
-                  ((offer.philosophyOverride?.coolingType &&
-                    offer.philosophyOverride.coolingType !== currentDesign.reliability.coolingType) ||
-                    (offer.philosophyOverride?.lubricationType &&
-                      offer.philosophyOverride.lubricationType !== currentDesign.reliability.lubricationType) ||
-                    (offer.philosophyOverride?.forgingType &&
-                      offer.philosophyOverride.forgingType !== currentDesign.reliability.forgingType))) ||
+                  Boolean(offer.philosophyOverride?.coolingType) &&
+                  offer.philosophyOverride.coolingType !== currentDesign.reliability.coolingType) ||
+                (offer.subId === 'lubricationSystem' &&
+                  Boolean(offer.philosophyOverride?.lubricationType) &&
+                  offer.philosophyOverride.lubricationType !== currentDesign.reliability.lubricationType) ||
+                (offer.subId === 'internalForging' &&
+                  Boolean(offer.philosophyOverride?.forgingType) &&
+                  offer.philosophyOverride.forgingType !== currentDesign.reliability.forgingType) ||
                 (offer.subId === 'rideHeight' &&
                   ((offer.philosophyOverride?.suspensionType &&
                     offer.philosophyOverride.suspensionType !== currentDesign.chassis.suspensionType) ||
@@ -424,8 +468,13 @@ export default function CustomerPartsPanel({
                         size={30}
                       />
                       <div style={{ minWidth: 0 }}>
-                        <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--clr-heading)' }}>
-                          {offer.supplierName}
+                        <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--clr-heading)', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                          <span>{offer.supplierName}</span>
+                          {offer.isSisterTeam && (
+                            <span className="rm-tag rm-tag-info" style={{ fontSize: '9px' }}>
+                              SISTER TEAM (-30%)
+                            </span>
+                          )}
                         </div>
                         <div style={{ fontSize: '11px', color: 'var(--clr-text-secondary)' }}>
                           Spek: <strong>{offer.customerSpecMetric}</strong>{' '}

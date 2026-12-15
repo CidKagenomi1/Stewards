@@ -1,6 +1,8 @@
 import React from 'react';
 import Icon from '../../../components/common/Icon.jsx';
 import OptionCardGroup from './OptionCardGroup.jsx';
+import ArrowCarouselSelect from './ArrowCarouselSelect.jsx';
+import RpmTachometer from './RpmTachometer.jsx';
 import { formatEngineFormulaLabel } from '../regulationPresets.js';
 
 const ENGINE_OPTIONS = [
@@ -119,18 +121,40 @@ const FUEL_OPTIONS = [
     value: '100% Sustainable E-Fuel (Zero Net Fossil)',
     title: '100% Sustainable E-Fuel',
     desc: 'Nol emisi fosil, menarik sponsor korporat global (+12% TV Bonus).',
+    icon: (
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#22c55e" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" fill="rgba(34, 197, 94, 0.18)" />
+        <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12" />
+      </svg>
+    ),
     badges: [{ text: '+12% TV Bonus', tone: 'pos' }],
   },
   {
     value: 'Standard Racing Fuel (102 RON)',
     title: 'Racing Fuel 102 RON',
     desc: 'Bensin balap murni performa tinggi tanpa tuntutan komposisi sintetis.',
+    icon: (
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M7 4h6l4 4v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z" fill="rgba(245, 158, 11, 0.16)" />
+        <path d="M9 4V2h4v2" />
+        <path d="M14 4l3 3" />
+        <path d="M9 11l4 4" />
+        <path d="M13 11l-4 4" />
+      </svg>
+    ),
     badges: [{ text: 'Netral', tone: 'info' }],
   },
   {
     value: 'Formula Bebas Tanpa Batas / Aditif Terbuka',
     title: 'Kimiawi Bebas / Aditif',
     desc: 'Tim bebas meracik oktan dan aditif eksotis di laboratorium.',
+    icon: (
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#a855f7" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M9 3h6" />
+        <path d="M10 3v5.5L4.5 18a2 2 0 0 0 1.7 3h11.6a2 2 0 0 0 1.7-3L14 8.5V3" fill="rgba(168, 85, 247, 0.16)" />
+        <path d="M7 15h10" />
+      </svg>
+    ),
     badges: [{ text: 'Inovasi Tinggi', tone: 'warn' }],
   },
 ];
@@ -175,18 +199,37 @@ const ERS_OPTIONS = [
     value: 'Dilarang (Pure ICE Murni)',
     title: 'Pure ICE (Tanpa Hybrid)',
     desc: 'Murni pembakaran internal, bobot lebih ringan & suara mekanikal murni.',
+    icon: (
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f97316" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M12 2c.5 4-3 6-3 10a5 5 0 0 0 10 0c0-3-2-5-2.5-7-.5 1.5-1.5 2.5-2.5 2.5C13.5 5.5 13 3.5 12 2Z" />
+        <path d="M9.5 14.5a2.5 2.5 0 0 0 5 0c0-1.5-1-2.5-2.5-3.5-1.5 1-2.5 2-2.5 3.5Z" />
+      </svg>
+    ),
     badges: [{ text: '-Pace', tone: 'neg' }],
   },
   {
     value: 'Standar 160 kW MGU-K',
     title: 'Standar 160 kW MGU-K',
     desc: 'Dorongan listrik terstandarisasi untuk efisiensi keluar tikungan.',
+    icon: (
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+        <rect x="2" y="7" width="16" height="10" rx="2" />
+        <path d="M22 11v2" />
+        <path d="M6 11h4v2H6z" fill="#38bdf8" stroke="none" />
+        <path d="M11 11h3v2h-3z" fill="#38bdf8" stroke="none" opacity="0.65" />
+      </svg>
+    ),
     badges: [{ text: 'Standar', tone: 'info' }],
   },
   {
     value: 'Bebas KERS Unlimited (>350 kW)',
     title: 'Unlimited KERS (>350 kW)',
     desc: 'Pengembangan baterai & motor listrik bebas tanpa batas tenaga.',
+    icon: (
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#facc15" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+        <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" fill="rgba(250, 204, 21, 0.2)" />
+      </svg>
+    ),
     badges: [{ text: '+Pace', tone: 'pos' }],
   },
 ];
@@ -303,12 +346,11 @@ export default function PowertrainTab({ regulations, updateRegulation, applyPatc
             </h2>
           </div>
 
-          <OptionCardGroup
+          <ArrowCarouselSelect
             label="Pilih Formula Mesin Siap Pakai (Aktifkan Mode Advanced untuk Racik Volume & Silinder Sendiri)"
             value={regulations.engineFormula}
             options={ENGINE_OPTIONS}
             onChange={handleEnginePresetSelect}
-            columns={2}
           />
         </div>
       )}
@@ -337,12 +379,11 @@ export default function PowertrainTab({ regulations, updateRegulation, applyPatc
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
-            <OptionCardGroup
+            <ArrowCarouselSelect
               label="1. Konfigurasi Silinder & Tipe Mesin"
               value={layout}
               options={LAYOUT_OPTIONS}
               onChange={(val) => handleCustomEngineChange(val, aspiration, dispL)}
-              columns={3}
             />
 
             {isOpenLayout && (
@@ -410,12 +451,12 @@ export default function PowertrainTab({ regulations, updateRegulation, applyPatc
 
             {!isElectric && (
               <div className={isOpenLayout ? 'rm-section-disabled' : ''}>
-                <OptionCardGroup
+                <ArrowCarouselSelect
                   label="3. Sistem Induksi & Aspirasi"
                   value={aspiration}
                   options={ASPIRATION_OPTIONS}
                   onChange={(val) => handleCustomEngineChange(layout, val, dispL)}
-                  columns={3}
+                  disabled={isOpenLayout}
                 />
               </div>
             )}
@@ -501,12 +542,11 @@ export default function PowertrainTab({ regulations, updateRegulation, applyPatc
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
             <div className={isElectric ? 'rm-section-disabled' : ''}>
-              <OptionCardGroup
-                label="Batas Putaran Mesin (RPM Limit)"
+              <RpmTachometer
                 value={regulations.rpmLimit || '15,000 RPM (Standar Kompetisi)'}
                 options={RPM_OPTIONS}
                 onChange={(val) => updateRegulation('rpmLimit', val)}
-                columns={3}
+                disabled={isElectric}
               />
             </div>
 
@@ -565,12 +605,11 @@ export default function PowertrainTab({ regulations, updateRegulation, applyPatc
               columns={3}
             />
 
-            <OptionCardGroup
+            <ArrowCarouselSelect
               label="Mekanisme Bantuan Salip (Overtake System)"
               value={regulations.overtakeSystem || 'DRS Konvensional'}
               options={OVERTAKE_OPTIONS}
               onChange={(val) => updateRegulation('overtakeSystem', val)}
-              columns={2}
             />
           </div>
         </div>

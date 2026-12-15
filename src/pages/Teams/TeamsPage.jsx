@@ -1,17 +1,89 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { useShallow } from 'zustand/react/shallow';
 import { useRaceManagerStore } from '../../store/useRaceManagerStore.js';
 import { MIN_ACTIVE_GRID_TEAMS, MAX_ACTIVE_GRID_TEAMS } from '../../store/initialState.js';
 import Icon from '../../components/common/Icon.jsx';
 import TeamLogo from '../../components/common/TeamLogo.jsx';
+import { formatCompactCurrency } from '../../utils/formatters.js';
 import { getTeamResaleInfo, getGridHeatModifier } from '../../engine/raceSimulationEngine.js';
+import {
+  CUSTOM_TEAM_FOUNDING_FEE,
+  CUSTOM_TEAM_BUDGET_TIERS,
+} from '../../engine/teamPrincipalEngine.js';
 import {
   AIRFLOW_MODES,
   SIDEPOD_DESIGNS,
   ensureTeamCarDesign,
   formatSubsystemMetric,
 } from '../../engine/rdDesignEngine.js';
+
+const CUSTOM_TEAM_COUNTRIES = [
+  'Indonesia',
+  'Malaysia',
+  'Singapore',
+  'Japan',
+  'South Korea',
+  'Australia',
+  'United Kingdom',
+  'Italy',
+  'Germany',
+  'France',
+  'Spain',
+  'Netherlands',
+  'Austria',
+  'Switzerland',
+  'Sweden',
+  'United States',
+  'Canada',
+  'Brazil',
+  'United Arab Emirates',
+  'Saudi Arabia',
+];
+
+const CUSTOM_TEAM_NAME_POOL = [
+  'Nusantara GP',
+  'Garuda Motorsport',
+  'Krakatoa Racing',
+  'Archipelago GP',
+  'Bima Velocity',
+  'Valkyrie Works',
+  'Obsidian GP',
+  'Zenith Scuderia',
+  'Pacific Apex',
+  'Titan Motorsport',
+  'Halcyon Racing',
+  'Meridian GP',
+  'Sovereign Autosport',
+  'Vortex Engineering',
+  'Kestrel Racing',
+  'Hyperion Works',
+  'Aether Grand Prix',
+  'Monarch Racing',
+];
+
+function pickRandomUnusedTeamName(existingTeams = [], currentName = '') {
+  const taken = new Set(
+    (existingTeams || []).map((t) => String(t?.name || '').trim().toLowerCase())
+  );
+  const currentLower = String(currentName || '').trim().toLowerCase();
+  const candidates = CUSTOM_TEAM_NAME_POOL.filter((n) => {
+    const lower = n.toLowerCase();
+    return !taken.has(lower) && lower !== currentLower;
+  });
+  if (candidates.length > 0) {
+    return candidates[Math.floor(Math.random() * candidates.length)];
+  }
+  const suffix = Math.floor(10 + Math.random() * 89);
+  return `Motorsport Entry ${suffix}`;
+}
+
+function pickRandomCountry(currentCountry = '') {
+  const candidates = CUSTOM_TEAM_COUNTRIES.filter((c) => c !== currentCountry);
+  const pool = candidates.length > 0 ? candidates : CUSTOM_TEAM_COUNTRIES;
+  return pool[Math.floor(Math.random() * pool.length)];
+}
 
 export default function TeamsPage() {
   const {
@@ -24,6 +96,7 @@ export default function TeamsPage() {
     constructorStandings,
     buyTeam,
     sellTeam,
+    foundCustomTeam,
     setManagedTeam,
     toggleTeamLicense,
     banTeam,
@@ -40,6 +113,7 @@ export default function TeamsPage() {
       constructorStandings: state.constructorStandings,
       buyTeam: state.buyTeam,
       sellTeam: state.sellTeam,
+      foundCustomTeam: state.foundCustomTeam,
       setManagedTeam: state.setManagedTeam,
       toggleTeamLicense: state.toggleTeamLicense,
       banTeam: state.banTeam,
@@ -53,6 +127,13 @@ export default function TeamsPage() {
   const [tierFilter, setTierFilter] = useState('all'); // 'all' | 'active' | 'reserve' | 'forSale'
   const [isEditingName, setIsEditingName] = useState(false);
   const [draftName, setDraftName] = useState('');
+  const [createModalOpen, setCreateModalOpen] = useState(false);
+  const [customName, setCustomName] = useState('');
+  const [customCountry, setCustomCountry] = useState('Indonesia');
+  const [customColor, setCustomColor] = useState('#38BDF8');
+  const [customBudgetTier, setCustomBudgetTier] = useState('standard');
+  const [activateOnGrid, setActivateOnGrid] = useState(true);
+  const [createError, setCreateError] = useState(null);
   const listTopRef = useRef(null);
   const detailPanelRef = useRef(null);
 
@@ -108,6 +189,76 @@ export default function TeamsPage() {
     }
   };
 
+  const selectedTierConfig =
+    CUSTOM_TEAM_BUDGET_TIERS[customBudgetTier] || CUSTOM_TEAM_BUDGET_TIERS.standard;
+  const selectedTierPerfAvg = Math.round(
+    (selectedTierConfig.performance.engine +
+      selectedTierConfig.performance.aero +
+      selectedTierConfig.performance.reliability +
+      selectedTierConfig.performance.chassis) /
+      4
+  );
+  const customTotalCost = CUSTOM_TEAM_FOUNDING_FEE + selectedTierConfig.initialBudget;
+  const canAffordCustomTeam = (funds ?? 0) >= customTotalCost;
+  const presetLiveryColors = [
+    '#38BDF8',
+    '#10B981',
+    '#F59E0B',
+    '#E10600',
+    '#A855F7',
+    '#EC4899',
+    '#F97316',
+    '#E2E8F0',
+  ];
+
+  const openCreateModal = () => {
+    setCreateError(null);
+    if (!customName.trim()) {
+      setCustomName(pickRandomUnusedTeamName(teams));
+    }
+    setActivateOnGrid(activeCount < MAX_ACTIVE_GRID_TEAMS);
+    setCreateModalOpen(true);
+  };
+
+  const handleRollTeamName = () => {
+    setCustomName(pickRandomUnusedTeamName(teams, customName));
+    setCreateError(null);
+  };
+
+  const handleRollCountry = () => {
+    setCustomCountry(pickRandomCountry(customCountry));
+  };
+
+  useEffect(() => {
+    if (!createModalOpen) return undefined;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setCreateModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [createModalOpen]);
+
+  const handleCreateCustomTeam = (e) => {
+    e.preventDefault();
+    const res = foundCustomTeam({
+      name: customName,
+      country: customCountry,
+      color: customColor,
+      budgetTier: customBudgetTier,
+      activateOnGrid,
+    });
+    if (!res?.ok) {
+      setCreateError(res?.reason || 'Gagal mendirikan tim baru.');
+      return;
+    }
+    setCreateModalOpen(false);
+    setCustomName('');
+    setCreateError(null);
+    navigate('/team-hq');
+  };
+
   return (
     <div className="animate-fadeIn">
       {/* Header */}
@@ -121,7 +272,16 @@ export default function TeamsPage() {
             Manajemen izin slot waralaba (<em>franchise license</em>), valuasi tim kompetitor, serta transaksi kepemilikan tim balap di grid.
           </p>
         </div>
-        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+          <button
+            type="button"
+            className="rm-btn rm-btn-primary"
+            onClick={openCreateModal}
+            style={{ padding: '7px 14px', fontSize: '12px' }}
+          >
+            <Icon name="plus" size={14} />
+            <span>Bangun Tim Sendiri</span>
+          </button>
           <span className={`rm-tag ${isGridValid ? 'rm-tag-success' : 'rm-tag-danger'}`}>
             Grid Aktif: {activeCount}/{MAX_ACTIVE_GRID_TEAMS}
           </span>
@@ -656,6 +816,396 @@ export default function TeamsPage() {
         )}
       </div>
       )}
+      {createModalOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="rm-modal-backdrop"
+            role="presentation"
+            onClick={() => setCreateModalOpen(false)}
+          >
+            <div
+              className="rm-modal-dialog"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="create-custom-team-title"
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                maxWidth: '560px',
+                width: '100%',
+                maxHeight: 'calc(100dvh - 48px)',
+              }}
+            >
+            <div className="rm-section-head" style={{ marginBottom: '14px' }}>
+              <div>
+                <h2 id="create-custom-team-title" className="rm-section-title" style={{ margin: 0 }}>
+                  BANGUN TIM BARU
+                </h2>
+                <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)', marginTop: '2px' }}>
+                  Lisensi Entry Privateer • Dapat promosi ke Pabrikan (Factory)
+                </div>
+              </div>
+              <button
+                type="button"
+                className="rm-btn rm-btn-ghost"
+                onClick={() => setCreateModalOpen(false)}
+                aria-label="Tutup modal bangun tim"
+                style={{ padding: '6px 8px' }}
+              >
+                <Icon name="close" size={14} />
+              </button>
+            </div>
+
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '12px',
+                padding: '14px',
+                background: `linear-gradient(135deg, ${customColor}22 0%, var(--clr-bg-elevated) 62%)`,
+                border: '1px solid var(--clr-border-strong)',
+                borderLeft: `4px solid ${customColor}`,
+                borderRadius: 'var(--rm-radius-control)',
+                marginBottom: '16px',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
+                <TeamLogo
+                  teamId="team_custom_preview"
+                  teamName={customName.trim() || 'Tim Baru'}
+                  color={customColor}
+                  size={50}
+                />
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    <strong
+                      style={{
+                        fontSize: '17px',
+                        fontFamily: 'var(--font-heading)',
+                        letterSpacing: '0.02em',
+                        color: 'var(--clr-heading)',
+                        textTransform: 'uppercase',
+                      }}
+                    >
+                      {customName.trim() || 'Nama Tim Anda'}
+                    </strong>
+                    <span className="rm-tag rm-tag-purple" style={{ fontSize: '10px' }}>
+                      PRIVATEER
+                    </span>
+                  </div>
+                  <div style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', marginTop: '3px' }}>
+                    {customCountry} • Modal {formatCompactCurrency(selectedTierConfig.initialBudget)}
+                  </div>
+                </div>
+              </div>
+
+              <div
+                style={{
+                  textAlign: 'right',
+                  padding: '6px 10px',
+                  background: 'rgba(14, 14, 20, 0.55)',
+                  border: '1px solid var(--clr-border-subtle)',
+                  borderRadius: 'var(--rm-radius-control)',
+                  flexShrink: 0,
+                }}
+              >
+                <div style={{ fontSize: '9px', color: 'var(--clr-text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                  Basis Mobil
+                </div>
+                <div
+                  style={{
+                    fontSize: '16px',
+                    fontWeight: 700,
+                    fontFamily: 'var(--font-heading)',
+                    color: 'var(--clr-heading)',
+                    fontFeatureSettings: "'tnum' 1",
+                  }}
+                >
+                  {selectedTierPerfAvg}/100
+                </div>
+              </div>
+            </div>
+
+            <form onSubmit={handleCreateCustomTeam} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
+                <div>
+                  <label
+                    htmlFor="custom-team-name-input"
+                    style={{ display: 'block', fontSize: '12px', color: 'var(--clr-text-secondary)', marginBottom: '4px' }}
+                  >
+                    Nama Tim (2–36 karakter)
+                  </label>
+                  <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                    <input
+                      id="custom-team-name-input"
+                      type="text"
+                      className="rm-input"
+                      required
+                      minLength={2}
+                      maxLength={36}
+                      placeholder="Contoh: Nusantara GP"
+                      value={customName}
+                      onChange={(e) => setCustomName(e.target.value)}
+                      style={{ flex: 1, minWidth: 0 }}
+                    />
+                    <button
+                      type="button"
+                      className="rm-btn rm-btn-outline"
+                      onClick={handleRollTeamName}
+                      title="Acak nama tim"
+                      aria-label="Acak nama tim dengan dadu"
+                      style={{ padding: '8px 10px', flexShrink: 0 }}
+                    >
+                      <Icon name="dice" size={15} />
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="custom-team-country-select"
+                    style={{ display: 'block', fontSize: '12px', color: 'var(--clr-text-secondary)', marginBottom: '4px' }}
+                  >
+                    Negara Asal
+                  </label>
+                  <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                    <select
+                      id="custom-team-country-select"
+                      className="rm-input"
+                      value={customCountry}
+                      onChange={(e) => setCustomCountry(e.target.value)}
+                      style={{ flex: 1, minWidth: 0 }}
+                    >
+                      {CUSTOM_TEAM_COUNTRIES.map((country) => (
+                        <option key={country} value={country}>
+                          {country}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      className="rm-btn rm-btn-outline"
+                      onClick={handleRollCountry}
+                      title="Acak negara asal"
+                      aria-label="Acak negara asal dengan dadu"
+                      style={{ padding: '8px 10px', flexShrink: 0 }}
+                    >
+                      <Icon name="dice" size={15} />
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                  <span style={{ fontSize: '12px', color: 'var(--clr-text-secondary)' }}>
+                    Warna Livery Utama
+                  </span>
+                  <span
+                    style={{
+                      fontSize: '11px',
+                      fontFamily: 'monospace',
+                      color: 'var(--clr-text-muted)',
+                      background: 'var(--clr-bg-elevated)',
+                      padding: '2px 6px',
+                      borderRadius: 'var(--rm-radius-sharp)',
+                      border: '1px solid var(--clr-border-subtle)',
+                    }}
+                  >
+                    {customColor.toUpperCase()}
+                  </span>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                  {presetLiveryColors.map((hex) => {
+                    const isSelected = customColor.toUpperCase() === hex;
+                    return (
+                      <button
+                        key={hex}
+                        type="button"
+                        onClick={() => setCustomColor(hex)}
+                        aria-label={`Pilih warna ${hex}`}
+                        style={{
+                          width: '28px',
+                          height: '28px',
+                          borderRadius: 'var(--rm-radius-control)',
+                          background: hex,
+                          border: isSelected ? '2px solid #FFFFFF' : '1px solid var(--clr-border-subtle)',
+                          boxShadow: isSelected ? `0 0 0 2px ${hex}55` : 'none',
+                          cursor: 'pointer',
+                        }}
+                      />
+                    );
+                  })}
+                  <input
+                    type="color"
+                    aria-label="Pilih warna livery kustom"
+                    value={customColor}
+                    onChange={(e) => setCustomColor(e.target.value)}
+                    style={{
+                      width: '38px',
+                      height: '28px',
+                      padding: '2px',
+                      background: 'var(--clr-bg-elevated)',
+                      border: '1px solid var(--clr-border-subtle)',
+                      borderRadius: 'var(--rm-radius-control)',
+                      cursor: 'pointer',
+                    }}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <div style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', marginBottom: '6px' }}>
+                  Paket Modal Awal Tim
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '8px' }}>
+                  {Object.values(CUSTOM_TEAM_BUDGET_TIERS).map((tier) => {
+                    const selected = customBudgetTier === tier.id;
+                    const tierTotal = CUSTOM_TEAM_FOUNDING_FEE + tier.initialBudget;
+                    const tierPerf = Math.round(
+                      (tier.performance.engine +
+                        tier.performance.aero +
+                        tier.performance.reliability +
+                        tier.performance.chassis) /
+                        4
+                    );
+                    return (
+                      <button
+                        key={tier.id}
+                        type="button"
+                        onClick={() => setCustomBudgetTier(tier.id)}
+                        className={`rm-btn ${selected ? 'rm-btn-primary' : 'rm-btn-outline'}`}
+                        style={{
+                          flexDirection: 'column',
+                          alignItems: 'flex-start',
+                          padding: '10px 12px',
+                          textAlign: 'left',
+                          gap: '3px',
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%', alignItems: 'center' }}>
+                          <strong style={{ fontSize: '12px' }}>{tier.label}</strong>
+                          <span style={{ fontSize: '10px', opacity: 0.85, fontFeatureSettings: "'tnum' 1" }}>
+                            {tierPerf}/100
+                          </span>
+                        </div>
+                        <span style={{ fontSize: '11px', opacity: 0.9, fontFeatureSettings: "'tnum' 1" }}>
+                          Kas Tim: {formatCompactCurrency(tier.initialBudget)}
+                        </span>
+                        <span style={{ fontSize: '10px', opacity: 0.8, fontFeatureSettings: "'tnum' 1" }}>
+                          Total: {formatCompactCurrency(tierTotal)}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <label
+                style={{
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: '8px',
+                  fontSize: '12px',
+                  color: 'var(--clr-text-secondary)',
+                  cursor: 'pointer',
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={activateOnGrid}
+                  disabled={activeCount >= MAX_ACTIVE_GRID_TEAMS}
+                  onChange={(e) => setActivateOnGrid(e.target.checked)}
+                  style={{ marginTop: '2px' }}
+                />
+                <span>
+                  {activeCount < MAX_ACTIVE_GRID_TEAMS
+                    ? `Langsung aktifkan ke grid balap (${activeCount}/${MAX_ACTIVE_GRID_TEAMS} terisi) & rekrut 2 Free Agent perdana.`
+                    : `Grid penuh (${activeCount}/${MAX_ACTIVE_GRID_TEAMS}). Tim baru akan masuk daftar cadangan terlebih dahulu.`}
+                </span>
+              </label>
+
+              <div
+                style={{
+                  padding: '10px 12px',
+                  background: 'var(--clr-bg-elevated)',
+                  border: '1px solid var(--clr-border-subtle)',
+                  borderRadius: 'var(--rm-radius-sharp)',
+                  fontSize: '12px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '4px',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span style={{ color: 'var(--clr-text-secondary)' }}>Biaya Lisensi Entry FIA</span>
+                  <strong style={{ fontFeatureSettings: "'tnum' 1" }}>
+                    {formatCompactCurrency(CUSTOM_TEAM_FOUNDING_FEE)}
+                  </strong>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span style={{ color: 'var(--clr-text-secondary)' }}>Modal Awal Operasional Tim</span>
+                  <strong style={{ fontFeatureSettings: "'tnum' 1" }}>
+                    {formatCompactCurrency(selectedTierConfig.initialBudget)}
+                  </strong>
+                </div>
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    borderTop: '1px solid var(--clr-border-subtle)',
+                    paddingTop: '6px',
+                    marginTop: '2px',
+                  }}
+                >
+                  <span>Total dari Kas Asosiasi (Saldo: {formatCompactCurrency(funds ?? 0)})</span>
+                  <strong
+                    className={canAffordCustomTeam ? 'rm-text-green' : 'rm-text-red'}
+                    style={{ fontFeatureSettings: "'tnum' 1" }}
+                  >
+                    {formatCompactCurrency(customTotalCost)}
+                  </strong>
+                </div>
+              </div>
+
+              {createError && (
+                <div
+                  style={{
+                    fontSize: '12px',
+                    color: 'var(--clr-status-red)',
+                    background: 'rgba(239, 68, 68, 0.1)',
+                    border: '1px solid rgba(239, 68, 68, 0.35)',
+                    borderRadius: 'var(--rm-radius-sharp)',
+                    padding: '8px 10px',
+                  }}
+                >
+                  {createError}
+                </div>
+              )}
+
+              <div className="rm-modal-actions" style={{ marginTop: '4px' }}>
+                <button
+                  type="button"
+                  className="rm-btn rm-btn-outline"
+                  onClick={() => setCreateModalOpen(false)}
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  className="rm-btn rm-btn-primary"
+                  disabled={!canAffordCustomTeam || customName.trim().length < 2}
+                >
+                  <Icon name="check" size={14} />
+                  <span>Dirikan Tim ({formatCompactCurrency(customTotalCost)})</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>,
+          document.body
+        )}
     </div>
   );
 }

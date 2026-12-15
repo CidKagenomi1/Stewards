@@ -30,6 +30,7 @@ import {
   evaluateDesignSynergies,
   getActiveAeroRegulationMode,
   getAeroActiveModeCatalog,
+  computeCarTrackProfileRatings,
 } from '../src/engine/rdDesignEngine.js';
 import {
   createDesignRdProject,
@@ -272,7 +273,7 @@ describe('rdDesignEngine', () => {
     assert.ok(extremeQuote.cost > heavyQuote.cost);
   });
 
-  it('enforces Privateer restrictions on Design R&D', () => {
+  it('allows full in-house Design R&D for Privateer teams without tier locks', () => {
     const privateerTeam = {
       id: 'team_priv_test',
       name: 'Privateer Test',
@@ -288,13 +289,13 @@ describe('rdDesignEngine', () => {
       { intakeSize: 79, turboSize: 79, exhaustHeader: 79 },
       INITIAL_REGULATIONS
     );
-    assert.equal(engRes.ok, false);
+    assert.equal(engRes.ok, true);
 
     const bigAero = quoteDesignRdProject(privateerTeam, 'aero', { frontWingAngle: 81, rearWingAngle: 80 }, INITIAL_REGULATIONS);
-    assert.equal(bigAero.ok, false);
+    assert.equal(bigAero.ok, true);
 
     const philoSwitch = quoteDesignRdProject(privateerTeam, 'chassis', { airflowMode: 'outwash' }, INITIAL_REGULATIONS);
-    assert.equal(philoSwitch.ok, false);
+    assert.equal(philoSwitch.ok, true);
 
     const smallAero = quoteDesignRdProject(privateerTeam, 'aero', { frontWingAngle: 79, rearWingAngle: 79 }, INITIAL_REGULATIONS);
     assert.equal(smallAero.ok, true);
@@ -1186,10 +1187,20 @@ describe('rdDesignEngine', () => {
     };
     const fwOffers = getCustomerSubsystemCatalog(INITIAL_TEAMS, 'frontWingAngle', privateerTeam, INITIAL_REGULATIONS);
     assert.ok(fwOffers.length > 0);
-    assert.ok(fwOffers.some((o) => Boolean(o.philosophyOverride?.venturiType)));
+    assert.ok(fwOffers.some((o) => Boolean(o.philosophyOverride?.frontWingType && o.philosophyOverride?.venturiType)));
 
     const rwDrsOffers = getCustomerSubsystemCatalog(INITIAL_TEAMS, 'rearWingAngle', privateerTeam, INITIAL_REGULATIONS);
-    assert.ok(rwDrsOffers.some((o) => Boolean(o.philosophyOverride?.activeAeroMode)));
+    assert.ok(rwDrsOffers.some((o) => Boolean(o.philosophyOverride?.rearWingType && o.philosophyOverride?.activeAeroMode)));
+
+    const wingDesignQuote = quoteDesignRdProject(
+      factoryTeam,
+      'aero',
+      { frontWingType: 'high_downforce', rearWingType: 'low_drag' },
+      INITIAL_REGULATIONS
+    );
+    assert.equal(wingDesignQuote.ok, true);
+    assert.ok(wingDesignQuote.philosophyChanges.some((c) => c.key === 'frontWingType'));
+    assert.ok(wingDesignQuote.philosophyChanges.some((c) => c.key === 'rearWingType'));
 
     const rwStaticOffers = getCustomerSubsystemCatalog(INITIAL_TEAMS, 'rearWingAngle', privateerTeam, staticRegs);
     assert.ok(rwStaticOffers.every((o) => o.philosophyOverride?.activeAeroMode === undefined));
@@ -1214,5 +1225,82 @@ describe('rdDesignEngine', () => {
     assert.ok(posterSpec.telemetry.activeAeroLabel);
     assert.ok(posterSpec.telemetry.chassisPartsLabel);
     assert.ok(posterSpec.telemetry.systemPartsLabel);
+
+    const profileRatings = computeCarTrackProfileRatings(deepEval);
+    assert.deepEqual(
+      profileRatings.map((r) => r.label),
+      ['Main Straight', 'Fast Corner', 'Slow Corner', 'Overtake', 'Reliability']
+    );
+    assert.ok(profileRatings.every((r) => r.value >= 40 && r.value <= 99));
+
+    // Chassis Airflow Stage 1-5 (Bargeboard & Floor Edge) + Supply Market Stage 2 cap
+    const airflowStageQuote = quoteDesignRdProject(
+      factoryTeam,
+      'chassis',
+      { bargeboardType: 'stage5', floorEdgeType: 'stage5' },
+      INITIAL_REGULATIONS
+    );
+    assert.equal(airflowStageQuote.ok, true);
+    assert.ok(airflowStageQuote.philosophyChanges.some((c) => c.key === 'bargeboardType'));
+    assert.ok(airflowStageQuote.philosophyChanges.some((c) => c.key === 'floorEdgeType'));
+
+    const airflowOffers = getCustomerSubsystemCatalog(INITIAL_TEAMS, 'chassisAirflow', privateerTeam, INITIAL_REGULATIONS);
+    assert.ok(airflowOffers.length > 0);
+    assert.ok(
+      airflowOffers.every(
+        (o) =>
+          ['stage1', 'stage2'].includes(o.philosophyOverride?.bargeboardType) &&
+          ['stage1', 'stage2'].includes(o.philosophyOverride?.floorEdgeType)
+      )
+    );
+  });
+
+  it('exposes combustionChamber, lubricationSystem, and internalForging as separate Supply Market sub-components', () => {
+    const engineSubs = RD_SUBSYSTEMS.filter((s) => s.department === 'engine').map((s) => s.id);
+    assert.deepEqual(engineSubs, ['intakeSize', 'combustionChamber', 'turboSize', 'exhaustHeader']);
+
+    const reliabilitySubs = RD_SUBSYSTEMS.filter((s) => s.department === 'reliability').map((s) => s.id);
+    assert.deepEqual(reliabilitySubs, ['coolingDurability', 'lubricationSystem', 'internalForging']);
+
+    assert.equal(formatSubsystemMetric('combustionChamber', 80), '948 HP');
+    assert.equal(formatSubsystemMetric('lubricationSystem', 80), '7.4 bar');
+    assert.equal(formatSubsystemMetric('internalForging', 80), '17900 RPM');
+
+    const privateerTeam = INITIAL_TEAMS.find((t) => !t.isFactory && t.active);
+    const combustionOffers = getCustomerSubsystemCatalog(INITIAL_TEAMS, 'combustionChamber', privateerTeam, INITIAL_REGULATIONS);
+    const oilOffers = getCustomerSubsystemCatalog(INITIAL_TEAMS, 'lubricationSystem', privateerTeam, INITIAL_REGULATIONS);
+    const forgingOffers = getCustomerSubsystemCatalog(INITIAL_TEAMS, 'internalForging', privateerTeam, INITIAL_REGULATIONS);
+    assert.ok(combustionOffers.length > 0 && combustionOffers[0].philosophyOverride?.combustionType);
+    assert.ok(oilOffers.length > 0 && oilOffers[0].philosophyOverride?.lubricationType);
+    assert.ok(forgingOffers.length > 0 && forgingOffers[0].philosophyOverride?.forgingType);
+  });
+
+  it('computes physicsTelemetry (HP, Downforce, Weight, P/W, L/D) and 5 track ratings', () => {
+    const team = {
+      id: 'phys_team',
+      tier: 'Factory',
+      performance: { engine: 85, aero: 86, reliability: 84, chassis: 85 },
+      carDesign: createCarDesignFromPerformance({ engine: 85, aero: 86, reliability: 84, chassis: 85 }),
+    };
+    const evalRes = evaluateCarDesign(team.carDesign, INITIAL_REGULATIONS);
+    const phys = evalRes.physicsTelemetry;
+    assert.ok(phys);
+    assert.ok(phys.powerHp >= 750);
+    assert.ok(phys.downforceKg >= 950);
+    assert.equal(
+      phys.totalWeightKg,
+      Number((phys.engineWeightKg + phys.chassisWeightKg).toFixed(1))
+    );
+    assert.ok(phys.powerToWeight > 800);
+    assert.ok(phys.downforceToDrag > 1.5);
+
+    const trackRatings = computeCarTrackProfileRatings(evalRes);
+    assert.deepEqual(
+      trackRatings.map((r) => r.id),
+      ['mainStraight', 'fastCorner', 'slowCorner', 'overtake', 'reliability']
+    );
+    trackRatings.forEach((r) => {
+      assert.ok(r.value >= 40 && r.value <= 99);
+    });
   });
 });

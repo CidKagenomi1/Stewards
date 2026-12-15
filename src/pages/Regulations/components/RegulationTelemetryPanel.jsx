@@ -1,5 +1,6 @@
 import React from 'react';
 import Icon from '../../../components/common/Icon.jsx';
+import RegulationSpiderChart from './RegulationSpiderChart.jsx';
 
 function barColor(value, invert = false) {
   if (invert) {
@@ -236,6 +237,14 @@ export default function RegulationTelemetryPanel({
             <div className="rm-tele-sub">Insiden Lintasan</div>
           </div>
         </div>
+
+        <RegulationSpiderChart
+          telemetry={telemetry}
+          baselineTelemetry={baselineTelemetry}
+          paddock={paddock}
+          baselinePaddock={baselinePaddock}
+          isDirty={isDirty}
+        />
 
         <div className="rm-meter-item">
           <div className="rm-meter-head">
