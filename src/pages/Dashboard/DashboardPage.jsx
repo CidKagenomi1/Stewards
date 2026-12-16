@@ -68,6 +68,7 @@ export default function DashboardPage() {
     regulations,
     characteristics,
     rdQueueCount,
+    raceControlSuspendedRaces,
   } = useRaceManagerStore(
     useShallow((state) => ({
       leagueName: state.leagueName,

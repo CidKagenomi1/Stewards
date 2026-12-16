@@ -3,6 +3,27 @@ import assert from 'node:assert/strict';
 import {
   AIRFLOW_MODES,
   SIDEPOD_DESIGNS,
+  AERO_FRONT_WING_PARTS,
+  AERO_REAR_WING_PARTS,
+  AERO_VENTURI_PARTS,
+  AERO_ACTIVE_MODE_PARTS,
+  ENGINE_CONFIG_PARTS,
+  ENGINE_TURBO_COUNT_PARTS,
+  ENGINE_INTAKE_PARTS,
+  ENGINE_COMBUSTION_PARTS,
+  ENGINE_TURBO_PARTS,
+  ENGINE_EXHAUST_PARTS,
+  RELIABILITY_COOLING_PARTS,
+  RELIABILITY_OIL_PARTS,
+  RELIABILITY_FORGING_PARTS,
+  SYSTEM_BATTERY_PARTS,
+  SYSTEM_MOTOR_PARTS,
+  SYSTEM_GEARBOX_PARTS,
+  CHASSIS_SUSPENSION_PARTS,
+  CHASSIS_BRAKE_PARTS,
+  CHASSIS_BALLAST_PARTS,
+  CHASSIS_BARGEBOARD_PARTS,
+  CHASSIS_FLOOR_EDGE_PARTS,
   RD_SUBSYSTEMS,
   MAX_RD_DURATION_RACES,
   getRegulationDesignAllowances,
@@ -23,6 +44,9 @@ import {
   formatSubsystemDelta,
   isTurboAllowedByRegulations,
   isErsAllowedByRegulations,
+  isElectricRegulations,
+  isEngineRdAllowedByRegulations,
+  isOpenEngineFormulaByRegulations,
   getSubsystemLevelValue,
   applySubsystemValueToCarDesign,
   diagnoseCarDesignHealth,
@@ -37,7 +61,11 @@ import {
   advanceTeamRdProjects,
   evaluateGreyAreaDetection,
   getManufacturerSubsystemOffer,
+  getThirdPartySubsystemOffer,
   getCustomerSubsystemCatalog,
+  THIRD_PARTY_SUBSYSTEM_SUPPLIERS,
+  isOffSeasonRdWindow,
+  resolveInstantOffSeasonRdProject,
 } from '../src/engine/teamPrincipalEngine.js';
 import { buildWeekendDriverPool } from '../src/engine/weekendEngine.js';
 import {
@@ -1302,5 +1330,347 @@ describe('rdDesignEngine', () => {
     trackRatings.forEach((r) => {
       assert.ok(r.value >= 40 && r.value <= 99);
     });
+  });
+
+  it('supports Open Formula (BoP Bebas) I6/V6/V8 engine configs and turbo count options', () => {
+    assert.deepEqual(Object.keys(ENGINE_CONFIG_PARTS), ['i6', 'v6', 'v8']);
+    assert.deepEqual(Object.keys(ENGINE_TURBO_COUNT_PARTS), ['na', 'single', 'twin']);
+
+    const openRegs = {
+      ...INITIAL_REGULATIONS,
+      engineFormula: 'Open Formula (BoP Equivalent)',
+      engineLayout: 'Open',
+      engineAspiration: 'Twin-Turbo',
+      engineDisplacementL: 3.0,
+    };
+    const v6Regs = {
+      ...INITIAL_REGULATIONS,
+      engineFormula: 'Hybrid-Turbo V6 (1.6L)',
+      engineLayout: 'V6',
+      engineAspiration: 'Single Turbo',
+      engineDisplacementL: 1.6,
+    };
+    const evRegs = {
+      ...INITIAL_REGULATIONS,
+      engineFormula: 'Full Electric E-Drive',
+      engineLayout: 'Electric',
+      engineAspiration: 'Electric',
+      engineDisplacementL: 0,
+    };
+
+    assert.equal(isOpenEngineFormulaByRegulations(openRegs), true);
+    assert.equal(isOpenEngineFormulaByRegulations(v6Regs), false);
+    assert.equal(isOpenEngineFormulaByRegulations(evRegs), false);
+
+    const base = createCarDesignFromPerformance({ engine: 82, aero: 82, reliability: 82, chassis: 82 });
+    const i6NaEval = evaluateCarDesign(
+      { ...base, engine: { ...base.engine, engineConfig: 'i6', turboCount: 'na' } },
+      openRegs
+    );
+    const v8TwinEval = evaluateCarDesign(
+      { ...base, engine: { ...base.engine, engineConfig: 'v8', turboCount: 'twin' } },
+      openRegs
+    );
+
+    assert.equal(i6NaEval.engineTelemetry.isOpenFormula, true);
+    assert.equal(i6NaEval.engineTelemetry.turboEnabled, false);
+    assert.equal(v8TwinEval.engineTelemetry.turboEnabled, true);
+    assert.ok(v8TwinEval.engineTelemetry.horsepower > i6NaEval.engineTelemetry.horsepower);
+    assert.ok(v8TwinEval.engineTelemetry.engineWeightKg > i6NaEval.engineTelemetry.engineWeightKg);
+    assert.ok(i6NaEval.engineTelemetry.responseScore > v8TwinEval.engineTelemetry.responseScore);
+
+    const factoryTeam = {
+      id: 'team_open_bop',
+      name: 'Open BoP Team',
+      tier: 'Factory',
+      budget: 150_000_000,
+      performance: { engine: 82, aero: 82, reliability: 82, chassis: 82 },
+      carDesign: base,
+    };
+
+    const openQuote = quoteDesignRdProject(
+      factoryTeam,
+      'engine',
+      { engineConfig: 'v8', turboCount: 'twin' },
+      openRegs
+    );
+    assert.equal(openQuote.ok, true);
+    assert.ok(openQuote.philosophyChanges.some((c) => c.key === 'engineConfig'));
+    assert.ok(openQuote.philosophyChanges.some((c) => c.key === 'turboCount'));
+
+    const naQuoteIgnoringTurbo = quoteDesignRdProject(
+      factoryTeam,
+      'engine',
+      { turboCount: 'na', turboType: 'wide_long_turbo' },
+      openRegs
+    );
+    assert.equal(naQuoteIgnoringTurbo.ok, true);
+    assert.ok(naQuoteIgnoringTurbo.philosophyChanges.some((c) => c.key === 'turboCount'));
+    assert.equal(
+      naQuoteIgnoringTurbo.philosophyChanges.some((c) => c.key === 'turboType'),
+      false
+    );
+
+    // Non-open regulations ignore engineConfig and turboCount changes
+    const stdIgnored = quoteDesignRdProject(
+      factoryTeam,
+      'engine',
+      { engineConfig: 'v8', turboCount: 'twin' },
+      v6Regs
+    );
+    assert.equal(stdIgnored.ok, false);
+  });
+
+  it('removes all Engine R&D options and ICE grey area violations under Full Electric (EV) regulations', () => {
+    const evRegs = {
+      ...INITIAL_REGULATIONS,
+      engineFormula: 'Full Electric E-Drive',
+      engineLayout: 'Electric',
+      engineAspiration: 'Electric',
+      engineDisplacementL: 0,
+    };
+
+    assert.equal(isElectricRegulations(evRegs), true);
+    assert.equal(isEngineRdAllowedByRegulations(evRegs), false);
+
+    const factoryTeam = {
+      id: 'team_ev_test',
+      name: 'EV Factory',
+      tier: 'Factory',
+      budget: 120_000_000,
+      performance: { engine: 82, aero: 82, reliability: 82, chassis: 82 },
+      carDesign: createCarDesignFromPerformance({ engine: 82, aero: 82, reliability: 82, chassis: 82 }),
+    };
+
+    const engineQuote = quoteDesignRdProject(
+      factoryTeam,
+      'engine',
+      { intakeSize: 88, intakeType: 'stage3' },
+      evRegs
+    );
+    assert.equal(engineQuote.ok, false);
+    assert.match(engineQuote.reason, /Full Electric|EV/i);
+
+    const evOverEngine = {
+      ...factoryTeam.carDesign,
+      engine: {
+        ...factoryTeam.carDesign.engine,
+        intakeSize: 99,
+        combustionLevel: 99,
+        turboSize: 99,
+        exhaustHeader: 99,
+      },
+    };
+    const evEval = evaluateCarDesign(evOverEngine, evRegs);
+    assert.equal(evEval.engineTelemetry.isElectric, true);
+    assert.equal(evEval.engineTelemetry.engineRdAllowed, false);
+    assert.equal(
+      evEval.greyAreaViolations.some((v) => v.department === 'engine'),
+      false
+    );
+
+    const supplier = INITIAL_TEAMS.find((t) => t.tier === 'Factory');
+    const offer = getManufacturerSubsystemOffer(supplier, 'intakeSize', evRegs);
+    assert.equal(offer.ok, false);
+  });
+
+  it('allows all R&D part choices without negative FIA legality penalties', () => {
+    const catalogs = [
+      AIRFLOW_MODES,
+      SIDEPOD_DESIGNS,
+      AERO_FRONT_WING_PARTS,
+      AERO_REAR_WING_PARTS,
+      AERO_VENTURI_PARTS,
+      AERO_ACTIVE_MODE_PARTS,
+      ENGINE_CONFIG_PARTS,
+      ENGINE_TURBO_COUNT_PARTS,
+      ENGINE_INTAKE_PARTS,
+      ENGINE_COMBUSTION_PARTS,
+      ENGINE_TURBO_PARTS,
+      ENGINE_EXHAUST_PARTS,
+      RELIABILITY_COOLING_PARTS,
+      RELIABILITY_OIL_PARTS,
+      RELIABILITY_FORGING_PARTS,
+      CHASSIS_BARGEBOARD_PARTS,
+      CHASSIS_FLOOR_EDGE_PARTS,
+      CHASSIS_SUSPENSION_PARTS,
+      CHASSIS_BRAKE_PARTS,
+      CHASSIS_BALLAST_PARTS,
+      SYSTEM_BATTERY_PARTS,
+      SYSTEM_MOTOR_PARTS,
+      SYSTEM_GEARBOX_PARTS,
+    ];
+
+    for (const catalog of catalogs) {
+      for (const part of Object.values(catalog)) {
+        assert.ok(
+          (part.legalityOffset ?? 0) >= 0,
+          `Expected non-negative legalityOffset for ${part.id}, got ${part.legalityOffset}`
+        );
+      }
+    }
+
+    const baseAllowances = getRegulationDesignAllowances(INITIAL_REGULATIONS);
+    const aggressiveDesign = createCarDesignFromPerformance(
+      { engine: 82, aero: 82, reliability: 82, chassis: 82 },
+      {
+        airflowMode: 'outwash',
+        sidepodDesign: 'zeropod',
+        frontWingType: 'high_downforce',
+        rearWingType: 'high_downforce',
+        venturiType: 'aggressive_venturi',
+        activeAeroMode: 'aggressive_flap',
+        bargeboardType: 'stage5',
+        floorEdgeType: 'stage5',
+        intakeType: 'stage3',
+        combustionType: 'overbore',
+        turboType: 'wide_long_turbo',
+        exhaustType: 'aero_routed',
+        forgingType: 'lightweight_race',
+      }
+    );
+    const aggEval = evaluateCarDesign(aggressiveDesign, INITIAL_REGULATIONS);
+    for (const key of Object.keys(baseAllowances)) {
+      assert.ok(
+        aggEval.effectiveAllowances[key] >= baseAllowances[key],
+        `Expected allowance for ${key} (${aggEval.effectiveAllowances[key]}) >= base (${baseAllowances[key]})`
+      );
+    }
+    assert.equal(aggEval.isGreyAreaActive, false);
+  });
+
+  it('includes 1 unique cheap basic third-party real-life supplier per subsystem in Supply Market', () => {
+    const subIds = RD_SUBSYSTEMS.map((s) => s.id);
+    assert.equal(subIds.length, 14);
+
+    const names = new Set();
+    for (const subId of subIds) {
+      const vendor = THIRD_PARTY_SUBSYSTEM_SUPPLIERS[subId];
+      assert.ok(vendor, `Missing third-party supplier for ${subId}`);
+      assert.ok(vendor.supplierName.length > 0);
+      names.add(vendor.supplierName);
+    }
+    assert.equal(names.size, subIds.length);
+    assert.ok(names.has('Rolls-Royce Power Systems'));
+    assert.ok(names.has('Dassault Aviation'));
+    assert.ok(names.has('Cosworth Engineering'));
+
+    const privateerTeam = INITIAL_TEAMS.find((t) => t.tier !== 'Factory' && t.licenseActive);
+    for (const subId of subIds) {
+      const catalog = getCustomerSubsystemCatalog(INITIAL_TEAMS, subId, privateerTeam, INITIAL_REGULATIONS);
+      const thirdPartyOffers = catalog.filter((o) => o.isThirdParty);
+      const factoryOffers = catalog.filter((o) => !o.isThirdParty);
+      assert.equal(thirdPartyOffers.length, 1, `Expected 1 third-party offer for ${subId}`);
+      const tpOffer = thirdPartyOffers[0];
+      assert.ok(tpOffer.customerSpecLevel <= 68);
+      for (const fOffer of factoryOffers) {
+        assert.ok(
+          tpOffer.cost < fOffer.cost,
+          `Expected third-party ${tpOffer.supplierName} (${tpOffer.cost}) cheaper than ${fOffer.supplierName} (${fOffer.cost})`
+        );
+      }
+    }
+
+    const evRegs = {
+      ...INITIAL_REGULATIONS,
+      engineFormula: 'Full Electric E-Drive',
+      engineLayout: 'Electric',
+      engineAspiration: 'Electric',
+      engineDisplacementL: 0,
+    };
+    const naRegs = {
+      ...INITIAL_REGULATIONS,
+      engineFormula: 'Naturally Aspirated V10 (3.0L)',
+      engineLayout: 'V10',
+      engineAspiration: 'Naturally Aspirated',
+      engineDisplacementL: 3.0,
+    };
+    const pureIceRegs = {
+      ...INITIAL_REGULATIONS,
+      ersHybridSystem: 'Dilarang (Pure ICE Murni)',
+    };
+    const staticWingRegs = {
+      ...INITIAL_REGULATIONS,
+      aeroActiveWings: 'Dilarang Sayap Bergerak (Statis)',
+      overtakeSystem: 'Pure Racing (Tanpa Bantuan)',
+    };
+
+    assert.equal(getThirdPartySubsystemOffer('intakeSize', evRegs).ok, false);
+    assert.equal(getThirdPartySubsystemOffer('turboSize', naRegs).ok, false);
+    assert.equal(getThirdPartySubsystemOffer('energyMapping', pureIceRegs).ok, false);
+
+    const dallaraStatic = getThirdPartySubsystemOffer('rearWingAngle', staticWingRegs);
+    assert.equal(dallaraStatic.ok, true);
+    assert.equal(dallaraStatic.philosophyOverride.activeAeroMode, undefined);
+  });
+
+  it('resolves Pre-Season and After-Season R&D instantaneously without GP waiting', () => {
+    assert.equal(
+      isOffSeasonRdWindow({ seasonFinished: false, currentRoundIndex: 0, calendar: [{ completed: false }] }),
+      true
+    );
+    assert.equal(
+      isOffSeasonRdWindow({ seasonFinished: true, currentRoundIndex: 9, calendar: [{ completed: true }] }),
+      true
+    );
+    assert.equal(
+      isOffSeasonRdWindow({ seasonFinished: false, currentRoundIndex: 1, calendar: [{ completed: true }, { completed: false }] }),
+      false
+    );
+    assert.equal(
+      isOffSeasonRdWindow({ seasonFinished: false, currentRoundIndex: 0, calendar: [{ completed: true }] }),
+      false
+    );
+
+    const team = {
+      id: 'team_offseason',
+      name: 'OffSeason Factory',
+      tier: 'Factory',
+      budget: 120_000_000,
+      performance: { engine: 80, aero: 80, reliability: 80, chassis: 80 },
+      carDesign: createCarDesignFromPerformance({ engine: 80, aero: 80, reliability: 80, chassis: 80 }),
+    };
+
+    const aduoRegs = {
+      ...INITIAL_REGULATIONS,
+      rdAllocationSystem: 'ADUO (Catch-Up)',
+    };
+    const created = createDesignRdProject(
+      team,
+      'engine',
+      { intakeSize: 84, combustionLevel: 84, turboSize: 84, exhaustHeader: 84 },
+      aduoRegs,
+      0
+    );
+    assert.equal(created.ok, true);
+    assert.equal(created.project.forNextSeason, true);
+
+    const { updatedTeam, report } = resolveInstantOffSeasonRdProject(
+      team,
+      created.project,
+      aduoRegs,
+      0,
+      () => 0.01
+    );
+    assert.ok(report);
+    assert.equal(report.totalRaces, 0);
+    assert.equal(report.racesRemaining, 0);
+    assert.equal(report.status, 'completed');
+    assert.equal(report.forNextSeason, false);
+    assert.equal(report.failedCorrelation, false);
+    assert.ok(updatedTeam.performance.engine > team.performance.engine);
+    assert.equal(updatedTeam.carDesign.engine.intakeSize, 84);
+
+    // Correlation failure in off-season still returns failed report without stat gain
+    const failed = resolveInstantOffSeasonRdProject(
+      team,
+      created.project,
+      aduoRegs,
+      0,
+      () => 0.99
+    );
+    assert.equal(failed.report.failedCorrelation, true);
+    assert.equal(failed.report.actualGain, 0);
+    assert.equal(failed.updatedTeam.performance.engine, team.performance.engine);
   });
 });
