@@ -1367,6 +1367,11 @@ function buildRaceFinishUpdate(state, updatedDrivers, { isRedFlag = false, wkOve
     }
   }
 
+  const managedTeam =
+    (updatedTeams || []).find((t) => t.id === (primaryManagedId || ownedActiveTeams[0]?.id)) ||
+    ownedActiveTeams[0] ||
+    null;
+
   if (managedTeam) {
     const raceWeek = state.racesCompleted + 1;
     const latestManagedTeam =
