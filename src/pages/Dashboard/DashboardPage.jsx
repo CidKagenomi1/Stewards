@@ -3,7 +3,6 @@ import { useSearchParams } from 'react-router-dom';
 import { useShallow } from 'zustand/react/shallow';
 import { useRaceManagerStore } from '../../store/useRaceManagerStore.js';
 import { MIN_ACTIVE_GRID_TEAMS, MAX_ACTIVE_GRID_TEAMS } from '../../store/initialState.js';
-import Icon from '../../components/common/Icon.jsx';
 import PostRaceSummary from './components/PostRaceSummary.jsx';
 import LiveRaceControl from './components/LiveRaceControl.jsx';
 import QualifyingPanel from './components/QualifyingPanel.jsx';
@@ -13,7 +12,7 @@ import TeamHQPage from '../TeamHQ/TeamHQPage.jsx';
 import '../../styles/dashboard.css';
 
 export default function DashboardPage() {
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
   const {
     leagueName,
     season,
@@ -67,7 +66,6 @@ export default function DashboardPage() {
     newsFeed,
     regulations,
     characteristics,
-    rdQueueCount,
     raceControlSuspendedRaces,
   } = useRaceManagerStore(
     useShallow((state) => ({
@@ -123,7 +121,6 @@ export default function DashboardPage() {
       newsFeed: state.newsFeed,
       regulations: state.regulations,
       characteristics: state.characteristics,
-      rdQueueCount: (state.teamPrincipalState?.rdQueue || []).length,
       raceControlSuspendedRaces: state.teamPrincipalState?.raceControlSuspendedRaces ?? 0,
     }))
   );
@@ -133,14 +130,8 @@ export default function DashboardPage() {
   const managedTeam = teams.find((t) => t.id === managedTeamId && t.isOwnedByPlayer) || null;
   const hqParam = searchParams.get('hq');
   const activeHqTab = hqParam === 'team' || hqParam === 'race' ? hqParam : (managedTeam ? 'team' : 'race');
-  const totalRounds = calendar?.length || 10;
-  const currentRoundNum = Math.min((currentRoundIndex ?? 0) + 1, totalRounds);
   const isGridValid =
     activeTeamsCount >= MIN_ACTIVE_GRID_TEAMS && activeTeamsCount <= MAX_ACTIVE_GRID_TEAMS;
-
-  const handleSelectHqTab = (tab) => {
-    setSearchParams({ hq: tab }, { replace: true });
-  };
 
   if (liveRace.isFinished && liveRace.podium) {
     return (
@@ -200,42 +191,6 @@ export default function DashboardPage() {
 
   return (
     <div className="rm-hq-unified animate-fadeIn">
-      {/* Integrated HQ Switcher: Team HQ <-> Race Manager HQ */}
-      <div className="rm-hq-workspace-bar" role="tablist" aria-label="Navigasi Markas Utama">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeHqTab === 'team'}
-          onClick={() => handleSelectHqTab('team')}
-          className={`rm-hq-workspace-tab ${activeHqTab === 'team' ? 'active' : ''}`}
-        >
-          <span className="rm-hq-workspace-tab-main">
-            <Icon name="sliders" size={16} />
-            <span>Team HQ</span>
-            {rdQueueCount > 0 && <span className="rm-nav-badge">{rdQueueCount}</span>}
-          </span>
-          <span className="rm-hq-workspace-tab-sub">
-            {managedTeam ? managedTeam.name : 'Mode Commissioner'}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeHqTab === 'race'}
-          onClick={() => handleSelectHqTab('race')}
-          className={`rm-hq-workspace-tab ${activeHqTab === 'race' ? 'active' : ''}`}
-        >
-          <span className="rm-hq-workspace-tab-main">
-            <Icon name="race-control" size={16} />
-            <span>Race Manager HQ</span>
-          </span>
-          <span className="rm-hq-workspace-tab-sub">
-            Musim {season} • Seri {currentRoundNum}/{totalRounds}
-          </span>
-        </button>
-      </div>
-
       {activeHqTab === 'team' ? (
         <div>
           {managedTeam && (

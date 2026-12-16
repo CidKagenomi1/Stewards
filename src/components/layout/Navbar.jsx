@@ -1,15 +1,22 @@
 import React, { useEffect, useState } from 'react';
-import { NavLink, useLocation } from 'react-router-dom';
+import { NavLink, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useShallow } from 'zustand/react/shallow';
 import { useRaceManagerStore } from '../../store/useRaceManagerStore.js';
 import RMLogo from '../common/RMLogo.jsx';
 import Icon from '../common/Icon.jsx';
 import { formatCurrency, formatCompactCurrency } from '../../utils/formatters.js';
 import { getTeamPrincipalTeamState } from '../../store/slices/teamPrincipalSlice.js';
+import {
+  getTeamRdAllocationStatus,
+  MAX_ACTIVE_TEAM_SPONSORS,
+} from '../../engine/teamPrincipalEngine.js';
+import { buildTeamHqTabs, normalizeTeamHqTab } from '../../pages/TeamHQ/teamHqTabs.js';
 
-export default function Navbar() {
+export default function Navbar({ isTpScrolled = false }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const location = useLocation();
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const {
     funds,
     reputation,
@@ -17,6 +24,10 @@ export default function Navbar() {
     isRacing,
     lap,
     totalLaps,
+    teams,
+    regulations,
+    season,
+    teamPrincipalState,
     managedTeam,
     boardConfidence,
     rdQueueCount,
@@ -28,6 +39,10 @@ export default function Navbar() {
       isRacing: state.liveRace.isRacing,
       lap: state.liveRace.lap,
       totalLaps: state.liveRace.totalLaps,
+      teams: state.teams || [],
+      regulations: state.regulations || {},
+      season: state.season || 1,
+      teamPrincipalState: state.teamPrincipalState || {},
       managedTeam:
         (state.teams || []).find(
           (t) => t.id === state.managedTeamId && t.isOwnedByPlayer
@@ -42,6 +57,50 @@ export default function Navbar() {
   );
 
   const isTeamPrincipal = Boolean(managedTeam);
+  const teamScope = isTeamPrincipal
+    ? getTeamPrincipalTeamState(teamPrincipalState, managedTeam.id)
+    : null;
+  const rdAlloc = isTeamPrincipal
+    ? getTeamRdAllocationStatus(managedTeam, regulations, teams, season, teamScope)
+    : { maxConcurrentSlots: 1 };
+  const teamSponsorCount = isTeamPrincipal
+    ? (teamPrincipalState.activeSponsors || []).filter((s) => s.teamId === managedTeam.id).length
+    : 0;
+  const lastRaceSummary = teamScope?.lastRaceSummary || null;
+  const pressPending = Boolean(
+    lastRaceSummary && (teamScope?.lastPressRound || 0) < lastRaceSummary.round
+  );
+  const teamHqTabs = buildTeamHqTabs({
+    teamSponsorCount,
+    maxSponsors: MAX_ACTIVE_TEAM_SPONSORS,
+    rdQueueCount,
+    rdMaxSlots: rdAlloc.maxConcurrentSlots,
+    pressPending,
+  });
+  const hqParam = searchParams.get('hq');
+  const isOnTeamHq =
+    location.pathname === '/' &&
+    (hqParam === 'team' || (hqParam !== 'race' && isTeamPrincipal));
+  const activeTeamHqTab = normalizeTeamHqTab(searchParams.get('tab'));
+
+  const handleSelectTeamHqTab = (tabId) => {
+    const normalized = normalizeTeamHqTab(tabId);
+    if (isOnTeamHq) {
+      const nextParams = new URLSearchParams(searchParams);
+      nextParams.set('hq', 'team');
+      nextParams.set('tab', normalized);
+      setSearchParams(nextParams, { replace: true });
+      const anchor = document.getElementById('rm-thq-tabs-anchor');
+      if (anchor) {
+        const topOffset = anchor.getBoundingClientRect().top + window.scrollY - 88;
+        if (window.scrollY > topOffset + 40) {
+          window.scrollTo({ top: Math.max(130, topOffset), behavior: 'smooth' });
+        }
+      }
+      return;
+    }
+    navigate(`/?hq=team&tab=${normalized}`);
+  };
   const topCashLabel = isTeamPrincipal ? 'Kas Tim' : 'Kas Asosiasi';
   const topCashValue = isTeamPrincipal ? managedTeam.budget ?? 0 : funds;
   const topTrustLabel = isTeamPrincipal ? 'Dewan Tim' : 'Integritas';
@@ -101,24 +160,48 @@ export default function Navbar() {
             </div>
           </NavLink>
 
-          {/* Horizontal Navigation Menu */}
-          <nav className="rm-top-nav" aria-label="Navigasi utama">
-            {navLinks.map((item) => (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                end={item.to === '/'}
-                className={({ isActive }) => `rm-top-navlink ${isActive ? 'active' : ''}`}
-                title={item.label}
-              >
-                <span className="rm-nav-icon-wrap">
-                  <Icon name={item.iconName} size={15} />
-                </span>
-                <span className="rm-nav-label">{item.shortLabel}</span>
-                {item.badge && <span className="rm-nav-badge">{item.badge}</span>}
-              </NavLink>
-            ))}
-          </nav>
+          {/* Horizontal Navigation Menu (morphs into Team HQ tabs when scrolled in Team Principal mode) */}
+          {isTpScrolled ? (
+            <nav className="rm-top-nav rm-top-nav--teamhq" aria-label="Navigasi Team HQ">
+              <span className="rm-top-nav-hq-tag">TEAM HQ</span>
+              {teamHqTabs.map((tab) => {
+                const isActive = isOnTeamHq && activeTeamHqTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => handleSelectTeamHqTab(tab.id)}
+                    className={`rm-top-navlink ${isActive ? 'active' : ''}`}
+                    title={tab.label}
+                  >
+                    <span className="rm-nav-icon-wrap">
+                      <Icon name={tab.icon} size={15} />
+                    </span>
+                    <span className="rm-nav-label">{tab.shortLabel}</span>
+                    {tab.badge !== null && <span className="rm-nav-badge">{tab.badge}</span>}
+                  </button>
+                );
+              })}
+            </nav>
+          ) : (
+            <nav className="rm-top-nav" aria-label="Navigasi utama">
+              {navLinks.map((item) => (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={item.to === '/'}
+                  className={({ isActive }) => `rm-top-navlink ${isActive ? 'active' : ''}`}
+                  title={item.label}
+                >
+                  <span className="rm-nav-icon-wrap">
+                    <Icon name={item.iconName} size={15} />
+                  </span>
+                  <span className="rm-nav-label">{item.shortLabel}</span>
+                  {item.badge && <span className="rm-nav-badge">{item.badge}</span>}
+                </NavLink>
+              ))}
+            </nav>
+          )}
 
           {/* Right League Metrics & Live Status */}
           <div className="rm-topbar-stats">
@@ -167,6 +250,32 @@ export default function Navbar() {
           </div>
         </div>
       </header>
+
+      {/* Left Navigation Rail (Team Principal mode when scrolled on desktop) */}
+      {isTpScrolled && (
+        <aside className="rm-left-nav-rail" aria-label="Navigasi utama kiri">
+          <div className="rm-left-nav-list">
+            {navLinks.map((item) => (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.to === '/'}
+                className={({ isActive }) => `rm-left-navlink ${isActive ? 'active' : ''}`}
+                aria-label={item.label}
+              >
+                <span className="rm-left-nav-icon">
+                  <Icon name={item.iconName} size={16} />
+                  {item.badge && <span className="rm-left-nav-dot" />}
+                </span>
+                <span className="rm-left-nav-flyout" aria-hidden="true">
+                  <span className="rm-left-nav-label">{item.shortLabel}</span>
+                  {item.badge && <span className="rm-nav-badge">{item.badge}</span>}
+                </span>
+              </NavLink>
+            ))}
+          </div>
+        </aside>
+      )}
 
       {/* Backdrop behind mobile drawer (outside header so backdrop-filter does not trap fixed positioning) */}
       {mobileMenuOpen && (

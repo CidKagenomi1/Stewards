@@ -104,6 +104,7 @@
   gap: 6px;
   padding: 7px 10px;
   border-radius: var(--rm-radius-control);
+  background: transparent;
   color: var(--clr-text-secondary);
   text-decoration: none;
   font-family: var(--font-heading);
@@ -186,6 +187,168 @@
 .rm-top-navlink.active .rm-nav-badge {
   background: #ffffff;
   color: var(--rm-red);
+}
+
+.rm-top-nav--teamhq {
+  border-color: rgba(225, 6, 0, 0.35);
+}
+
+.rm-top-nav-hq-tag {
+  font-family: var(--font-heading);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: var(--rm-red);
+  padding: 0 8px 0 6px;
+  border-right: 1px solid var(--rm-border-hairline);
+  white-space: nowrap;
+  user-select: none;
+}
+
+/* ── Left Navigation Rail (Team Principal Scrolled Mode) ── */
+.rm-left-nav-rail {
+  display: none;
+}
+
+@media (min-width: 961px) {
+  .rm-left-nav-rail {
+    display: block;
+    position: fixed;
+    left: 16px;
+    top: 88px;
+    z-index: 90;
+    width: 52px;
+    padding: 6px;
+    background: rgba(14, 14, 20, 0.96);
+    backdrop-filter: blur(10px);
+    border: 1px solid var(--rm-border-hairline);
+    border-left: 2px solid var(--rm-red);
+    border-radius: var(--rm-radius-control);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.38);
+    overflow: visible;
+  }
+
+  .rm-left-nav-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .rm-left-navlink {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    padding: 0;
+    border-radius: var(--rm-radius-control);
+    border: 1px solid transparent;
+    color: var(--clr-text-secondary);
+    text-decoration: none;
+    font-family: var(--font-heading);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    transition: background-color 0.16s var(--ease-out), border-color 0.16s var(--ease-out), color 0.16s var(--ease-out);
+  }
+
+  .rm-left-navlink:hover {
+    background: var(--rm-red-tint);
+    color: #ffffff;
+    border-color: rgba(225, 6, 0, 0.45);
+  }
+
+  .rm-left-navlink:focus-visible {
+    outline: 2px solid var(--rm-red);
+    outline-offset: 1px;
+  }
+
+  .rm-left-navlink.active {
+    background: var(--rm-red);
+    color: #ffffff;
+    border-color: var(--rm-red);
+    font-weight: 700;
+  }
+
+  .rm-left-nav-icon {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    flex-shrink: 0;
+  }
+
+  .rm-left-nav-dot {
+    position: absolute;
+    top: -3px;
+    right: -4px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--rm-red);
+    box-shadow: 0 0 0 2px rgba(14, 14, 20, 0.96);
+  }
+
+  .rm-left-navlink.active .rm-left-nav-dot {
+    background: #ffffff;
+  }
+
+  .rm-left-nav-flyout {
+    position: absolute;
+    left: calc(100% + 10px);
+    top: 50%;
+    transform: translateY(-50%) translateX(-4px);
+    opacity: 0;
+    pointer-events: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    background: rgba(14, 14, 20, 0.98);
+    backdrop-filter: blur(10px);
+    border: 1px solid var(--rm-border-hairline);
+    border-left: 2px solid var(--rm-red);
+    border-radius: var(--rm-radius-control);
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.5);
+    color: #ffffff;
+    white-space: nowrap;
+    z-index: 95;
+    transition: opacity 0.14s var(--ease-out), transform 0.14s var(--ease-out);
+  }
+
+  .rm-left-navlink:hover .rm-left-nav-flyout,
+  .rm-left-navlink:focus-visible .rm-left-nav-flyout {
+    opacity: 1;
+    transform: translateY(-50%) translateX(0);
+  }
+
+  .rm-left-navlink.active .rm-left-nav-flyout {
+    border-color: rgba(225, 6, 0, 0.55);
+    border-left-color: var(--rm-red);
+  }
+
+  .rm-left-nav-label {
+    line-height: 1;
+  }
+
+  .rm-left-nav-flyout .rm-nav-badge {
+    margin-left: 2px;
+  }
+
+  .rm-tp-scrolled .rm-page-body {
+    padding-left: 84px;
+    transition: padding-left 0.18s var(--ease-out);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rm-left-navlink,
+  .rm-left-nav-flyout,
+  .rm-tp-scrolled .rm-page-body {
+    transition: none;
+  }
 }
 
 /* ── Top Bar Right Stats & Live GP Indicator ── */

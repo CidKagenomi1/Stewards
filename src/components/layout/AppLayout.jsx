@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Outlet } from 'react-router-dom';
 import { useShallow } from 'zustand/react/shallow';
 import Navbar from './Navbar.jsx';
@@ -8,14 +8,42 @@ import '../../styles/layout.css';
 import '../../styles/dashboard.css';
 
 export default function AppLayout() {
-  const { isRacing, isFinished, isPaused, tickRaceSecond } = useRaceManagerStore(
+  const { isRacing, isFinished, isPaused, isTeamPrincipal, tickRaceSecond } = useRaceManagerStore(
     useShallow((state) => ({
       isRacing: state.liveRace.isRacing,
       isFinished: state.liveRace.isFinished,
       isPaused: state.liveRace.isPaused,
+      isTeamPrincipal: Boolean(
+        (state.teams || []).find(
+          (t) => t.id === state.managedTeamId && t.isOwnedByPlayer
+        )
+      ),
       tickRaceSecond: state.tickRaceSecond,
     }))
   );
+  const [isScrolled, setIsScrolled] = useState(false);
+
+  useEffect(() => {
+    if (!isTeamPrincipal) {
+      setIsScrolled(false);
+      return;
+    }
+
+    const handleScroll = () => {
+      const y = window.scrollY || window.pageYOffset || 0;
+      setIsScrolled((prev) => {
+        if (!prev && y > 120) return true;
+        if (prev && y < 60) return false;
+        return prev;
+      });
+    };
+
+    handleScroll();
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, [isTeamPrincipal]);
+
+  const isTpScrolled = isTeamPrincipal && isScrolled;
   const startCountdown = useRaceTimerStore((state) => state.startCountdown);
   const decrementStartCountdown = useRaceTimerStore((state) => state.decrementStartCountdown);
 
@@ -43,8 +71,12 @@ export default function AppLayout() {
   }, [isRacing, isFinished, startCountdown]);
 
   return (
-    <div className={`rm-app-wrapper ${isRacing ? 'theme-grandprix-dark' : 'theme-motorsport-carbon'}`}>
-      <Navbar />
+    <div
+      className={`rm-app-wrapper ${isRacing ? 'theme-grandprix-dark' : 'theme-motorsport-carbon'} ${
+        isTpScrolled ? 'rm-tp-scrolled' : ''
+      }`}
+    >
+      <Navbar isTpScrolled={isTpScrolled} />
       <main className="rm-page-body">
         <Outlet />
       </main>
