@@ -304,7 +304,24 @@ export function evaluateFiaAiScrutineeringDecision(
   const severity = issue?.severity || 'Medium';
 
   let weights;
-  if (strictness === 'Zero-Tolerance' || (strictness === 'Strict' && severity === 'Critical')) {
+  if (typeof issue?.evidenceStrength === 'number') {
+    const strictMod =
+      strictness === 'Zero-Tolerance'
+        ? 0.1
+        : strictness === 'Strict'
+        ? 0.05
+        : strictness === 'Balanced'
+        ? 0
+        : -0.1;
+    const effectiveProb = Math.max(0.05, Math.min(0.95, issue.evidenceStrength + strictMod));
+    const fineWeight = effectiveProb * (issue.areaMatched ? 0.85 : 0.65);
+    const closeWeight = Math.max(0, effectiveProb - fineWeight);
+    weights = {
+      fine_and_penalty: fineWeight,
+      close_loophole: closeWeight,
+      ignore_drama: Math.max(0, 1 - fineWeight - closeWeight),
+    };
+  } else if (strictness === 'Zero-Tolerance' || (strictness === 'Strict' && severity === 'Critical')) {
     weights = { fine_and_penalty: 0.72, close_loophole: 0.25, ignore_drama: 0.03 };
   } else if (strictness === 'Strict') {
     weights = { fine_and_penalty: 0.50, close_loophole: 0.42, ignore_drama: 0.08 };
@@ -328,13 +345,24 @@ export function evaluateFiaAiScrutineeringDecision(
     const fineAmount = Math.max(0, Number(issue?.fineAmount) || 5_000_000);
     const constructorPointsPenalty = severity === 'Critical' ? 10 : 5;
     const fineLabel = `$${(fineAmount / 1_000_000).toFixed(1)}M`;
+    const isProtestDossier =
+      issue?.source === 'rival_protest' || issue?.source === 'rival_counter_protest';
+    const detuneStatKey = isProtestDossier && issue?.focusStatKey ? issue.focusStatKey : null;
+    const detuneDelta = detuneStatKey ? (issue.areaMatched ? 2 + Math.floor(rng() * 3) : 2) : 0;
+    const detuneText =
+      detuneStatKey && detuneDelta > 0
+        ? ` serta forced detune -${detuneDelta} ${detuneStatKey.toUpperCase()}`
+        : '';
+
     return {
       decisionType,
       fineAmount,
       constructorPointsPenalty,
+      detuneStatKey,
+      detuneDelta,
       repChange: 6,
-      resolvedNotes: `Putusan FIA AI: Sanksi denda ${fineLabel} serta pengurangan ${constructorPointsPenalty} poin konstruktor untuk ${teamName}.`,
-      newsHeadline: `PUTUSAN FIA: ${teamName} Didenda ${fineLabel} & -${constructorPointsPenalty} Poin!`,
+      resolvedNotes: `Putusan FIA AI: Sanksi denda ${fineLabel} serta pengurangan ${constructorPointsPenalty} poin konstruktor${detuneText} untuk ${teamName}.`,
+      newsHeadline: `PUTUSAN FIA: ${teamName} Didenda ${fineLabel} & -${constructorPointsPenalty} Poin${detuneDelta > 0 ? ` (-${detuneDelta} ${detuneStatKey.toUpperCase()})` : ''}!`,
     };
   }
 
@@ -343,6 +371,8 @@ export function evaluateFiaAiScrutineeringDecision(
       decisionType,
       fineAmount: 0,
       constructorPointsPenalty: 0,
+      detuneStatKey: null,
+      detuneDelta: 0,
       repChange: 3,
       resolvedNotes: `Putusan FIA AI: Technical Directive diterbitkan untuk menutup celah teknis ${teamName} tanpa denda finansial.`,
       newsHeadline: `PUTUSAN FIA: Celah Teknis ${teamName} Ditutup via Technical Directive`,
@@ -353,6 +383,9 @@ export function evaluateFiaAiScrutineeringDecision(
     decisionType,
     fineAmount: 0,
     constructorPointsPenalty: 0,
+    detuneStatKey: null,
+    detuneDelta: 0,
+    frivolousProtest: issue?.source === 'rival_protest',
     repChange: -2,
     resolvedNotes: `Putusan FIA AI: Protes ditolak — bukti pelanggaran ${teamName} dinilai tidak mencukupi untuk penalti.`,
     newsHeadline: `PUTUSAN FIA: Investigasi ${teamName} Ditutup Tanpa Sanksi`,
@@ -378,6 +411,8 @@ export function resolveOpenScrutineeringIssuesByFia({
 
   const teamFineDeductions = new Map();
   const teamPointsDeductions = new Map();
+  const teamDetunes = new Map();
+  const frivolousProtests = [];
   const leagueTransactions = [];
   const managedTeamFineTxs = [];
   const newsItems = [];
@@ -421,6 +456,22 @@ export function resolveOpenScrutineeringIssuesByFia({
       );
     }
 
+    if (decision.detuneStatKey && decision.detuneDelta > 0) {
+      const existingDetune = teamDetunes.get(issue.teamId) || {};
+      existingDetune[decision.detuneStatKey] =
+        (existingDetune[decision.detuneStatKey] || 0) + decision.detuneDelta;
+      teamDetunes.set(issue.teamId, existingDetune);
+    }
+
+    if (decision.frivolousProtest) {
+      frivolousProtests.push({
+        issueId: issue.id,
+        filedByTeamId: issue.filedByTeamId || null,
+        rivalTeamId: issue.teamId,
+        rivalTeamName: issue.teamName,
+      });
+    }
+
     newsItems.push({
       id: `news_fia_scrut_${week}_${issue.id}`,
       week,
@@ -439,13 +490,35 @@ export function resolveOpenScrutineeringIssuesByFia({
   });
 
   const nextTeams =
-    teamFineDeductions.size > 0
+    teamFineDeductions.size > 0 || teamDetunes.size > 0
       ? (teams || []).map((t) => {
           const deduction = teamFineDeductions.get(t.id) || 0;
-          if (!deduction) return t;
+          const detuneMap = teamDetunes.get(t.id) || null;
+          if (!deduction && !detuneMap) return t;
+
+          let nextPerf = t.performance;
+          let nextCompliance = t.complianceRating;
+          let nextLoopholes = t.activeLoopholes;
+
+          if (detuneMap) {
+            nextPerf = { ...(t.performance || {}) };
+            let totalDelta = 0;
+            Object.entries(detuneMap).forEach(([statKey, delta]) => {
+              totalDelta += delta;
+              nextPerf[statKey] = Math.max(40, Number(nextPerf[statKey] ?? 70) - delta);
+            });
+            nextCompliance = Math.min(95, (t.complianceRating ?? 85) + Math.min(10, totalDelta * 3));
+            if (Array.isArray(t.activeLoopholes) && t.activeLoopholes.length > 0) {
+              nextLoopholes = t.activeLoopholes.slice(1);
+            }
+          }
+
           return {
             ...t,
             budget: Math.max(0, (t.budget || 0) - deduction),
+            performance: nextPerf,
+            complianceRating: nextCompliance,
+            activeLoopholes: nextLoopholes,
           };
         })
       : teams;
@@ -475,5 +548,7 @@ export function resolveOpenScrutineeringIssuesByFia({
     newsItems,
     repDelta,
     resolvedCount,
+    frivolousProtests,
+    detunedCount: teamDetunes.size,
   };
 }

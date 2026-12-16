@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useRaceTimerStore } from '../../../store/useRaceTimerStore.js';
+import { useAudioStore } from '../../../store/useAudioStore.js';
 import Icon from '../../../components/common/Icon.jsx';
 import TeamLogo from '../../../components/common/TeamLogo.jsx';
 import ConfirmModal from '../../../components/common/ConfirmModal.jsx';
@@ -90,8 +91,15 @@ export default function LiveRaceControl({
   issueTeamOrder,
   resolvePendingFlagProposal,
   dismissFlagProposalNotice,
+  raceControlSuspendedRaces = 0,
 }) {
   const lapElapsed = useRaceTimerStore((state) => state.lapElapsed);
+  const startCountdown = useRaceTimerStore((state) => state.startCountdown);
+  const skipStartCountdown = useRaceTimerStore((state) => state.skipStartCountdown);
+  const isMuted = useAudioStore((state) => state.isMuted);
+  const toggleMute = useAudioStore((state) => state.toggleMute);
+  const syncRaceAudio = useAudioStore((state) => state.syncRaceAudio);
+  const seekToRaceLoopStart = useAudioStore((state) => state.seekToRaceLoopStart);
   const [selectedSector, setSelectedSector] = useState(1);
   const [confirmAction, setConfirmAction] = useState(null); // 'abort' | 'red_flag_finish' | null
   const [rightLogTab, setRightLogTab] = useState('radio'); // 'radio' | 'pit' | 'stewards'
@@ -101,6 +109,22 @@ export default function LiveRaceControl({
   const menuAnchorRef = useRef(null);
 
   const isTeamPrincipal = Boolean(managedTeam);
+  const isRaceControlSuspended = isTeamPrincipal && raceControlSuspendedRaces > 0;
+
+  useEffect(() => {
+    syncRaceAudio({
+      active: !liveRace.isFinished,
+      paused: Boolean(liveRace.isPaused),
+      safetyCar: liveRace.safetyCar,
+      inCountdown: startCountdown > 0,
+    });
+  }, [liveRace.isFinished, liveRace.isPaused, liveRace.safetyCar, startCountdown, syncRaceAudio]);
+
+  useEffect(() => {
+    return () => {
+      syncRaceAudio({ active: false, paused: true });
+    };
+  }, [syncRaceAudio]);
 
   useEffect(() => {
     if (!actionsMenuOpen) return undefined;
@@ -300,12 +324,28 @@ export default function LiveRaceControl({
           <button
             type="button"
             className="rm-btn rm-btn-outline rm-lr-top-btn"
-            onClick={tickLiveRace}
+            onClick={() => {
+              if (startCountdown > 0) {
+                skipStartCountdown();
+                seekToRaceLoopStart();
+              }
+              tickLiveRace();
+            }}
             aria-label="Majukan 1 Lap"
             title="Lewati / Majukan 1 Lap Langsung"
           >
             <Icon name="fast-forward" size={14} />
             <span>+1 Lap</span>
+          </button>
+
+          <button
+            type="button"
+            className="rm-lr-icon-btn"
+            onClick={toggleMute}
+            aria-label={isMuted ? 'Nyalakan Suara Balapan' : 'Bisukan Suara Balapan'}
+            title={isMuted ? 'Nyalakan Suara Balapan' : 'Bisukan Suara Balapan'}
+          >
+            <Icon name={isMuted ? 'volume-x' : 'volume-2'} size={16} />
           </button>
         </div>
 
@@ -437,6 +477,40 @@ export default function LiveRaceControl({
       </div>
 
       {/* 3. Critical Alert Banners */}
+      {startCountdown > 0 && (
+        <div className="rm-start-lights-banner" role="status" aria-live="polite">
+          <div className="rm-start-lights-left">
+            <div className="rm-start-lights-gantry" aria-hidden="true">
+              {[5, 4, 3, 2, 1].map((threshold, idx) => (
+                <span
+                  key={idx}
+                  className={`rm-start-light-pod ${startCountdown <= threshold ? 'is-lit' : ''}`}
+                />
+              ))}
+            </div>
+            <div className="rm-start-lights-text">
+              <strong>START COUNTDOWN • {startCountdown}s</strong>
+              <span>
+                {liveRace.isPaused
+                  ? 'Balapan dijeda — tekan Lanjutkan untuk meneruskan hitung mundur start.'
+                  : 'Semua mobil bersiap di grid — balapan dimulai saat lampu padam.'}
+              </span>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="rm-btn rm-btn-outline rm-btn-sm"
+            onClick={() => {
+              skipStartCountdown();
+              seekToRaceLoopStart();
+            }}
+          >
+            <Icon name="fast-forward" size={14} />
+            <span>Mulai Langsung</span>
+          </button>
+        </div>
+      )}
+
       {showBroadcastWarn && (
         <div className="rm-broadcast-warn" role="status">
           <Icon name="alert-triangle" size={16} className="rm-text-yellow" />
@@ -927,9 +1001,27 @@ export default function LiveRaceControl({
                   </div>
                 </div>
 
+                {isRaceControlSuspended && (
+                  <div
+                    style={{
+                      fontSize: '11px',
+                      fontWeight: 600,
+                      color: 'var(--clr-status-red)',
+                      background: 'rgba(239, 68, 68, 0.12)',
+                      border: '1px solid var(--clr-status-red)',
+                      borderRadius: 'var(--rm-radius-sharp)',
+                      padding: '6px 9px',
+                      marginBottom: '8px',
+                    }}
+                  >
+                    Race Control dibekukan Dewan Etik FIA ({raceControlSuspendedRaces} seri tersisa) — usulan bendera diblokir.
+                  </div>
+                )}
+
                 <div className="rm-lr-flag-grid">
                   <button
                     type="button"
+                    disabled={isRaceControlSuspended}
                     className={`rm-btn rm-btn-outline rm-flag-btn rm-flag-btn--green ${liveRace.safetyCar === 'Green Flag' ? 'active' : ''}`}
                     onClick={() => setSafetyCar('Green Flag')}
                     title="Lintasan bersih, balapan kecepatan penuh tanpa larangan overtake"
@@ -940,6 +1032,7 @@ export default function LiveRaceControl({
 
                   <button
                     type="button"
+                    disabled={isRaceControlSuspended}
                     className={`rm-btn rm-btn-outline rm-flag-btn rm-flag-btn--yellow ${liveRace.safetyCar === `Yellow Flag (Sector ${selectedSector})` ? 'active' : ''}`}
                     onClick={() => setSafetyCar(`Yellow Flag (Sector ${selectedSector})`)}
                     title={`Kibarkan bendera kuning di Sektor ${selectedSector}: pembalap dilarang menyalip di sektor ini`}
@@ -950,6 +1043,7 @@ export default function LiveRaceControl({
 
                   <button
                     type="button"
+                    disabled={isRaceControlSuspended}
                     className={`rm-btn rm-btn-outline rm-flag-btn rm-flag-btn--yellow ${liveRace.safetyCar === `Double Yellow (Sector ${selectedSector})` ? 'active' : ''}`}
                     onClick={() => setSafetyCar(`Double Yellow (Sector ${selectedSector})`)}
                     title={`Kibarkan bendera kuning ganda di Sektor ${selectedSector}: bahaya besar / evakuasi di lintasan!`}
@@ -960,6 +1054,7 @@ export default function LiveRaceControl({
 
                   <button
                     type="button"
+                    disabled={isRaceControlSuspended}
                     className={`rm-btn rm-btn-outline rm-flag-btn rm-flag-btn--yellow ${liveRace.safetyCar === 'Virtual Safety Car' ? 'active' : ''}`}
                     onClick={() => setSafetyCar('Virtual Safety Car')}
                     title="Virtual Safety Car: Kecepatan delta dibatasi di seluruh lintasan"
@@ -970,6 +1065,7 @@ export default function LiveRaceControl({
 
                   <button
                     type="button"
+                    disabled={isRaceControlSuspended}
                     className={`rm-btn rm-btn-outline rm-flag-btn rm-flag-btn--sc ${liveRace.safetyCar === 'Safety Car' ? 'active' : ''}`}
                     onClick={() => setSafetyCar('Safety Car')}
                     title="Full Safety Car: Mobil pemandu turun ke trek, barisan merapat konvoi"
@@ -980,6 +1076,7 @@ export default function LiveRaceControl({
 
                   <button
                     type="button"
+                    disabled={isRaceControlSuspended}
                     className="rm-btn rm-btn-danger rm-flag-btn"
                     onClick={() => setSafetyCar('Red Flag')}
                     title="Kibarkan Red Flag: Tangguhkan balapan seketika, seluruh mobil masuk pit lane"

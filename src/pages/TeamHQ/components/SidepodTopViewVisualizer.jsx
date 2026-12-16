@@ -69,6 +69,7 @@ export default function SidepodTopViewVisualizer({
   sidepodLevel = 80,
   allowance = 90,
   airflowMode = 'inwash',
+  teamColor = '#e10600',
 }) {
   const canvasRef = useRef(null);
   const stateRef = useRef({
@@ -76,6 +77,7 @@ export default function SidepodTopViewVisualizer({
     sidepodLevel,
     allowance,
     airflowMode,
+    teamColor,
   });
 
   useEffect(() => {
@@ -84,8 +86,9 @@ export default function SidepodTopViewVisualizer({
       sidepodLevel,
       allowance,
       airflowMode,
+      teamColor,
     };
-  }, [sidepodDesign, sidepodLevel, allowance, airflowMode]);
+  }, [sidepodDesign, sidepodLevel, allowance, airflowMode, teamColor]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -143,6 +146,165 @@ export default function SidepodTopViewVisualizer({
         ctx.lineTo(s.x + s.len, baseY + offset);
         ctx.stroke();
       }
+    };
+
+    const drawCarChassisTopView = (w, h, tel, mode, color) => {
+      const cx = w * 0.5;
+      const cy = h * 0.5;
+      const scale = Math.max(0.72, Math.min(1.08, w / 560));
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(scale, scale);
+
+      const accent = color || '#e10600';
+      const maxSpread = 18 + tel.norm * 58;
+
+      // 1. Underfloor / Floor Edge Wing Silhouette
+      const floorHalfW = Math.max(54, Math.min(82, maxSpread + 8));
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(86, -20);
+      ctx.lineTo(74, -floorHalfW);
+      ctx.lineTo(-108, -floorHalfW * 0.88);
+      ctx.lineTo(-124, -22);
+      ctx.lineTo(-124, 22);
+      ctx.lineTo(-108, floorHalfW * 0.88);
+      ctx.lineTo(74, floorHalfW);
+      ctx.lineTo(86, 20);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // 2. Suspension Wishbones (Front & Rear)
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 2;
+      for (const dir of [-1, 1]) {
+        // Front wishbones
+        ctx.beginPath();
+        ctx.moveTo(138, dir * 12);
+        ctx.lineTo(126, dir * 64);
+        ctx.moveTo(106, dir * 14);
+        ctx.lineTo(126, dir * 64);
+        // Rear wishbones
+        ctx.moveTo(-118, dir * 14);
+        ctx.lineTo(-132, dir * 66);
+        ctx.moveTo(-148, dir * 12);
+        ctx.lineTo(-132, dir * 66);
+        ctx.stroke();
+      }
+
+      // 3. Four Tyres (Front & Rear)
+      const drawTyre = (tx, ty, tw, th) => {
+        ctx.fillStyle = '#0f172a';
+        ctx.strokeStyle = '#475569';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(tx - tw / 2, ty - th / 2, tw, th, 4);
+        ctx.fill();
+        ctx.stroke();
+        // Subtle tyre compound stripe
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(tx - tw / 2 + 4, ty);
+        ctx.lineTo(tx + tw / 2 - 4, ty);
+        ctx.stroke();
+      };
+
+      for (const dir of [-1, 1]) {
+        drawTyre(126, dir * 68, 42, 20);
+        drawTyre(-132, dir * 70, 46, 23);
+      }
+
+      // 4. Front Wing & Endplates (Right)
+      ctx.fillStyle = '#1e293b';
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(192, -80);
+      ctx.lineTo(206, -72);
+      ctx.lineTo(206, 72);
+      ctx.lineTo(192, 80);
+      ctx.lineTo(172, 78);
+      ctx.lineTo(172, -78);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Front wing endplate fins
+      ctx.fillStyle = accent;
+      ctx.fillRect(172, -81, 32, 4);
+      ctx.fillRect(172, 77, 32, 4);
+
+      // 5. Rear Wing & Endplates (Left)
+      ctx.fillStyle = '#1e293b';
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(-194, -52, 26, 104, 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = accent;
+      ctx.fillRect(-195, -54, 28, 3.5);
+      ctx.fillRect(-195, 50.5, 28, 3.5);
+
+      // 6. Central Monocoque, Nosecone & Engine Cover Spine
+      ctx.fillStyle = '#1f2937';
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(204, 0);
+      ctx.quadraticCurveTo(188, -11, 140, -14);
+      ctx.lineTo(75, -18);
+      ctx.lineTo(-105, -16);
+      ctx.lineTo(-168, -8);
+      ctx.lineTo(-168, 8);
+      ctx.lineTo(-105, 16);
+      ctx.lineTo(75, 18);
+      ctx.lineTo(140, 14);
+      ctx.quadraticCurveTo(188, 11, 204, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // 7. Cockpit Opening, Driver Helmet & Halo
+      ctx.fillStyle = '#090d16';
+      ctx.beginPath();
+      ctx.ellipse(24, 0, 26, 11, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Driver helmet
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath();
+      ctx.arc(14, 0, 6.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = accent;
+      ctx.fillRect(15, -4, 4, 8);
+
+      // Halo Y-frame
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(52, 0);
+      ctx.lineTo(30, 0);
+      ctx.moveTo(32, 0);
+      ctx.quadraticCurveTo(14, -12, -4, -12);
+      ctx.moveTo(32, 0);
+      ctx.quadraticCurveTo(14, 12, -4, 12);
+      ctx.stroke();
+
+      // Engine cover spine stripe
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-10, 0);
+      ctx.lineTo(-162, 0);
+      ctx.stroke();
+
+      ctx.restore();
     };
 
     const drawSidepodsOnly = (w, h, tel, mode) => {
@@ -263,6 +425,7 @@ export default function SidepodTopViewVisualizer({
         );
         ctx.clearRect(0, 0, w, h);
         drawStreaks(w, h, tel, s.airflowMode);
+        drawCarChassisTopView(w, h, tel, s.sidepodDesign, s.teamColor);
         drawSidepodsOnly(w, h, tel, s.sidepodDesign);
       }
       rafId = window.requestAnimationFrame(frame);

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useRaceManagerStore } from '../../store/useRaceManagerStore.js';
+import { useAudioStore } from '../../store/useAudioStore.js';
 import Icon from '../../components/common/Icon.jsx';
 import ConfirmModal from '../../components/common/ConfirmModal.jsx';
 
@@ -11,6 +12,14 @@ export default function SettingsPage() {
       commissionerName: state.commissionerName,
       updateProfile: state.updateProfile,
       resetGame: state.resetGame,
+    }))
+  );
+  const { isMuted, raceVolume, toggleMute, setRaceVolume } = useAudioStore(
+    useShallow((state) => ({
+      isMuted: state.isMuted,
+      raceVolume: state.raceVolume,
+      toggleMute: state.toggleMute,
+      setRaceVolume: state.setRaceVolume,
     }))
   );
   const [leagueInput, setLeagueInput] = useState(leagueName);
@@ -162,6 +171,40 @@ export default function SettingsPage() {
                   <span>Install Aplikasi</span>
                 </button>
               )}
+            </div>
+
+            <div style={{ borderTop: '1px solid var(--clr-border-subtle)', paddingTop: '14px' }}>
+              <div style={{ fontWeight: 700, fontSize: '13px', marginBottom: '4px', color: 'var(--clr-heading)' }}>
+                Audio Live Race
+              </div>
+              <div style={{ fontSize: '12px', color: 'var(--clr-text-muted)', marginBottom: '10px', lineHeight: '1.5' }}>
+                Atur volume suara mesin &amp; atmosfer lintasan saat balapan berlangsung.
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  onClick={toggleMute}
+                  className="rm-btn rm-btn-outline"
+                  aria-label={isMuted ? 'Nyalakan Suara' : 'Bisukan Suara'}
+                >
+                  <Icon name={isMuted ? 'volume-x' : 'volume-2'} size={14} />
+                  <span>{isMuted ? 'Muted' : 'Aktif'}</span>
+                </button>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', color: 'var(--clr-text-secondary)', flex: 1, minWidth: '160px' }}>
+                  <span>Volume</span>
+                  <input
+                    type="range"
+                    min="0"
+                    max="100"
+                    value={Math.round((isMuted ? 0 : raceVolume) * 100)}
+                    onChange={(e) => setRaceVolume(Number(e.target.value) / 100)}
+                    style={{ flex: 1, accentColor: 'var(--clr-red, #e10600)' }}
+                  />
+                  <span style={{ minWidth: '34px', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
+                    {Math.round((isMuted ? 0 : raceVolume) * 100)}%
+                  </span>
+                </label>
+              </div>
             </div>
 
             <div style={{ borderTop: '1px solid var(--clr-border-subtle)', paddingTop: '14px' }}>

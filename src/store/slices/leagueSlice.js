@@ -30,9 +30,26 @@ import {
 } from '../../engine/driverMarketEngine.js';
 import { useRaceTimerStore } from '../useRaceTimerStore.js';
 import {
+  clampPoliticalCapital,
+  clampHostility,
+  FRIVOLOUS_PROTEST_PC_PENALTY,
+  FRIVOLOUS_PROTEST_REP_PENALTY,
+  FRIVOLOUS_PROTEST_HOSTILITY_GAIN,
+  INITIAL_POLITICAL_CAPITAL,
+} from '../../engine/politicsEngine.js';
+import {
   generateSafeFiaSeasonUpdate,
+  hasPlayerWonConstructorChampionship,
   isRegulationPackageSafe,
+  buildCustomTeam,
+  applyPendingNextSeasonDesigns,
 } from '../../engine/teamPrincipalEngine.js';
+import {
+  INITIAL_TEAM_PRINCIPAL_STATE,
+  INITIAL_TEAM_SCOPE_STATE,
+  appendTeamTransaction,
+  patchTeamPrincipalTeamState,
+} from './teamPrincipalSlice.js';
 import { resolveOpenScrutineeringIssuesByFia } from '../../engine/scrutineeringEngine.js';
 
 export const createLeagueSlice = (set, get) => ({
@@ -210,7 +227,15 @@ export const createLeagueSlice = (set, get) => ({
   },
 
   updateCharacteristic: (key, value) => {
-    set((state) => ({ characteristics: { ...state.characteristics, [key]: value } }));
+    const nextValue =
+      key === 'safetyStandard' ? 'FIA Grade 1 Halo & Titanium Cell' : value;
+    set((state) => ({
+      characteristics: {
+        ...state.characteristics,
+        [key]: nextValue,
+        safetyStandard: 'FIA Grade 1 Halo & Titanium Cell',
+      },
+    }));
   },
 
   resolveIssue: (issueId, decisionType) => {
@@ -325,23 +350,50 @@ export const createLeagueSlice = (set, get) => ({
       return { ok: false, resolvedCount: 0 };
     }
 
-    const nextTpState =
-      fiaScrut.managedTeamFineTxs.length > 0 && state.teamPrincipalState
-        ? {
-            ...state.teamPrincipalState,
-            teamTransactions: [
-              ...fiaScrut.managedTeamFineTxs,
-              ...(state.teamPrincipalState.teamTransactions || []),
-            ].slice(0, 40),
-          }
+    let nextTpState =
+      fiaScrut.managedTeamFineTxs.length > 0 && state.teamPrincipalState && state.managedTeamId
+        ? appendTeamTransaction(
+            state.teamPrincipalState,
+            state.managedTeamId,
+            fiaScrut.managedTeamFineTxs
+          )
         : state.teamPrincipalState;
+
+    let nextRep = Math.max(10, Math.min(100, (state.reputation ?? 80) + fiaScrut.repDelta));
+    const extraNews = [];
+
+    if (fiaScrut.frivolousProtests?.length > 0 && nextTpState) {
+      let nextPc = nextTpState.politicalCapital ?? INITIAL_POLITICAL_CAPITAL;
+      const nextHostilityMap = { ...(nextTpState.rivalHostility || {}) };
+      fiaScrut.frivolousProtests.forEach((fp) => {
+        nextPc = clampPoliticalCapital(nextPc - FRIVOLOUS_PROTEST_PC_PENALTY);
+        if (fp.rivalTeamId) {
+          nextHostilityMap[fp.rivalTeamId] = clampHostility(
+            (nextHostilityMap[fp.rivalTeamId] || 0) + FRIVOLOUS_PROTEST_HOSTILITY_GAIN
+          );
+        }
+        nextRep = Math.max(10, Math.min(100, nextRep + FRIVOLOUS_PROTEST_REP_PENALTY));
+        extraNews.push({
+          id: `news_friv_${week}_${fp.issueId}`,
+          week,
+          headline: `PROTES DITOLAK: PENALTI POLITIK ATAS KLAIM VS ${fp.rivalTeamName.toUpperCase()}`,
+          category: 'Kontroversi',
+          content: `Protes dinilai frivolous (-${FRIVOLOUS_PROTEST_PC_PENALTY} Modal Politik, Reputasi ${FRIVOLOUS_PROTEST_REP_PENALTY}%, Hostilitas ${fp.rivalTeamName} +${FRIVOLOUS_PROTEST_HOSTILITY_GAIN}).`,
+        });
+      });
+      nextTpState = {
+        ...nextTpState,
+        politicalCapital: nextPc,
+        rivalHostility: nextHostilityMap,
+      };
+    }
 
     set({
       issues: fiaScrut.issues,
       teams: fiaScrut.teams,
       constructorStandings: fiaScrut.constructorStandings,
       funds: (state.funds ?? 0) + fiaScrut.leagueFineRevenue,
-      reputation: Math.max(10, Math.min(100, (state.reputation ?? 80) + fiaScrut.repDelta)),
+      reputation: nextRep,
       finances: {
         ...state.finances,
         recentTransactions: [
@@ -350,7 +402,7 @@ export const createLeagueSlice = (set, get) => ({
         ],
       },
       teamPrincipalState: nextTpState,
-      newsFeed: [...fiaScrut.newsItems, ...(state.newsFeed || [])],
+      newsFeed: [...extraNews, ...fiaScrut.newsItems, ...(state.newsFeed || [])],
     });
 
     return { ok: true, resolvedCount: fiaScrut.resolvedCount };
@@ -386,14 +438,12 @@ export const createLeagueSlice = (set, get) => ({
       content: `Setelah mengakuisisi ${team.name} senilai $${(team.askingPrice / 1_000_000).toFixed(0)}M, bos liga kini merangkap sebagai Team Principal. Markas Team HQ telah dibuka.`,
     };
 
-    const currentTp = state.teamPrincipalState || {
-      integritySuspicion: 0,
-      raceControlSuspendedRaces: 0,
-      rdQueue: [],
-      rdHistory: [],
-      teamTransactions: [],
-      lastRaceSummary: null,
-    };
+    const currentTp = state.teamPrincipalState || { ...INITIAL_TEAM_PRINCIPAL_STATE };
+    const nextTp = appendTeamTransaction(
+      patchTeamPrincipalTeamState(currentTp, teamId, { ...INITIAL_TEAM_SCOPE_STATE }),
+      teamId,
+      takeoverTx
+    );
 
     set({
       funds: state.funds - team.askingPrice,
@@ -413,13 +463,146 @@ export const createLeagueSlice = (set, get) => ({
             }
           : t
       ),
-      teamPrincipalState: {
-        ...currentTp,
-        teamTransactions: [takeoverTx, ...(currentTp.teamTransactions || [])].slice(0, 40),
-      },
+      teamPrincipalState: nextTp,
       newsFeed: [takeoverNews, ...(state.newsFeed || [])],
     });
     return true;
+  },
+
+  foundCustomTeam: ({
+    name,
+    country = 'Indonesia',
+    color = '#38BDF8',
+    budgetTier = 'standard',
+    activateOnGrid = true,
+  } = {}) => {
+    const state = get();
+    const cleanName = typeof name === 'string' ? name.trim() : '';
+    const duplicate = (state.teams || []).some(
+      (t) => t && String(t.name || '').trim().toLowerCase() === cleanName.toLowerCase()
+    );
+    if (duplicate) {
+      return { ok: false, reason: `Nama tim "${cleanName}" sudah terdaftar di liga.` };
+    }
+
+    const activeCount = (state.teams || []).filter((t) => t && t.licenseActive).length;
+    const canActivate = Boolean(activateOnGrid) && activeCount < MAX_ACTIVE_GRID_TEAMS;
+
+    const built = buildCustomTeam({
+      name: cleanName,
+      country,
+      color,
+      budgetTier,
+      ownerName: state.commissionerName,
+      licenseActive: canActivate,
+      currentRace: state.racesCompleted || 0,
+    });
+    if (!built.ok) return built;
+
+    if ((state.funds || 0) < built.totalCost) {
+      return {
+        ok: false,
+        reason: `Kas Asosiasi tidak cukup (butuh $${(built.totalCost / 1_000_000).toFixed(0)}M).`,
+      };
+    }
+
+    let finalTeam = built.team;
+    let nextFreeAgents = state.freeAgents || [];
+    let nextConstructorStandings = [...(state.constructorStandings || [])];
+    let nextDriverStandings = [...(state.driverStandings || [])];
+
+    if (canActivate) {
+      const signedRes = ensureTeamHasTwoDrivers(finalTeam, nextFreeAgents);
+      finalTeam = signedRes.updatedTeam;
+      nextFreeAgents = signedRes.remainingFreeAgents;
+
+      if (!nextConstructorStandings.some((c) => c.teamId === finalTeam.id)) {
+        nextConstructorStandings.push({
+          teamId: finalTeam.id,
+          teamName: finalTeam.name,
+          color: finalTeam.color,
+          points: 0,
+          wins: 0,
+          podiums: 0,
+        });
+      }
+      (finalTeam.drivers || []).forEach((d) => {
+        if (!nextDriverStandings.some((ds) => ds.driverId === d.id)) {
+          nextDriverStandings.push({
+            driverId: d.id,
+            driverName: d.name,
+            teamId: finalTeam.id,
+            teamName: finalTeam.name,
+            teamColor: finalTeam.color,
+            points: 0,
+            wins: 0,
+            podiums: 0,
+            fastestLaps: 0,
+          });
+        }
+      });
+    }
+
+    const week = (state.racesCompleted || 0) + 1;
+    const leagueTx = {
+      id: `tx_found_team_${Date.now()}`,
+      label: `Pendirian Tim Baru (Privateer): ${finalTeam.name}`,
+      amount: built.totalCost,
+      type: 'expense',
+      week,
+    };
+
+    const teamCapitalTx = {
+      id: `tx_tp_capital_${Date.now()}`,
+      label: `Modal Awal Pendirian Tim (${finalTeam.name})`,
+      amount: built.initialBudget,
+      type: 'income',
+      week,
+    };
+
+    const driverSummary =
+      canActivate && (finalTeam.drivers || []).length > 0
+        ? ` Lineup perdana: ${finalTeam.drivers.map((d) => d.name).join(' & ')}.`
+        : ' Tim masuk daftar cadangan karena grid penuh.';
+
+    const newsItem = {
+      id: `news_found_team_${Date.now()}`,
+      week,
+      headline: `TIM BARU RESMI BERDIRI: ${finalTeam.name.toUpperCase()} MASUK PADDOCK (PRIVATEER)!`,
+      category: 'Teams',
+      content: `${state.commissionerName} mendirikan tim baru ${finalTeam.name} (${finalTeam.country}) berstatus Privateer dengan modal operasional $${(
+        built.initialBudget / 1_000_000
+      ).toFixed(0)}M.${driverSummary}`,
+    };
+
+    const currentTp = state.teamPrincipalState || { ...INITIAL_TEAM_PRINCIPAL_STATE };
+    const nextTp = appendTeamTransaction(
+      patchTeamPrincipalTeamState(currentTp, finalTeam.id, { ...INITIAL_TEAM_SCOPE_STATE }),
+      finalTeam.id,
+      teamCapitalTx
+    );
+
+    set({
+      funds: (state.funds || 0) - built.totalCost,
+      managedTeamId: finalTeam.id,
+      teams: [...(state.teams || []), finalTeam],
+      freeAgents: nextFreeAgents,
+      constructorStandings: nextConstructorStandings,
+      driverStandings: nextDriverStandings,
+      finances: {
+        ...state.finances,
+        recentTransactions: [leagueTx, ...(state.finances?.recentTransactions || [])],
+      },
+      teamPrincipalState: nextTp,
+      newsFeed: [newsItem, ...(state.newsFeed || [])],
+    });
+
+    return {
+      ok: true,
+      team: finalTeam,
+      totalCost: built.totalCost,
+      activatedOnGrid: canActivate,
+    };
   },
 
   sellTeam: (teamId) => {
@@ -456,14 +639,9 @@ export const createLeagueSlice = (set, get) => ({
         ? updatedTeams.find((t) => t.isOwnedByPlayer)?.id || null
         : state.managedTeamId;
 
-    const currentTp = state.teamPrincipalState || {
-      integritySuspicion: 0,
-      raceControlSuspendedRaces: 0,
-      rdQueue: [],
-      rdHistory: [],
-      teamTransactions: [],
-      lastRaceSummary: null,
-    };
+    const currentTp = state.teamPrincipalState || { ...INITIAL_TEAM_PRINCIPAL_STATE };
+    const nextTeamStateByTeam = { ...(currentTp.teamStateByTeam || {}) };
+    delete nextTeamStateByTeam[teamId];
 
     set({
       funds: state.funds + val,
@@ -477,6 +655,7 @@ export const createLeagueSlice = (set, get) => ({
         ...currentTp,
         rdQueue: (currentTp.rdQueue || []).filter((p) => p.teamId !== teamId),
         activeSponsors: (currentTp.activeSponsors || []).filter((s) => s.teamId !== teamId),
+        teamStateByTeam: nextTeamStateByTeam,
       },
     });
     return true;
@@ -965,9 +1144,15 @@ export const createLeagueSlice = (set, get) => ({
 
     const activeNextTeams = marketResult.teams.filter((t) => t.licenseActive);
 
-    const safeRegResult = state.managedTeamId
-      ? generateSafeFiaSeasonUpdate(state.regulations, state.characteristics)
-      : null;
+    const playerWonConstructor = hasPlayerWonConstructorChampionship({
+      teams: state.teams,
+      managedTeamId: state.managedTeamId,
+      championshipHistory: [historyEntry, ...(state.championshipHistory || [])],
+    });
+    const safeRegResult =
+      state.managedTeamId && playerWonConstructor
+        ? generateSafeFiaSeasonUpdate(state.regulations, state.characteristics)
+        : null;
     const nextSeasonRegs = safeRegResult ? safeRegResult.nextRegulations : state.regulations;
     const fiaRegNews =
       safeRegResult && safeRegResult.changed
@@ -984,6 +1169,24 @@ export const createLeagueSlice = (set, get) => ({
 
     const contractNews = [];
     const currentTp = state.teamPrincipalState;
+    const pendingRegChanges = currentTp?.pendingRegulationChanges || [];
+    let finalNextSeasonRegs = nextSeasonRegs;
+    if (pendingRegChanges.length > 0) {
+      const mergedPending = pendingRegChanges.reduce(
+        (acc, item) => (item?.patch ? { ...acc, ...item.patch } : acc),
+        {}
+      );
+      finalNextSeasonRegs = { ...nextSeasonRegs, ...mergedPending };
+      fiaRegNews.push({
+        id: 'news_pending_reg_applied_' + Date.now(),
+        week: state.racesCompleted + 1,
+        headline: `PERUBAHAN REGULASI BESAR BERLAKU MUSIM ${nextSeason}!`,
+        category: 'Regulasi',
+        content: `Paket regulasi hasil voting musim lalu resmi diberlakukan: ${pendingRegChanges
+          .map((p) => p.label)
+          .join(', ')}.`,
+      });
+    }
     const nextSponsors = (currentTp?.activeSponsors || []).reduce((acc, sp) => {
       if (sp.contractUnit === 'season') {
         const nextRem = (sp.seasonsRemaining ?? 1) - 1;
@@ -1007,7 +1210,8 @@ export const createLeagueSlice = (set, get) => ({
     }, []);
 
     let expiredPartDepts = 0;
-    const nextSeasonTeams = marketResult.teams.map((team) => {
+    const nextSeasonTeams = marketResult.teams.map((rawTeam) => {
+      const { updatedTeam: team } = applyPendingNextSeasonDesigns(rawTeam, finalNextSeasonRegs);
       if (!team.partSuppliers) return team;
       const keptSuppliers = {};
       Object.entries(team.partSuppliers).forEach(([dept, sup]) => {
@@ -1035,10 +1239,10 @@ export const createLeagueSlice = (set, get) => ({
       calendar: nextCalendar,
       currentRoundIndex: 0,
       seasonFinished: false,
-      regulations: nextSeasonRegs,
+      regulations: finalNextSeasonRegs,
       teams: nextSeasonTeams,
       teamPrincipalState: currentTp
-        ? { ...currentTp, activeSponsors: nextSponsors }
+        ? { ...currentTp, activeSponsors: nextSponsors, pendingRegulationChanges: [] }
         : currentTp,
       freeAgents: marketResult.freeAgents,
       transferHistory: [...marketResult.transfers, ...(state.transferHistory || [])].slice(0, 40),

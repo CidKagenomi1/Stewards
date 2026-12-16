@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useShallow } from 'zustand/react/shallow';
 import { useRaceManagerStore } from '../../store/useRaceManagerStore.js';
@@ -43,6 +43,8 @@ export default function StandingsPage() {
   const [activeTab, setActiveTab] = useState('drivers');
   const [selectedRoundModal, setSelectedRoundModal] = useState(null);
   const [selectedSeasonArchive, setSelectedSeasonArchive] = useState(null);
+  const [driverSortKey, setDriverSortKey] = useState('points');
+  const [driverSortDir, setDriverSortDir] = useState('desc');
 
   const completedRounds = calendar.filter((r) => r.status === 'completed').length;
   const totalRounds = calendar.length || 10;
@@ -51,6 +53,85 @@ export default function StandingsPage() {
   const topConstructor = constructorStandings[0];
   const driverLeaderPoints = topDriver?.points || 0;
   const constructorLeaderPoints = topConstructor?.points || 0;
+
+  const officialDriverRankMap = useMemo(() => {
+    const map = new Map();
+    driverStandings.forEach((d, idx) => {
+      map.set(d.driverId, idx + 1);
+    });
+    return map;
+  }, [driverStandings]);
+
+  const gpResultsByRound = useMemo(() => {
+    const byRound = new Map();
+    calendar.forEach((roundEntry) => {
+      const classification = roundEntry?.raceSummary?.classification;
+      const driverMap = new Map();
+      if (roundEntry?.status === 'completed' && Array.isArray(classification)) {
+        classification.forEach((entry) => {
+          if (entry?.driverId) {
+            driverMap.set(entry.driverId, entry);
+          }
+        });
+      }
+      byRound.set(roundEntry.round, driverMap);
+    });
+    return byRound;
+  }, [calendar]);
+
+  const completedCalendarRounds = useMemo(
+    () => calendar.filter((r) => r.status === 'completed'),
+    [calendar]
+  );
+
+  const handleDriverSort = (nextKey) => {
+    if (driverSortKey === nextKey) {
+      setDriverSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+      return;
+    }
+    setDriverSortKey(nextKey);
+    const defaultAsc = nextKey === 'name' || nextKey.startsWith('gp:');
+    setDriverSortDir(defaultAsc ? 'asc' : 'desc');
+  };
+
+  const sortedDriverStandings = useMemo(() => {
+    const list = [...driverStandings];
+    if (driverSortKey === 'points' && driverSortDir === 'desc') {
+      return list;
+    }
+
+    const dirMultiplier = driverSortDir === 'asc' ? 1 : -1;
+
+    list.sort((a, b) => {
+      if (driverSortKey === 'name') {
+        const cmp = String(a.name || '').localeCompare(String(b.name || ''));
+        if (cmp !== 0) return cmp * dirMultiplier;
+      } else if (driverSortKey.startsWith('gp:')) {
+        const roundNum = Number(driverSortKey.slice(3));
+        const roundMap = gpResultsByRound.get(roundNum);
+        const resA = roundMap?.get(a.driverId);
+        const resB = roundMap?.get(b.driverId);
+
+        if (!resA && !resB) {
+          return (officialDriverRankMap.get(a.driverId) || 999) - (officialDriverRankMap.get(b.driverId) || 999);
+        }
+        if (!resA) return 1;
+        if (!resB) return -1;
+
+        const scoreA = resA.dnf ? 998 : (resA.position ?? 997);
+        const scoreB = resB.dnf ? 998 : (resB.position ?? 997);
+        if (scoreA !== scoreB) return (scoreA - scoreB) * dirMultiplier;
+      } else {
+        const valA = Number(a[driverSortKey] ?? 0);
+        const valB = Number(b[driverSortKey] ?? 0);
+        if (valA !== valB) return (valA - valB) * dirMultiplier;
+      }
+
+      return (officialDriverRankMap.get(a.driverId) || 999) - (officialDriverRankMap.get(b.driverId) || 999);
+    });
+
+    return list;
+  }, [driverStandings, driverSortKey, driverSortDir, gpResultsByRound, officialDriverRankMap]);
 
   return (
     <div className="animate-fadeIn">
@@ -196,7 +277,7 @@ export default function StandingsPage() {
       </div>
 
       {/* Tabs */}
-      <div className="rm-tabs-bar" role="tablist" aria-label="Kategori klasemen dan kalender">
+      <div className="rm-tabs-bar rm-tabs-bar--wrap-mobile" role="tablist" aria-label="Kategori klasemen dan kalender">
         {TABS.map((tab) => (
           <button
             key={tab.id}
@@ -227,25 +308,204 @@ export default function StandingsPage() {
             <span className="rm-tag rm-tag-info">{driverStandings.length} Pembalap Terdaftar</span>
           </div>
 
+          <div className="rm-standings-toolbar">
+            <div className="rm-standings-sort-group">
+              <label htmlFor="driver-standings-sort" className="rm-standings-sort-label">
+                Urutkan:
+              </label>
+              <select
+                id="driver-standings-sort"
+                className="rm-select rm-standings-sort-select"
+                value={driverSortKey}
+                onChange={(e) => handleDriverSort(e.target.value)}
+              >
+                <option value="points">Klasemen Resmi (Poin)</option>
+                <option value="wins">Jumlah Menang</option>
+                <option value="podiums">Jumlah Podium</option>
+                <option value="fastestLaps">Fastest Lap</option>
+                <option value="dnfs">DNF</option>
+                <option value="races">Jumlah Seri</option>
+                <option value="name">Nama Pembalap (A-Z)</option>
+                {completedCalendarRounds.map((r) => (
+                  <option key={r.round} value={`gp:${r.round}`}>
+                    Hasil GP R{r.round} — {r.country || r.circuitName}
+                  </option>
+                ))}
+              </select>
+
+              <button
+                type="button"
+                className="rm-btn rm-btn-outline rm-btn-sm"
+                onClick={() => setDriverSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'))}
+                title="Ubah arah urutan"
+                aria-label="Ubah arah urutan"
+              >
+                <span>{driverSortDir === 'asc' ? '▲ Naik' : '▼ Turun'}</span>
+              </button>
+
+              {(driverSortKey !== 'points' || driverSortDir !== 'desc') && (
+                <button
+                  type="button"
+                  className="rm-btn rm-btn-outline rm-btn-sm"
+                  onClick={() => {
+                    setDriverSortKey('points');
+                    setDriverSortDir('desc');
+                  }}
+                >
+                  Reset
+                </button>
+              )}
+            </div>
+
+            <div className="rm-standings-legend">
+              <span className="rm-gp-legend-item"><i className="rm-gp-cell rm-gp-cell--p1">1</i> P1</span>
+              <span className="rm-gp-legend-item"><i className="rm-gp-cell rm-gp-cell--p2">2</i> P2</span>
+              <span className="rm-gp-legend-item"><i className="rm-gp-cell rm-gp-cell--p3">3</i> P3</span>
+              <span className="rm-gp-legend-item"><i className="rm-gp-cell rm-gp-cell--pts">5</i> Poin</span>
+              <span className="rm-gp-legend-item"><i className="rm-gp-cell rm-gp-cell--dnf">DNF</i> Gagal Finis</span>
+            </div>
+          </div>
+
           <div className="rm-table-scroll">
             <table className="rm-standings-table">
               <thead>
                 <tr>
-                  <th>POS</th>
-                  <th>PEMBALAP</th>
+                  <th>
+                    <button
+                      type="button"
+                      className={`rm-th-sort-btn ${driverSortKey === 'points' ? 'is-active' : ''}`}
+                      onClick={() => handleDriverSort('points')}
+                      title="Urutkan berdasarkan posisi klasemen"
+                    >
+                      <span>POS</span>
+                      {driverSortKey === 'points' && (
+                        <span className="rm-sort-arrow">{driverSortDir === 'asc' ? '▲' : '▼'}</span>
+                      )}
+                    </button>
+                  </th>
+                  <th>
+                    <button
+                      type="button"
+                      className={`rm-th-sort-btn ${driverSortKey === 'name' ? 'is-active' : ''}`}
+                      onClick={() => handleDriverSort('name')}
+                      title="Urutkan berdasarkan nama pembalap"
+                    >
+                      <span>PEMBALAP</span>
+                      {driverSortKey === 'name' && (
+                        <span className="rm-sort-arrow">{driverSortDir === 'asc' ? '▲' : '▼'}</span>
+                      )}
+                    </button>
+                  </th>
                   <th className="rm-col-hide-mobile">KONSTRUKTOR</th>
-                  <th className="rm-col-num rm-col-hide-xs">SERI</th>
-                  <th className="rm-col-num rm-col-hide-xs">MENANG</th>
-                  <th className="rm-col-num rm-col-hide-xs">PODIUM</th>
-                  <th className="rm-col-num rm-col-hide-mobile">FL</th>
-                  <th className="rm-col-num rm-col-hide-mobile">DNF</th>
+                  <th className="rm-col-num rm-col-hide-xs">
+                    <button
+                      type="button"
+                      className={`rm-th-sort-btn rm-th-sort-btn--num ${driverSortKey === 'races' ? 'is-active' : ''}`}
+                      onClick={() => handleDriverSort('races')}
+                    >
+                      <span>SERI</span>
+                      {driverSortKey === 'races' && (
+                        <span className="rm-sort-arrow">{driverSortDir === 'asc' ? '▲' : '▼'}</span>
+                      )}
+                    </button>
+                  </th>
+                  <th className="rm-col-num rm-col-hide-xs">
+                    <button
+                      type="button"
+                      className={`rm-th-sort-btn rm-th-sort-btn--num ${driverSortKey === 'wins' ? 'is-active' : ''}`}
+                      onClick={() => handleDriverSort('wins')}
+                    >
+                      <span>MENANG</span>
+                      {driverSortKey === 'wins' && (
+                        <span className="rm-sort-arrow">{driverSortDir === 'asc' ? '▲' : '▼'}</span>
+                      )}
+                    </button>
+                  </th>
+                  <th className="rm-col-num rm-col-hide-xs">
+                    <button
+                      type="button"
+                      className={`rm-th-sort-btn rm-th-sort-btn--num ${driverSortKey === 'podiums' ? 'is-active' : ''}`}
+                      onClick={() => handleDriverSort('podiums')}
+                    >
+                      <span>PODIUM</span>
+                      {driverSortKey === 'podiums' && (
+                        <span className="rm-sort-arrow">{driverSortDir === 'asc' ? '▲' : '▼'}</span>
+                      )}
+                    </button>
+                  </th>
+                  <th className="rm-col-num rm-col-hide-mobile">
+                    <button
+                      type="button"
+                      className={`rm-th-sort-btn rm-th-sort-btn--num ${driverSortKey === 'fastestLaps' ? 'is-active' : ''}`}
+                      onClick={() => handleDriverSort('fastestLaps')}
+                    >
+                      <span>FL</span>
+                      {driverSortKey === 'fastestLaps' && (
+                        <span className="rm-sort-arrow">{driverSortDir === 'asc' ? '▲' : '▼'}</span>
+                      )}
+                    </button>
+                  </th>
+                  <th className="rm-col-num rm-col-hide-mobile">
+                    <button
+                      type="button"
+                      className={`rm-th-sort-btn rm-th-sort-btn--num ${driverSortKey === 'dnfs' ? 'is-active' : ''}`}
+                      onClick={() => handleDriverSort('dnfs')}
+                    >
+                      <span>DNF</span>
+                      {driverSortKey === 'dnfs' && (
+                        <span className="rm-sort-arrow">{driverSortDir === 'asc' ? '▲' : '▼'}</span>
+                      )}
+                    </button>
+                  </th>
+                  {calendar.map((roundEntry) => {
+                    const gpKey = `gp:${roundEntry.round}`;
+                    const isCompleted = roundEntry.status === 'completed';
+                    const isSorted = driverSortKey === gpKey;
+                    return (
+                      <th key={`gp-head-${roundEntry.round}`} className="rm-col-gp">
+                        {isCompleted ? (
+                          <button
+                            type="button"
+                            className={`rm-th-sort-btn rm-th-sort-btn--gp ${isSorted ? 'is-active' : ''}`}
+                            onClick={() => handleDriverSort(gpKey)}
+                            title={`Urutkan berdasarkan hasil GP Seri ${roundEntry.round} (${roundEntry.circuitName})`}
+                          >
+                            <span>R{roundEntry.round}</span>
+                            <span className="rm-gp-head-flag">{roundEntry.flag}</span>
+                            {isSorted && (
+                              <span className="rm-sort-arrow">{driverSortDir === 'asc' ? '▲' : '▼'}</span>
+                            )}
+                          </button>
+                        ) : (
+                          <div
+                            className="rm-gp-head-upcoming"
+                            title={`Seri ${roundEntry.round}: ${roundEntry.circuitName} (Belum digelar)`}
+                          >
+                            <span>R{roundEntry.round}</span>
+                            <span className="rm-gp-head-flag">{roundEntry.flag}</span>
+                          </div>
+                        )}
+                      </th>
+                    );
+                  })}
                   <th className="rm-col-num">GAP</th>
-                  <th className="rm-col-num">POIN</th>
+                  <th className="rm-col-num">
+                    <button
+                      type="button"
+                      className={`rm-th-sort-btn rm-th-sort-btn--num ${driverSortKey === 'points' ? 'is-active' : ''}`}
+                      onClick={() => handleDriverSort('points')}
+                    >
+                      <span>POIN</span>
+                      {driverSortKey === 'points' && (
+                        <span className="rm-sort-arrow">{driverSortDir === 'asc' ? '▲' : '▼'}</span>
+                      )}
+                    </button>
+                  </th>
                 </tr>
               </thead>
               <tbody>
-                {driverStandings.map((driver, idx) => {
-                  const pos = idx + 1;
+                {sortedDriverStandings.map((driver) => {
+                  const pos = officialDriverRankMap.get(driver.driverId) || 1;
                   const gap = pos === 1 ? 0 : driverLeaderPoints - driver.points;
                   return (
                     <tr key={driver.driverId} className={pos === 1 && driver.points > 0 ? 'rm-row-leader' : ''}>
@@ -274,6 +534,46 @@ export default function StandingsPage() {
                         <span className={driver.fastestLaps > 0 ? 'rm-text-purple' : ''}>{driver.fastestLaps}</span>
                       </td>
                       <td className="rm-col-num rm-col-hide-mobile">{driver.dnfs}</td>
+                      {calendar.map((roundEntry) => {
+                        const result = gpResultsByRound.get(roundEntry.round)?.get(driver.driverId);
+                        if (roundEntry.status !== 'completed') {
+                          return (
+                            <td key={`gp-cell-${roundEntry.round}-${driver.driverId}`} className="rm-col-gp">
+                              <span className="rm-gp-cell rm-gp-cell--upcoming" title="Belum digelar">·</span>
+                            </td>
+                          );
+                        }
+                        if (!result) {
+                          return (
+                            <td key={`gp-cell-${roundEntry.round}-${driver.driverId}`} className="rm-col-gp">
+                              <span className="rm-gp-cell rm-gp-cell--empty" title="Tidak berpartisipasi">—</span>
+                            </td>
+                          );
+                        }
+                        let cellClass = 'rm-gp-cell';
+                        if (result.dnf) cellClass += ' rm-gp-cell--dnf';
+                        else if (result.position === 1) cellClass += ' rm-gp-cell--p1';
+                        else if (result.position === 2) cellClass += ' rm-gp-cell--p2';
+                        else if (result.position === 3) cellClass += ' rm-gp-cell--p3';
+                        else if (result.totalPoints > 0) cellClass += ' rm-gp-cell--pts';
+
+                        if (result.isFastestLap && !result.dnf) {
+                          cellClass += ' rm-gp-cell--fl';
+                        }
+
+                        const label = result.dnf ? 'DNF' : result.position ?? '—';
+                        const titleText = result.dnf
+                          ? `Seri ${roundEntry.round} (${roundEntry.circuitName}): DNF${result.dnfReason ? ` — ${result.dnfReason}` : ''}`
+                          : `Seri ${roundEntry.round} (${roundEntry.circuitName}): P${result.position} • ${result.totalPoints} pts${result.isFastestLap ? ' (Fastest Lap)' : ''}`;
+
+                        return (
+                          <td key={`gp-cell-${roundEntry.round}-${driver.driverId}`} className="rm-col-gp">
+                            <span className={cellClass} title={titleText}>
+                              {label}
+                            </span>
+                          </td>
+                        );
+                      })}
                       <td className="rm-col-num rm-standings-gap">
                         {driverLeaderPoints === 0 || pos === 1 ? '—' : `-${gap}`}
                       </td>

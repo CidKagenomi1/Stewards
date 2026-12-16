@@ -19,6 +19,7 @@ import {
 import {
   calculateRaceClassificationPoints,
   applyRaceResultToStandings,
+  sortConstructorStandings,
   getRealisticLapCount,
 } from '../../engine/championshipEngine.js';
 import {
@@ -40,6 +41,11 @@ import {
   fastForwardRaceToFinish,
 } from '../../engine/weekendEngine.js';
 import {
+  evaluatePostRaceDriverDynamics,
+  applyUpgradeAdaptationToDrivers,
+  TRAINING_PROGRAMS,
+} from '../../engine/driverDynamicsEngine.js';
+import {
   buildIncidentBriefing,
   pickAssistantAutoDecision,
   shouldAssistantResumeGreenFlag,
@@ -51,7 +57,6 @@ import {
   advanceTeamRdProjects,
   calculateTeamCrashBill,
   calculateTeamRacePrize,
-  evaluateSuspicionDecay,
   evaluateSponsorRacePayouts,
   updateManagedDriversMorale,
   evaluateGreyAreaDetection,
@@ -63,7 +68,32 @@ import {
   getRegulationPitWallCapabilities,
   evaluateTeamOrderCompliance,
   maybeGenerateMidSeasonFiaDirective,
+  hasPlayerWonConstructorChampionship,
 } from '../../engine/teamPrincipalEngine.js';
+import {
+  recordSuspicionEvent,
+  evaluatePostRaceSuspicion,
+  evaluatePostRaceIntegrityConsequences,
+  GREY_AREA_CAUGHT_SUSPICION_DELTA,
+  REJECTED_FLAG_PROPOSAL_SUSPICION_DELTA,
+  REJECTED_FLAG_PROPOSAL_THRESHOLD,
+  MAX_SUSPICION_LOG_ENTRIES,
+} from '../../engine/governanceEngine.js';
+import {
+  evaluateRivalCounterProtest,
+  clampPoliticalCapital,
+  clampHostility,
+  FRIVOLOUS_PROTEST_PC_PENALTY,
+  FRIVOLOUS_PROTEST_REP_PENALTY,
+  FRIVOLOUS_PROTEST_HOSTILITY_GAIN,
+  INITIAL_POLITICAL_CAPITAL,
+} from '../../engine/politicsEngine.js';
+import {
+  INITIAL_TEAM_PRINCIPAL_STATE,
+  getTeamPrincipalTeamState,
+  patchTeamPrincipalTeamState,
+  appendTeamTransaction,
+} from './teamPrincipalSlice.js';
 import {
   ensureTeamCarDesign,
   evaluateCarDesign,
@@ -731,54 +761,117 @@ function buildRaceFinishUpdate(state, updatedDrivers, { isRedFlag = false, wkOve
   let nextTpState = state.teamPrincipalState;
   const tpNews = [];
   const tpIssues = [];
+  let integrityRepDelta = 0;
+  let integrityPointsPenalty = 0;
+  const primaryManagedId = state.managedTeamId || null;
 
-  const managedTeam = (state.teams || []).find(
-    (t) => t.id === state.managedTeamId && t.isOwnedByPlayer
+  const ownedActiveTeams = (state.teams || []).filter(
+    (t) => t && t.isOwnedByPlayer && (t.licenseActive || t.id === state.managedTeamId)
   );
-  if (managedTeam) {
+  let loanRepaidTotal = 0;
+  const loanRepayLeagueTxs = [];
+  if (ownedActiveTeams.length > 0) {
     const raceWeek = state.racesCompleted + 1;
     const raceLabel = liveRace.circuit?.name || 'Grand Prix';
-    const currentTp = state.teamPrincipalState || {
-      integritySuspicion: 0,
-      boardConfidence: 75,
-      raceControlSuspendedRaces: 0,
-      rdQueue: [],
-      rdHistory: [],
-      activeSponsors: [],
-      teamTransactions: [],
-      lastRaceSummary: null,
-      lastProtestRace: -10,
-      lastLobbyRace: -10,
-      lastPressRound: 0,
-    };
+    let workingTp = state.teamPrincipalState || { ...INITIAL_TEAM_PRINCIPAL_STATE };
+    let caughtGreyCount = 0;
+    const caughtGreyLogs = [];
+    const postRaceTeamContexts = [];
 
-    const crashBill = calculateTeamCrashBill(managedTeam.id, updatedDrivers);
-    const prize = calculateTeamRacePrize(
-      managedTeam.id,
-      raceResult.classification,
-      managedTeam.tier
-    );
-    const sponsorOutcome = evaluateSponsorRacePayouts(
-      managedTeam.id,
-      currentTp.activeSponsors || [],
-      raceResult.classification,
-      updatedDrivers
-    );
-    const rdOutcome = advanceTeamRdProjects(
-      managedTeam,
-      currentTp.rdQueue || [],
-      Math.random,
-      state.regulations
-    );
-    const updatedMoraleDrivers = updateManagedDriversMorale(
-      rdOutcome.updatedTeam,
-      raceResult.classification,
-      updatedDrivers
-    );
-    let nextTeamBudget = Math.max(
-      0,
-      (managedTeam.budget || 0) + prize.totalPrize + sponsorOutcome.totalPayout - crashBill.totalCost
-    );
+    ownedActiveTeams.forEach((managedTeam) => {
+      const currentTp = workingTp;
+      const teamScope = getTeamPrincipalTeamState(currentTp, managedTeam.id);
+
+      const crashBill = calculateTeamCrashBill(managedTeam.id, updatedDrivers);
+      const prize = calculateTeamRacePrize(
+        managedTeam.id,
+        raceResult.classification,
+        managedTeam.tier
+      );
+      const sponsorOutcome = evaluateSponsorRacePayouts(
+        managedTeam.id,
+        currentTp.activeSponsors || [],
+        raceResult.classification,
+        updatedDrivers
+      );
+      const rdOutcome = advanceTeamRdProjects(
+        managedTeam,
+        currentTp.rdQueue || [],
+        Math.random,
+        state.regulations
+      );
+      const teamWithRdAdapt =
+        (rdOutcome.completedProjects?.length || 0) > 0
+          ? {
+              ...rdOutcome.updatedTeam,
+              drivers: applyUpgradeAdaptationToDrivers(
+                rdOutcome.updatedTeam.drivers,
+                rdOutcome.completedProjects.length * 2
+              ),
+            }
+          : rdOutcome.updatedTeam;
+      const moraleDrivers = updateManagedDriversMorale(
+        teamWithRdAdapt,
+        raceResult.classification,
+        updatedDrivers
+      );
+      const classByDriver = new Map(
+        (raceResult.classification || []).map((row) => [row.driverId, row])
+      );
+      let trainingCostTotal = 0;
+      const driverDynamicsEvents = [];
+      const updatedMoraleDrivers = moraleDrivers.map((d, idx) => {
+        const cls = classByDriver.get(d.id);
+        const mate = moraleDrivers[idx === 0 ? 1 : 0];
+        const mateCls = mate ? classByDriver.get(mate.id) : null;
+        const prog = TRAINING_PROGRAMS[d.trainingProgram] || TRAINING_PROGRAMS.recovery;
+        if (prog.cost > 0 && (managedTeam.budget || 0) >= trainingCostTotal + prog.cost) {
+          trainingCostTotal += prog.cost;
+        }
+        const dynRes = evaluatePostRaceDriverDynamics({
+          driver: d,
+          racePosition: cls?.position ?? 12,
+          gridPosition: cls?.gridPosition ?? cls?.position ?? 12,
+          teammatePosition: mateCls?.position ?? null,
+          dnf: Boolean(cls?.dnf),
+          dnfReason: cls?.dnfReason ?? null,
+          teammateTrait: mate?.trait ?? null,
+          isAcademyDriver: Boolean(d.isAcademyLoan || (d.age ?? 25) <= 22),
+        });
+        if (dynRes.events?.length) {
+          driverDynamicsEvents.push(...dynRes.events);
+        }
+        return dynRes.updatedDriver;
+      });
+      let nextTeamBudget = Math.max(
+        0,
+        (managedTeam.budget || 0) +
+          prize.totalPrize +
+          sponsorOutcome.totalPayout -
+          crashBill.totalCost -
+          trainingCostTotal
+      );
+      let nextLoanBalance = teamScope.loanBalance || 0;
+      let autoLoanInstallment = 0;
+      if (nextLoanBalance > 0 && nextTeamBudget > 0) {
+        autoLoanInstallment = Math.min(
+          nextLoanBalance,
+          Math.max(2_500_000, Math.round((nextLoanBalance * 0.25) / 100_000) * 100_000),
+          nextTeamBudget
+        );
+        if (autoLoanInstallment > 0) {
+          nextTeamBudget -= autoLoanInstallment;
+          nextLoanBalance = Math.max(0, nextLoanBalance - autoLoanInstallment);
+          loanRepaidTotal += autoLoanInstallment;
+          loanRepayLeagueTxs.push({
+            id: nextUid('tx_fia_loan_repay'),
+            label: `Cicilan Pinjaman Bank dari ${managedTeam.name}`,
+            amount: autoLoanInstallment,
+            type: 'income',
+            week: raceWeek,
+          });
+        }
+      }
 
     let teamPerfAfterGrey = { ...(rdOutcome.updatedTeam.performance || {}) };
     let teamCarDesignAfterGrey = ensureTeamCarDesign(rdOutcome.updatedTeam);
@@ -834,6 +927,14 @@ function buildRaceFinishUpdate(state, updatedDrivers, { isRedFlag = false, wkOve
         name: caughtItem.name,
         fineAmount: greyCheck.fineAmount,
       };
+      caughtGreyCount += 1;
+      caughtGreyLogs.push({
+        id: nextUid(`susp_${raceWeek}_grey_area_caught`),
+        source: 'grey_area_caught',
+        delta: GREY_AREA_CAUGHT_SUSPICION_DELTA,
+        label: `Razia Grey Area: ${caughtItem.name} (${managedTeam.name})`,
+        round: raceWeek,
+      });
       const fineM = (greyCheck.fineAmount / 1_000_000).toFixed(1);
       const rollbackDetail = isRdDesignCatch
         ? `Desain ${greyCheck.violation.label} dipaksa rollback ke batas allowance legal FIA (${greyCheck.violation.allowance})`
@@ -864,20 +965,59 @@ function buildRaceFinishUpdate(state, updatedDrivers, { isRedFlag = false, wkOve
       });
     }
 
-    updatedTeams = (state.teams || []).map((t) =>
-      t.id === managedTeam.id
-        ? {
-            ...rdOutcome.updatedTeam,
-            carDesign: teamCarDesignAfterGrey,
-            performance: teamPerfAfterGrey,
-            activeGreyAreas: teamGreyAreas,
-            activeLoopholes: teamLoopholes,
-            complianceRating: teamCompliance,
-            drivers: updatedMoraleDrivers,
-            budget: nextTeamBudget,
-          }
-        : t
-    );
+    driverDynamicsEvents.forEach((ev) => {
+      if (ev.type === 'trait_shift') {
+        tpNews.push({
+          id: nextUid('news_trait_shift'),
+          week: raceWeek,
+          headline: `EVOLUSI KARAKTER: ${ev.driverName.toUpperCase()} KINI ${ev.toTrait.toUpperCase()}`,
+          category: 'Driver Academy & Training',
+          content: `Melalui program ${ev.reason}, karakter ${ev.driverName} berevolusi dari ${ev.fromTrait} menjadi ${ev.toTrait}.`,
+        });
+      } else if (ev.type === 'skill_up') {
+        tpNews.push({
+          id: nextUid('news_skill_up'),
+          week: raceWeek,
+          headline: `PENINGKATAN SKILL: ${ev.driverName.toUpperCase()} NAIK KE ${ev.newSkill}`,
+          category: 'Driver Academy & Training',
+          content: `Hasil latihan dan performa lintasan mengangkat rating skill dasar ${ev.driverName} menjadi ${ev.newSkill}.`,
+        });
+      }
+    });
+
+    updatedTeams = updatedTeams.map((t) => {
+      if (t.id === managedTeam.id) {
+        return {
+          ...rdOutcome.updatedTeam,
+          carDesign: teamCarDesignAfterGrey,
+          performance: teamPerfAfterGrey,
+          activeGreyAreas: teamGreyAreas,
+          activeLoopholes: teamLoopholes,
+          complianceRating: teamCompliance,
+          drivers: updatedMoraleDrivers,
+          budget: nextTeamBudget,
+        };
+      }
+      if (!t.licenseActive || !Array.isArray(t.drivers) || t.drivers.length === 0) {
+        return t;
+      }
+      const nextAiDrivers = t.drivers.map((d, idx) => {
+        const cls = classByDriver.get(d.id);
+        const mate = t.drivers[idx === 0 ? 1 : 0];
+        const mateCls = mate ? classByDriver.get(mate.id) : null;
+        return evaluatePostRaceDriverDynamics({
+          driver: d,
+          racePosition: cls?.position ?? 12,
+          gridPosition: cls?.gridPosition ?? cls?.position ?? 12,
+          teammatePosition: mateCls?.position ?? null,
+          dnf: Boolean(cls?.dnf),
+          dnfReason: cls?.dnfReason ?? null,
+          teammateTrait: mate?.trait ?? null,
+          isAcademyDriver: Boolean(d.isAcademyLoan || (d.age ?? 25) <= 22),
+        }).updatedDriver;
+      });
+      return { ...t, drivers: nextAiDrivers };
+    });
 
     const newTeamTxs = [
       {
@@ -926,6 +1066,18 @@ function buildRaceFinishUpdate(state, updatedDrivers, { isRedFlag = false, wkOve
         ).toFixed(1)}M).`,
       });
     });
+    if (autoLoanInstallment > 0) {
+      newTeamTxs.unshift({
+        id: nextUid('tx_tp_loan_repay'),
+        label:
+          nextLoanBalance === 0
+            ? `Pelunasan Otomatis Pinjaman Bank GP ${raceLabel}`
+            : `Cicilan Otomatis Pinjaman Bank GP ${raceLabel} (Sisa $${(nextLoanBalance / 1_000_000).toFixed(1)}M)`,
+        amount: autoLoanInstallment,
+        type: 'expense',
+        week: raceWeek,
+      });
+    }
     if (crashBill.totalCost > 0) {
       newTeamTxs.unshift({
         id: nextUid('tx_tp_crash'),
@@ -954,6 +1106,14 @@ function buildRaceFinishUpdate(state, updatedDrivers, { isRedFlag = false, wkOve
           category: 'Teams',
           content: `Paket ${report.label} untuk ${deptLabel} tidak memberikan peningkatan performa di lintasan (+0 poin teknis).`,
         });
+      } else if (report.forNextSeason) {
+        tpNews.push({
+          id: nextUid('news_tp_rd_next'),
+          week: raceWeek,
+          headline: `R&D MUSIM DEPAN SELESAI: ${managedTeam.name.toUpperCase()} (${deptLabel})`,
+          category: 'Teams',
+          content: `Paket ${report.label} selesai diriset (aturan ADUO) dan siap aktif mulai musim depan (proyeksi ${deptLabel}: ${report.previousStat} → ${report.nextStat}).`,
+        });
       } else {
         tpNews.push({
           id: nextUid('news_tp_rd_ok'),
@@ -965,46 +1125,176 @@ function buildRaceFinishUpdate(state, updatedDrivers, { isRedFlag = false, wkOve
       }
     });
 
-    const nextSuspicion = evaluateSuspicionDecay(currentTp.integritySuspicion || 0, false);
-    const boardOutcome = evaluateBoardConfidenceDelta(managedTeam, {
-      currentConfidence: currentTp.boardConfidence ?? 75,
-      classification: raceResult.classification,
-      raceDrivers: updatedDrivers,
-      teamBudget: nextTeamBudget,
-      suspicion: nextSuspicion,
-    });
-
-    nextTpState = {
+    workingTp = {
       ...currentTp,
-      integritySuspicion: nextSuspicion,
-      boardConfidence: boardOutcome.nextConfidence,
-      raceControlSuspendedRaces: Math.max(0, (currentTp.raceControlSuspendedRaces || 0) - 1),
       rdQueue: rdOutcome.remainingQueue,
       rdHistory: [
         ...rdOutcome.completedReports.map((r) => ({ ...r, completedAtRace: raceWeek })),
         ...(currentTp.rdHistory || []),
-      ].slice(0, 20),
+      ].slice(0, 30),
       activeSponsors: sponsorOutcome.updatedSponsors,
-      teamTransactions: [...newTeamTxs, ...(currentTp.teamTransactions || [])].slice(0, 40),
-      lastRaceSummary: {
-        raceName: raceLabel,
-        round: raceWeek,
-        prize,
-        sponsorPayout: sponsorOutcome.totalPayout,
-        sponsorReports: sponsorOutcome.reports,
-        crashBill,
-        completedRd: rdOutcome.completedReports,
-        caughtGreyReport,
-        boardDelta: boardOutcome.delta,
-      },
     };
+    workingTp = appendTeamTransaction(workingTp, managedTeam.id, newTeamTxs);
+    workingTp = patchTeamPrincipalTeamState(workingTp, managedTeam.id, {
+      loanBalance: nextLoanBalance,
+    });
+
+    postRaceTeamContexts.push({
+      managedTeam,
+      teamScope,
+      nextTeamBudget,
+      prize,
+      sponsorOutcome,
+      crashBill,
+      rdOutcome,
+      caughtGreyReport,
+    });
+    });
+
+    const suspicionOutcome = evaluatePostRaceSuspicion(workingTp.integritySuspicion || 0, {
+      hadBiasedActionThisRace: Boolean(workingTp.hadBiasedActionThisRace),
+      caughtGreyCount,
+    });
+
+    const targetTeamId = primaryManagedId || ownedActiveTeams[0]?.id || null;
+    const hasPrimarySponsors = (workingTp.activeSponsors || []).some(
+      (s) => s.teamId === targetTeamId
+    );
+    const integrityConsequence = evaluatePostRaceIntegrityConsequences(
+      suspicionOutcome.nextSuspicion,
+      { hasActiveSponsors: hasPrimarySponsors, rng: Math.random }
+    );
+
+    let nextSuspendedRaces = Math.max(0, (workingTp.raceControlSuspendedRaces || 0) - 1);
+    let nextActiveSponsors = workingTp.activeSponsors || [];
+    let integrityBoardDelta = 0;
+
+    if (integrityConsequence.triggered) {
+      integrityRepDelta = integrityConsequence.reputationDelta;
+      const targetTeamName =
+        (updatedTeams || []).find((t) => t.id === targetTeamId)?.name || 'Tim Anda';
+
+      if (integrityConsequence.tier === 'ethics_probe') {
+        integrityBoardDelta = integrityConsequence.boardDelta;
+        if (integrityConsequence.fineAmount > 0 && targetTeamId) {
+          updatedTeams = (updatedTeams || []).map((t) =>
+            t.id === targetTeamId
+              ? { ...t, budget: Math.max(0, (t.budget || 0) - integrityConsequence.fineAmount) }
+              : t
+          );
+          const ctxMatch = postRaceTeamContexts.find((c) => c.managedTeam.id === targetTeamId);
+          if (ctxMatch) {
+            ctxMatch.nextTeamBudget = Math.max(
+              0,
+              ctxMatch.nextTeamBudget - integrityConsequence.fineAmount
+            );
+          }
+          workingTp = appendTeamTransaction(workingTp, targetTeamId, {
+            id: nextUid('tx_tp_ethics_fine'),
+            label: 'Denda Investigasi Dewan Etik FIA',
+            amount: integrityConsequence.fineAmount,
+            type: 'expense',
+            week: raceWeek,
+          });
+        }
+        tpNews.push({
+          id: nextUid('news_ethics_probe'),
+          week: raceWeek,
+          headline: `INVESTIGASI DEWAN ETIK FIA: ${targetTeamName.toUpperCase()} DIDENDA $${(
+            integrityConsequence.fineAmount / 1_000_000
+          ).toFixed(1)}M!`,
+          category: 'Kontroversi',
+          content: `Dewan Etik FIA menjatuhkan denda -$${(
+            integrityConsequence.fineAmount / 1_000_000
+          ).toFixed(1)}M akibat tingginya kecurigaan konflik kepentingan (Reputasi ${integrityConsequence.reputationDelta}%, Board ${integrityConsequence.boardDelta}%).`,
+        });
+      } else if (integrityConsequence.tier === 'scandal') {
+        nextSuspendedRaces = Math.max(
+          nextSuspendedRaces,
+          integrityConsequence.raceControlSuspendedRaces
+        );
+        integrityPointsPenalty = integrityConsequence.constructorPointsPenalty;
+
+        if (integrityConsequence.dropSponsor && targetTeamId) {
+          const dropped = nextActiveSponsors.find((s) => s.teamId === targetTeamId);
+          if (dropped) {
+            nextActiveSponsors = nextActiveSponsors.filter(
+              (s) => !(s.teamId === targetTeamId && s.id === dropped.id)
+            );
+            tpNews.push({
+              id: nextUid('news_scandal_sponsor'),
+              week: raceWeek,
+              headline: `SPONSOR MUNDUR AKIBAT SKANDAL: ${dropped.name.toUpperCase()} TINGGALKAN ${targetTeamName.toUpperCase()}!`,
+              category: 'Kontroversi',
+              content: `${dropped.name} memutus kontrak lebih awal menyusul skandal integritas paddock yang menyeret ${targetTeamName}.`,
+            });
+          }
+        }
+
+        tpNews.push({
+          id: nextUid('news_scandal_sanction'),
+          week: raceWeek,
+          headline: `SKANDAL INTEGRITAS! ${targetTeamName.toUpperCase()} -${integrityPointsPenalty} POIN & RACE CONTROL DIBEKUKAN!`,
+          category: 'Kontroversi',
+          content: `Dewan Etik FIA menjatuhkan sanksi berat: -${integrityPointsPenalty} poin konstruktor dan pembekuan kendali Race Control selama ${integrityConsequence.raceControlSuspendedRaces} seri.`,
+        });
+      }
+    }
+
+    workingTp = {
+      ...workingTp,
+      integritySuspicion: suspicionOutcome.nextSuspicion,
+      hadBiasedActionThisRace: false,
+      rejectedFlagProposalsThisRace: 0,
+      raceControlSuspendedRaces: nextSuspendedRaces,
+      activeSponsors: nextActiveSponsors,
+      suspicionLog: [...caughtGreyLogs, ...(workingTp.suspicionLog || [])].slice(
+        0,
+        MAX_SUSPICION_LOG_ENTRIES
+      ),
+    };
+
+    postRaceTeamContexts.forEach((ctx) => {
+      const boardOutcome = evaluateBoardConfidenceDelta(ctx.managedTeam, {
+        currentConfidence: ctx.teamScope.boardConfidence ?? 75,
+        classification: raceResult.classification,
+        raceDrivers: updatedDrivers,
+        teamBudget: ctx.nextTeamBudget,
+        suspicion: suspicionOutcome.nextSuspicion,
+      });
+      const appliedBoardDelta =
+        ctx.managedTeam.id === targetTeamId ? integrityBoardDelta : 0;
+      const finalBoardConfidence = Math.max(
+        0,
+        Math.min(100, boardOutcome.nextConfidence + appliedBoardDelta)
+      );
+
+      workingTp = patchTeamPrincipalTeamState(workingTp, ctx.managedTeam.id, {
+        boardConfidence: finalBoardConfidence,
+        lastRaceSummary: {
+          raceName: raceLabel,
+          round: raceWeek,
+          prize: ctx.prize,
+          sponsorPayout: ctx.sponsorOutcome.totalPayout,
+          sponsorReports: ctx.sponsorOutcome.reports,
+          crashBill: ctx.crashBill,
+          completedRd: ctx.rdOutcome.completedReports,
+          caughtGreyReport: ctx.caughtGreyReport,
+          boardDelta: boardOutcome.delta + appliedBoardDelta,
+          suspicionDelta: suspicionOutcome.delta,
+          integrityConsequence: integrityConsequence.triggered ? integrityConsequence : null,
+        },
+      });
+    });
+
+    nextTpState = workingTp;
   }
 
   // Simulasi R&D tim rival AI agar hasil upgrade seluruh tim ikut masuk berita paddock
   const rivalCandidates = (updatedTeams || []).filter(
     (t) =>
       t.licenseActive &&
-      t.id !== state.managedTeamId &&
+      !t.isOwnedByPlayer &&
       (t.budget || 0) >= 4_000_000 &&
       ['engine', 'aero', 'chassis'].some((dept) => (t.performance?.[dept] ?? 0) < 99)
   );
@@ -1058,18 +1348,60 @@ function buildRaceFinishUpdate(state, updatedDrivers, { isRedFlag = false, wkOve
   let finalIssues = combinedIssues;
   let finalTeams = updatedTeams;
   let finalConstructorStandings = standingsUpdate.constructorStandings;
-  let finalFunds = state.funds + totalReward;
-  let finalReputation = nextReputation;
-  let finalRecentTxs = [finishTx, ...state.finances.recentTransactions];
+  let finalFunds = state.funds + totalReward + loanRepaidTotal;
+  let finalReputation = Math.max(10, Math.min(100, nextReputation + integrityRepDelta));
+  let finalRecentTxs = [...loanRepayLeagueTxs, finishTx, ...state.finances.recentTransactions];
   let nextRegulations = state.regulations;
   const fiaNewsItems = [];
 
+  if (integrityPointsPenalty > 0) {
+    const penalizedTeamId = primaryManagedId || ownedActiveTeams[0]?.id || null;
+    if (penalizedTeamId) {
+      finalConstructorStandings = sortConstructorStandings(
+        finalConstructorStandings.map((c) =>
+          c.teamId === penalizedTeamId
+            ? { ...c, points: Math.max(0, (c.points || 0) - integrityPointsPenalty) }
+            : c
+        )
+      );
+    }
+  }
+
   if (managedTeam) {
     const raceWeek = state.racesCompleted + 1;
+    const latestManagedTeam =
+      (updatedTeams || []).find((t) => t.id === managedTeam.id) || managedTeam;
+    const rivalTeams = (updatedTeams || []).filter(
+      (t) => t && t.licenseActive && !t.isOwnedByPlayer
+    );
+    const counterProtest = evaluateRivalCounterProtest({
+      managedTeam: latestManagedTeam,
+      rivalTeams,
+      rivalHostility: nextTpState?.rivalHostility || {},
+      regulations: state.regulations,
+      week: raceWeek,
+      rng: Math.random,
+    });
+
+    const issuesForScrutineering =
+      counterProtest.triggered && counterProtest.issue
+        ? [counterProtest.issue, ...combinedIssues]
+        : combinedIssues;
+
+    if (counterProtest.triggered && counterProtest.issue) {
+      fiaNewsItems.push({
+        id: nextUid('news_counter_protest'),
+        week: raceWeek,
+        headline: `PROTES BALIK RIVAL: ${counterProtest.rival.name.toUpperCase()} LAPORKAN ${managedTeam.name.toUpperCase()} KE FIA!`,
+        category: 'Scrutineering',
+        content: `Ketegangan paddock memuncak! ${counterProtest.rival.name} mengajukan protes balik atas komponen Grey Area milik ${managedTeam.name}.`,
+      });
+    }
+
     const fiaScrut = resolveOpenScrutineeringIssuesByFia({
-      issues: combinedIssues,
+      issues: issuesForScrutineering,
       teams: updatedTeams,
-      constructorStandings: standingsUpdate.constructorStandings,
+      constructorStandings: finalConstructorStandings,
       regulations: state.regulations,
       week: raceWeek,
       managedTeamId: state.managedTeamId,
@@ -1082,18 +1414,53 @@ function buildRaceFinishUpdate(state, updatedDrivers, { isRedFlag = false, wkOve
       finalReputation = Math.max(10, Math.min(100, finalReputation + fiaScrut.repDelta));
       finalRecentTxs = [...fiaScrut.leagueTransactions, ...finalRecentTxs];
       fiaNewsItems.push(...fiaScrut.newsItems);
-      if (fiaScrut.managedTeamFineTxs.length > 0 && nextTpState) {
+      if (fiaScrut.managedTeamFineTxs.length > 0 && nextTpState && state.managedTeamId) {
+        nextTpState = appendTeamTransaction(
+          nextTpState,
+          state.managedTeamId,
+          fiaScrut.managedTeamFineTxs
+        );
+      }
+      if (fiaScrut.frivolousProtests?.length > 0 && nextTpState) {
+        let nextPc = nextTpState.politicalCapital ?? INITIAL_POLITICAL_CAPITAL;
+        const nextHostilityMap = { ...(nextTpState.rivalHostility || {}) };
+        fiaScrut.frivolousProtests.forEach((fp) => {
+          nextPc = clampPoliticalCapital(nextPc - FRIVOLOUS_PROTEST_PC_PENALTY);
+          if (fp.rivalTeamId) {
+            nextHostilityMap[fp.rivalTeamId] = clampHostility(
+              (nextHostilityMap[fp.rivalTeamId] || 0) + FRIVOLOUS_PROTEST_HOSTILITY_GAIN
+            );
+          }
+          finalReputation = Math.max(
+            10,
+            Math.min(100, finalReputation + FRIVOLOUS_PROTEST_REP_PENALTY)
+          );
+          fiaNewsItems.push({
+            id: nextUid('news_frivolous_protest'),
+            week: raceWeek,
+            headline: `PROTES TIDAK TERBUKTI: ${managedTeam.name.toUpperCase()} DIKENAI PENALTI POLITIK PADDOCK`,
+            category: 'Kontroversi',
+            content: `Protes terhadap ${fp.rivalTeamName} dinyatakan frivolous (-${FRIVOLOUS_PROTEST_PC_PENALTY} Modal Politik, Reputasi ${FRIVOLOUS_PROTEST_REP_PENALTY}%, Hostilitas ${fp.rivalTeamName} +${FRIVOLOUS_PROTEST_HOSTILITY_GAIN}).`,
+          });
+        });
         nextTpState = {
           ...nextTpState,
-          teamTransactions: [
-            ...fiaScrut.managedTeamFineTxs,
-            ...(nextTpState.teamTransactions || []),
-          ].slice(0, 40),
+          politicalCapital: nextPc,
+          rivalHostility: nextHostilityMap,
         };
       }
+    } else if (counterProtest.triggered && counterProtest.issue) {
+      finalIssues = issuesForScrutineering;
     }
 
-    if (!isSeasonComplete) {
+    if (
+      !isSeasonComplete &&
+      hasPlayerWonConstructorChampionship({
+        teams: state.teams,
+        managedTeamId: state.managedTeamId,
+        championshipHistory: state.championshipHistory,
+      })
+    ) {
       const midSeasonDirective = maybeGenerateMidSeasonFiaDirective(
         state.regulations,
         state.characteristics
@@ -1236,7 +1603,11 @@ function launchLiveSession(state, set, { raceType = 'gp', customGrid = null } = 
   });
 
   const initialLapDuration = calcLapDuration('Green Flag', mods.lapPaceMultiplier);
-  useRaceTimerStore.getState().resetLapElapsed();
+  if (sessionMode !== 'test') {
+    useRaceTimerStore.getState().triggerStartCountdown(5);
+  } else {
+    useRaceTimerStore.getState().resetLapElapsed();
+  }
 
   const openingText =
     sessionMode === 'test'
@@ -2454,6 +2825,26 @@ export const createRaceSlice = (set, get) => ({
         (liveRace.drivers || []).some((d) => d.teamId === state.managedTeamId);
 
       if (isTpRacing) {
+        const suspendedRaces = state.teamPrincipalState?.raceControlSuspendedRaces || 0;
+        if (suspendedRaces > 0) {
+          return {
+            liveRace: {
+              ...liveRace,
+              flagProposalNotice: {
+                approved: false,
+                status,
+                text: `Akses Race Control dibekukan Dewan Etik FIA (${suspendedRaces} seri tersisa).`,
+              },
+              radioFeed: appendRadioEntries(liveRace.radioFeed || [], [
+                {
+                  lap: liveRace.lap || 1,
+                  category: 'DEPUTY',
+                  text: `Usulan ${status} ditolak otomatis: kendali Race Control sedang dibekukan (${suspendedRaces} seri tersisa).`,
+                },
+              ]),
+            },
+          };
+        }
         if (liveRace.pendingFlagProposal) return state;
         return {
           liveRace: {
@@ -2510,7 +2901,40 @@ export const createRaceSlice = (set, get) => ({
         };
       }
 
+      const rejectedRadioEntries = [
+        {
+          lap: liveRace.lap || 1,
+          category: 'DEPUTY',
+          text: evalRes.reason,
+        },
+      ];
+
+      let nextTpState = state.teamPrincipalState;
+      if (state.managedTeamId) {
+        const tp = state.teamPrincipalState || { ...INITIAL_TEAM_PRINCIPAL_STATE };
+        const nextRejectedCount = (tp.rejectedFlagProposalsThisRace || 0) + 1;
+        let updatedTp = {
+          ...tp,
+          rejectedFlagProposalsThisRace: nextRejectedCount,
+        };
+        if (nextRejectedCount >= REJECTED_FLAG_PROPOSAL_THRESHOLD) {
+          updatedTp = recordSuspicionEvent(updatedTp, {
+            source: 'biased_flag_proposal',
+            delta: REJECTED_FLAG_PROPOSAL_SUSPICION_DELTA,
+            label: `Usulan ${proposal.status} ditolak berulang (${nextRejectedCount}x)`,
+            round: (state.racesCompleted || 0) + 1,
+          });
+          rejectedRadioEntries.push({
+            lap: liveRace.lap || 1,
+            category: 'DEPUTY',
+            text: `Paddock menyoroti intervensi bendera yang ditolak berulang (+${REJECTED_FLAG_PROPOSAL_SUSPICION_DELTA}% Kecurigaan).`,
+          });
+        }
+        nextTpState = updatedTp;
+      }
+
       return {
+        teamPrincipalState: nextTpState,
         liveRace: {
           ...liveRace,
           pendingFlagProposal: null,
@@ -2519,13 +2943,7 @@ export const createRaceSlice = (set, get) => ({
             status: proposal.status,
             text: evalRes.reason,
           },
-          radioFeed: appendRadioEntries(liveRace.radioFeed || [], [
-            {
-              lap: liveRace.lap || 1,
-              category: 'DEPUTY',
-              text: evalRes.reason,
-            },
-          ]),
+          radioFeed: appendRadioEntries(liveRace.radioFeed || [], rejectedRadioEntries),
         },
       };
     });

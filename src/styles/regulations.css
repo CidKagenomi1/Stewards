@@ -61,23 +61,17 @@
 }
 
 .rm-reg-sidebar {
-  position: sticky;
-  top: 84px;
-  max-height: calc(100vh - 100px);
-  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding-right: 4px;
 }
 
-.rm-reg-sidebar::-webkit-scrollbar {
-  width: 5px;
-}
-
-.rm-reg-sidebar::-webkit-scrollbar-thumb {
-  background: var(--clr-border-strong);
-  border-radius: 999px;
+@media (min-width: 1181px) and (min-height: 960px) {
+  .rm-detail-scroll-target {
+    position: sticky;
+    top: 84px;
+    align-self: start;
+  }
 }
 
 .rm-mobile-tele-strip {
@@ -760,4 +754,462 @@
   color: var(--clr-heading);
   font-weight: 800;
 }
+
+/* ── Regulation Spider / Radar Chart ── */
+.rm-spider-wrap {
+  background: var(--rm-carbon-deep);
+  border: 1px solid var(--clr-border-subtle);
+  border-radius: var(--rm-radius-control);
+  padding: 10px 12px;
+  margin-bottom: 12px;
+}
+
+.rm-spider-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.rm-spider-title {
+  font-family: var(--font-heading);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: var(--clr-text-secondary);
+}
+
+.rm-spider-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 11px;
+  color: var(--clr-text-secondary);
+}
+
+.rm-spider-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.rm-spider-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  display: inline-block;
+}
+
+.rm-spider-swatch.base {
+  border: 1.5px dashed rgba(148, 163, 184, 0.8);
+  background: rgba(148, 163, 184, 0.14);
+}
+
+.rm-spider-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  overflow: visible;
+}
+
+.rm-spider-polygon {
+  transition: fill 0.25s ease, stroke 0.25s ease;
+}
+
+.rm-spider-dot {
+  cursor: pointer;
+  transition: r 0.15s ease, fill 0.25s ease;
+}
+
+.rm-spider-label-group {
+  cursor: pointer;
+}
+
+.rm-spider-foot {
+  margin-top: 2px;
+  min-height: 18px;
+  font-size: 11px;
+  color: var(--clr-text-muted);
+  text-align: center;
+}
+
+.rm-spider-foot strong {
+  color: var(--clr-heading);
+}
+
+/* ── Left/Right Arrow Carousel Selector ── */
+.rm-carousel-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.rm-carousel-label {
+  font-size: 12px;
+  color: var(--clr-text-secondary);
+  font-weight: 700;
+}
+
+.rm-carousel-counter {
+  font-family: var(--font-heading);
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--clr-text-muted);
+  font-feature-settings: 'tnum' 1;
+}
+
+.rm-carousel-box {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  background: var(--rm-carbon-deep);
+  border: 1px solid var(--clr-border-default);
+  border-radius: var(--rm-radius-control);
+  padding: 10px;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.rm-carousel-box:focus-visible {
+  outline: none;
+  border-color: var(--rm-red);
+}
+
+.rm-carousel-box.controversial {
+  border-color: rgba(245, 158, 11, 0.55);
+  background: rgba(245, 158, 11, 0.06);
+}
+
+.rm-carousel-btn {
+  flex: 0 0 40px;
+  min-height: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--clr-bg-surface);
+  border: 1px solid var(--clr-border-strong);
+  border-radius: var(--rm-radius-sharp);
+  color: var(--clr-heading);
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
+}
+
+.rm-carousel-btn:hover:not(:disabled) {
+  background: var(--rm-red);
+  border-color: var(--rm-red);
+  color: #ffffff;
+}
+
+.rm-carousel-btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.rm-carousel-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.rm-carousel-btn:focus-visible,
+.rm-carousel-dot:focus-visible {
+  outline: 2px solid var(--rm-red);
+  outline-offset: 2px;
+}
+
+.rm-carousel-content {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 76px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 2px 4px;
+}
+
+.rm-carousel-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.rm-carousel-title {
+  font-family: var(--font-heading);
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--clr-heading);
+  letter-spacing: 0.02em;
+}
+
+.rm-carousel-desc {
+  font-size: 12px;
+  color: var(--clr-text-secondary);
+  line-height: 1.45;
+  margin-top: 4px;
+}
+
+.rm-carousel-dots {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+
+.rm-carousel-dot {
+  width: 18px;
+  height: 5px;
+  border-radius: 999px;
+  border: none;
+  padding: 0;
+  background: var(--clr-border-strong);
+  cursor: pointer;
+  transition: background-color 0.15s ease, width 0.15s ease;
+}
+
+.rm-carousel-dot:hover {
+  background: var(--clr-text-secondary);
+}
+
+.rm-carousel-dot.active {
+  width: 28px;
+  background: var(--rm-red);
+}
+
+.rm-carousel-dot.active.controversial {
+  background: #f59e0b;
+}
+
+/* ── RPM Tachometer & Stepped Slider ── */
+.rm-tacho-card {
+  background: var(--rm-carbon-deep);
+  border: 1px solid var(--clr-border-default);
+  border-radius: var(--rm-radius-control);
+  padding: 12px 14px;
+}
+
+.rm-tacho-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.rm-tacho-readout-pill {
+  font-family: var(--font-heading);
+  font-size: 12px;
+  font-weight: 800;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--clr-border-strong);
+  font-feature-settings: 'tnum' 1;
+}
+
+.rm-tacho-body {
+  display: grid;
+  grid-template-columns: 205px minmax(0, 1fr);
+  gap: 16px;
+  align-items: center;
+}
+
+@media (max-width: 680px) {
+  .rm-tacho-body {
+    grid-template-columns: 1fr;
+  }
+}
+
+.rm-tacho-gauge-wrap {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background: rgba(8, 8, 12, 0.65);
+  border: 1px solid var(--clr-border-subtle);
+  border-radius: var(--rm-radius-control);
+  padding: 6px;
+}
+
+.rm-tacho-svg {
+  width: 100%;
+  max-width: 200px;
+  height: auto;
+  display: block;
+}
+
+.rm-tacho-controls {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.rm-tacho-title {
+  font-family: var(--font-heading);
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--clr-heading);
+}
+
+.rm-tacho-desc {
+  font-size: 12px;
+  color: var(--clr-text-secondary);
+  line-height: 1.45;
+  margin-top: 3px;
+}
+
+.rm-tacho-slider-wrap {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rm-tacho-range {
+  width: 100%;
+  cursor: pointer;
+}
+
+.rm-tacho-steps {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.rm-tacho-step-btn {
+  background: var(--clr-bg-surface);
+  border: 1px solid var(--clr-border-subtle);
+  color: var(--clr-text-secondary);
+  border-radius: var(--rm-radius-sharp);
+  padding: 5px 4px;
+  font-family: var(--font-heading);
+  font-size: 11px;
+  font-weight: 800;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.rm-tacho-step-btn:hover:not(:disabled) {
+  border-color: var(--clr-border-strong);
+  color: #ffffff;
+}
+
+.rm-tacho-step-btn.active {
+  background: var(--rm-red);
+  border-color: var(--rm-red);
+  color: #ffffff;
+}
+
+.rm-tacho-step-btn.active.controversial {
+  background: #d97706;
+  border-color: #f59e0b;
+  color: #ffffff;
+}
+
+.rm-tacho-step-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.rm-tacho-step-btn:focus-visible {
+  outline: 2px solid var(--rm-red);
+  outline-offset: 2px;
+}
+
+.rm-opt-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--clr-border-subtle);
+  flex-shrink: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rm-spider-polygon,
+  .rm-spider-dot,
+  .rm-carousel-btn,
+  .rm-carousel-dot,
+  .rm-tacho-step-btn,
+  .rm-ruler-floor-group {
+    transition: none;
+  }
+}
+
+/* ── Ride Height Ruler Visualizer ── */
+.rm-ruler-card {
+  background: var(--rm-carbon-deep);
+  border: 1px solid var(--clr-border-default);
+  border-radius: var(--rm-radius-control);
+  padding: 12px 14px;
+}
+
+.rm-ruler-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.rm-ruler-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 156px;
+  gap: 14px;
+  align-items: center;
+}
+
+@media (max-width: 640px) {
+  .rm-ruler-body {
+    grid-template-columns: 1fr;
+  }
+}
+
+.rm-ruler-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.rm-ruler-desc {
+  font-size: 12px;
+  color: var(--clr-text-secondary);
+  line-height: 1.45;
+  min-height: 36px;
+}
+
+.rm-ruler-viz {
+  background: rgba(8, 8, 12, 0.65);
+  border: 1px solid var(--clr-border-subtle);
+  border-radius: var(--rm-radius-control);
+  padding: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.rm-ruler-svg {
+  width: 100%;
+  max-width: 152px;
+  height: auto;
+  display: block;
+}
+
+.rm-ruler-floor-group {
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+
+
+
+
 

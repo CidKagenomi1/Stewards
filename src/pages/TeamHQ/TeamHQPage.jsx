@@ -5,18 +5,19 @@ import { useRaceManagerStore } from '../../store/useRaceManagerStore.js';
 import Icon from '../../components/common/Icon.jsx';
 import TeamLogo from '../../components/common/TeamLogo.jsx';
 import ConfirmModal from '../../components/common/ConfirmModal.jsx';
+import CarPerformanceSpiderChart from '../../components/common/CarPerformanceSpiderChart.jsx';
 import DriversContractTab from './components/DriversContractTab.jsx';
 import TeamSponsorsTab from './components/TeamSponsorsTab.jsx';
 import PoliticsGreyAreaTab from './components/PoliticsGreyAreaTab.jsx';
 import RdWorkbenchTab from './components/RdWorkbenchTab.jsx';
 import CarSetupCard from './components/CarSetupCard.jsx';
 import { formatCurrency, formatCompactCurrency } from '../../utils/formatters.js';
+import { getTeamPrincipalTeamState } from '../../store/slices/teamPrincipalSlice.js';
 import { downloadUpgradePoster } from '../../utils/upgradePosterGenerator.js';
 import {
-  MAX_CONCURRENT_RD,
+  getTeamRdAllocationStatus,
   MAX_ACTIVE_TEAM_SPONSORS,
   MAX_PERFORMANCE_STAT,
-  RD_DEPARTMENTS,
   BAILOUT_AMOUNT,
   BAILOUT_SUSPICION_DELTA,
   BAILOUT_REPUTATION_DELTA,
@@ -24,13 +25,24 @@ import {
   AUDIT_SUSPICION_REDUCTION,
   getSuspicionTier,
   getBoardConfidenceTier,
+  isFactoryTeam,
+  evaluateFactoryUpgradeEligibility,
+  FACTORY_UPGRADE_MIN_AVG_PERF,
+  FACTORY_UPGRADE_MIN_BOARD,
+  FACTORY_UPGRADE_MIN_RACES,
 } from '../../engine/teamPrincipalEngine.js';
+import {
+  AUDIT_COOLDOWN_RACES,
+  getDynamicAuditCost,
+  getIntegrityModifiers,
+} from '../../engine/governanceEngine.js';
 import {
   AIRFLOW_MODES,
   SIDEPOD_DESIGNS,
   ensureTeamCarDesign,
   evaluateCarDesign,
   evaluateTrackMatch,
+  computeCarTrackProfileRatings,
   formatSubsystemMetric,
 } from '../../engine/rdDesignEngine.js';
 
@@ -57,16 +69,21 @@ export default function TeamHQPage() {
     injectFiaBailout,
     orderIndependentAudit,
     setDriverRoleStatus,
+    setDriverTrainingProgram,
+    setDriverAcademyFocus,
     renewDriverContract,
     signFreeAgentToSeat,
     poachRivalDriver,
+    transferDriverBetweenOwnedTeams,
     signTeamSponsor,
     terminateTeamSponsor,
     detuneCarDesignToLegal,
+    scoutRivalTelemetry,
     fileRivalProtest,
     lobbyRegulationChange,
     submitPressResponse,
     buyManufacturerSubsystem,
+    upgradePrivateerToFactory,
   } = useRaceManagerStore(
     useShallow((state) => ({
       teams: state.teams || [],
@@ -90,16 +107,21 @@ export default function TeamHQPage() {
       injectFiaBailout: state.injectFiaBailout,
       orderIndependentAudit: state.orderIndependentAudit,
       setDriverRoleStatus: state.setDriverRoleStatus,
+      setDriverTrainingProgram: state.setDriverTrainingProgram,
+      setDriverAcademyFocus: state.setDriverAcademyFocus,
       renewDriverContract: state.renewDriverContract,
       signFreeAgentToSeat: state.signFreeAgentToSeat,
       poachRivalDriver: state.poachRivalDriver,
+      transferDriverBetweenOwnedTeams: state.transferDriverBetweenOwnedTeams,
       signTeamSponsor: state.signTeamSponsor,
       terminateTeamSponsor: state.terminateTeamSponsor,
       detuneCarDesignToLegal: state.detuneCarDesignToLegal,
+      scoutRivalTelemetry: state.scoutRivalTelemetry,
       fileRivalProtest: state.fileRivalProtest,
       lobbyRegulationChange: state.lobbyRegulationChange,
       submitPressResponse: state.submitPressResponse,
       buyManufacturerSubsystem: state.buyManufacturerSubsystem,
+      upgradePrivateerToFactory: state.upgradePrivateerToFactory,
     }))
   );
 
@@ -146,25 +168,42 @@ export default function TeamHQPage() {
     );
   }
 
+  const teamScope = getTeamPrincipalTeamState(teamPrincipalState, activeTeam.id);
   const suspicion = teamPrincipalState.integritySuspicion ?? 0;
   const suspicionTier = getSuspicionTier(suspicion);
-  const boardConfidence = teamPrincipalState.boardConfidence ?? 75;
+  const hadBiasedActionThisRace = Boolean(teamPrincipalState.hadBiasedActionThisRace);
+  const suspicionLog = (teamPrincipalState.suspicionLog || []).slice(0, 3);
+  const auditCooldownLeft = Math.max(
+    0,
+    AUDIT_COOLDOWN_RACES - ((racesCompleted || 0) - (teamPrincipalState.lastAuditRace ?? -10))
+  );
+  const dynamicAuditCost = getDynamicAuditCost(AUDIT_COST, suspicion);
+  const integrityMods = getIntegrityModifiers(suspicion);
+  const boardConfidence = teamScope.boardConfidence ?? 75;
   const boardTier = getBoardConfidenceTier(boardConfidence);
   const suspendedRaces = teamPrincipalState.raceControlSuspendedRaces ?? 0;
+  const rdAlloc = getTeamRdAllocationStatus(activeTeam, regulations, teams, season, teamScope);
   const rdQueue = (teamPrincipalState.rdQueue || []).filter((p) => p.teamId === activeTeam.id);
   const rdHistory = (teamPrincipalState.rdHistory || []).filter((p) => p.teamId === activeTeam.id);
   const activeSponsors = teamPrincipalState.activeSponsors || [];
   const teamSponsorCount = activeSponsors.filter((s) => s.teamId === activeTeam.id).length;
-  const teamTransactions = teamPrincipalState.teamTransactions || [];
-  const lastRaceSummary = teamPrincipalState.lastRaceSummary || null;
+  const teamTransactions = teamScope.teamTransactions || [];
+  const lastRaceSummary = teamScope.lastRaceSummary || null;
   const pressPending = Boolean(
-    lastRaceSummary && (teamPrincipalState.lastPressRound || 0) < lastRaceSummary.round
+    lastRaceSummary && (teamScope.lastPressRound || 0) < lastRaceSummary.round
   );
+  const factoryEval = !isFactoryTeam(activeTeam)
+    ? evaluateFactoryUpgradeEligibility(activeTeam, {
+        racesCompleted,
+        boardConfidence,
+      })
+    : null;
 
   const perf = activeTeam.performance || { engine: 0, aero: 0, reliability: 0, chassis: 0 };
   const avgPerf = Math.round((perf.engine + perf.aero + perf.reliability + perf.chassis) / 4);
   const activeDesign = ensureTeamCarDesign(activeTeam);
   const activeDesignEval = evaluateCarDesign(activeDesign, regulations);
+  const carTrackRatings = computeCarTrackProfileRatings(activeDesignEval);
   const nextRoundCircuitId =
     calendar[currentRoundIndex]?.circuitId || raceSetup?.circuitId || circuits[0]?.id;
   const nextCircuit =
@@ -365,7 +404,7 @@ export default function TeamHQPage() {
             icon: 'car',
             label: 'Pengembangan R&D',
             shortLabel: 'R&D',
-            badge: `${rdQueue.length}/${MAX_CONCURRENT_RD}`,
+            badge: `${rdQueue.length}/${rdAlloc.maxConcurrentSlots}`,
           },
           {
             id: 'politics',
@@ -415,36 +454,12 @@ export default function TeamHQPage() {
                 <span className="rm-tag rm-tag-purple">Efektif GP: {nextTrackMatch.effectiveRating}</span>
               </div>
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              {RD_DEPARTMENTS.map((dept) => {
-                const val = Number(perf[dept.id] ?? 0);
-                return (
-                  <div key={dept.id}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', marginBottom: '4px' }}>
-                      <span style={{ fontWeight: 600, color: 'var(--clr-heading)' }}>{dept.label}</span>
-                      <span className={dept.colorClass} style={{ fontWeight: 700, fontFeatureSettings: "'tnum' 1" }}>
-                        {val} / {MAX_PERFORMANCE_STAT}
-                      </span>
-                    </div>
-                    <div style={{ height: '7px', background: 'var(--clr-bg-elevated)', borderRadius: '999px', overflow: 'hidden' }}>
-                      <div
-                        style={{
-                          width: `${Math.min(100, val)}%`,
-                          height: '100%',
-                          background:
-                            dept.id === 'engine'
-                              ? 'var(--clr-status-yellow)'
-                              : dept.id === 'aero'
-                              ? 'var(--clr-status-blue)'
-                              : dept.id === 'reliability'
-                              ? 'var(--clr-status-green)'
-                              : '#a855f7',
-                        }}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
+            <div style={{ display: 'flex', justifyContent: 'center', padding: '4px 0' }}>
+              <CarPerformanceSpiderChart
+                metrics={carTrackRatings}
+                teamColor={activeTeam.color}
+                maxValue={MAX_PERFORMANCE_STAT}
+              />
             </div>
 
             <div
@@ -498,17 +513,33 @@ export default function TeamHQPage() {
                   {SIDEPOD_DESIGNS[activeDesign.chassis.sidepodDesign]?.label?.split(' (')[0]}
                 </strong>
               </div>
-              {activeDesignEval.engineTelemetry && (
+              {activeDesignEval.physicsTelemetry && (
                 <div style={{ color: 'var(--clr-text-secondary)', lineHeight: 1.5 }}>
-                  Unit Tenaga:{' '}
+                  Power:{' '}
                   <strong style={{ color: 'var(--clr-heading)' }}>
-                    {activeDesignEval.engineTelemetry.horsepower} HP
+                    {activeDesignEval.physicsTelemetry.powerHp} HP
+                  </strong>{' '}
+                  • Downforce:{' '}
+                  <strong style={{ color: 'var(--clr-heading)' }}>
+                    {activeDesignEval.physicsTelemetry.downforceKg} kg
                   </strong>{' '}
                   • Bobot:{' '}
                   <strong style={{ color: 'var(--clr-heading)' }}>
-                    {activeDesignEval.engineTelemetry.engineWeightKg} kg
+                    {activeDesignEval.physicsTelemetry.totalWeightKg} kg
                   </strong>{' '}
-                  • Suhu:{' '}
+                  (Mesin {activeDesignEval.physicsTelemetry.engineWeightKg} + Sasis {activeDesignEval.physicsTelemetry.chassisWeightKg}) • P/W:{' '}
+                  <strong style={{ color: 'var(--clr-status-yellow)' }}>
+                    {activeDesignEval.physicsTelemetry.powerToWeight} HP/t
+                  </strong>{' '}
+                  • L/D:{' '}
+                  <strong style={{ color: 'var(--clr-status-blue)' }}>
+                    {activeDesignEval.physicsTelemetry.downforceToDrag}
+                  </strong>
+                </div>
+              )}
+              {activeDesignEval.engineTelemetry && (
+                <div style={{ color: 'var(--clr-text-secondary)', lineHeight: 1.5 }}>
+                  Suhu Operasi Mesin:{' '}
                   <strong style={{ color: 'var(--clr-heading)' }}>
                     {activeDesignEval.engineTelemetry.operatingTempC}°C
                   </strong>{' '}
@@ -533,24 +564,74 @@ export default function TeamHQPage() {
               <h2 className="rm-section-title">KONFLIK KEPENTINGAN &amp; INTEGRITAS</h2>
               <span className={`rm-tag ${suspicionTagClass}`}>{suspicionTier.label}</span>
             </div>
-            <div style={{ marginBottom: '12px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', marginBottom: '6px' }}>
-                <span style={{ color: 'var(--clr-text-secondary)' }}>Tingkat Kecurigaan Paddock</span>
-                <strong style={{ color: suspicionBarColor, fontFeatureSettings: "'tnum' 1" }}>{suspicion}%</strong>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '12px' }}>
+              <div className="rm-gov-meter-wrap">
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px' }}>
+                  <span style={{ color: 'var(--clr-text-secondary)' }}>Tingkat Kecurigaan Paddock</span>
+                  <strong style={{ color: suspicionBarColor, fontFamily: 'var(--font-heading)', fontSize: '14px', fontFeatureSettings: "'tnum' 1" }}>
+                    {suspicion}%
+                  </strong>
+                </div>
+                <div className="rm-gov-meter-track">
+                  <div
+                    className="rm-gov-meter-fill"
+                    style={{ width: `${suspicion}%`, background: suspicionBarColor }}
+                  />
+                  <div className="rm-gov-meter-ticks">
+                    <span className="rm-gov-meter-tick" style={{ left: '30%' }} />
+                    <span className="rm-gov-meter-tick" style={{ left: '60%' }} />
+                    <span className="rm-gov-meter-tick" style={{ left: '85%' }} />
+                  </div>
+                </div>
+                <div className="rm-gov-meter-legend">
+                  <span>0% Bersih</span>
+                  <span>30% Rumor</span>
+                  <span>60% Etik</span>
+                  <span>85% Skandal</span>
+                </div>
               </div>
-              <div style={{ height: '10px', background: 'var(--clr-bg-elevated)', borderRadius: '999px', overflow: 'hidden', border: '1px solid var(--clr-border-subtle)' }}>
-                <div
-                  style={{
-                    width: `${suspicion}%`,
-                    height: '100%',
-                    background: suspicionBarColor,
-                    transition: 'width 0.3s ease',
-                  }}
-                />
-              </div>
-              <p style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', marginTop: '8px', lineHeight: 1.5 }}>
+
+              <p style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', margin: 0, lineHeight: 1.5 }}>
                 {suspicionTier.description} Setiap balapan bersih menurunkan kecurigaan sebesar -5%.
               </p>
+
+              {hadBiasedActionThisRace && (
+                <div className="rm-gov-notice rm-gov-notice--warning">
+                  <Icon name="clock" size={14} className="rm-text-yellow" style={{ marginTop: '1px' }} />
+                  <span>Aksi bias tercatat pada seri ini — decay -5% pasca-GP ditangguhkan.</span>
+                </div>
+              )}
+
+              {integrityMods.lobbyApprovalPenalty > 0 && (
+                <div className="rm-gov-notice rm-gov-notice--warning">
+                  <Icon name="warning" size={14} className="rm-text-yellow" style={{ marginTop: '1px' }} />
+                  <span>
+                    Penalti tier <strong>{suspicionTier.label}</strong>: biaya audit {integrityMods.auditCostMultiplier}x • peluang lobi FIA -{Math.round(integrityMods.lobbyApprovalPenalty * 100)}%.
+                  </span>
+                </div>
+              )}
+
+              {(activeDesignEval.isGreyAreaActive || (activeTeam.activeGreyAreas || []).length > 0) && (
+                <div className="rm-gov-notice rm-gov-notice--danger">
+                  <Icon name="alert-triangle" size={14} className="rm-text-red" style={{ marginTop: '1px' }} />
+                  <span>
+                    Peringatan Audit Balik: mobil memiliki komponen Grey Area aktif — audit independen akan membongkarnya!
+                  </span>
+                </div>
+              )}
+
+              {suspicionLog.length > 0 && (
+                <div className="rm-gov-log">
+                  <div className="rm-gov-log-head">Riwayat Pemicu Terbaru</div>
+                  {suspicionLog.map((entry) => (
+                    <div key={entry.id} className="rm-gov-log-row">
+                      <span className="rm-gov-log-round">R#{entry.round}</span>
+                      <span className="rm-gov-log-label">{entry.label}</span>
+                      <span className="rm-gov-log-delta">+{entry.delta}%</span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
@@ -558,15 +639,26 @@ export default function TeamHQPage() {
                 type="button"
                 className="rm-btn rm-btn-outline"
                 onClick={handleAudit}
-                disabled={suspicion <= 0 || (activeTeam.budget ?? 0) < AUDIT_COST}
+                disabled={
+                  suspicion <= 0 ||
+                  auditCooldownLeft > 0 ||
+                  (activeTeam.budget ?? 0) < dynamicAuditCost
+                }
                 style={{
                   width: '100%',
-                  opacity: suspicion <= 0 || (activeTeam.budget ?? 0) < AUDIT_COST ? 0.55 : 1,
+                  opacity:
+                    suspicion <= 0 ||
+                    auditCooldownLeft > 0 ||
+                    (activeTeam.budget ?? 0) < dynamicAuditCost
+                      ? 0.55
+                      : 1,
                 }}
               >
                 <Icon name="shield" size={14} />
                 <span>
-                  Audit Independen (-{AUDIT_SUSPICION_REDUCTION}% Kecurigaan • Biaya {formatCompactCurrency(AUDIT_COST)} Kas Tim)
+                  {auditCooldownLeft > 0
+                    ? `Audit Independen (Cooldown ${auditCooldownLeft} Seri)`
+                    : `Audit Independen (-${AUDIT_SUSPICION_REDUCTION}% Kecurigaan • Biaya ${formatCompactCurrency(dynamicAuditCost)} Kas Tim)`}
                 </span>
               </button>
 
@@ -748,6 +840,117 @@ export default function TeamHQPage() {
             </p>
           </div>
 
+          {/* Privateer -> Factory Upgrade Card */}
+          {factoryEval && (() => {
+            const checkItems = [
+              {
+                ok: factoryEval.checks.budget,
+                label: `Kas Tim ≥ ${formatCompactCurrency(factoryEval.cost)}`,
+                val: formatCompactCurrency(activeTeam.budget ?? 0),
+              },
+              {
+                ok: factoryEval.checks.avgPerf,
+                label: `Rata-rata Mobil ≥ ${FACTORY_UPGRADE_MIN_AVG_PERF}`,
+                val: `${factoryEval.avgPerf}/100`,
+              },
+              {
+                ok: factoryEval.checks.boardConfidence,
+                label: `Dewan ≥ ${FACTORY_UPGRADE_MIN_BOARD}%`,
+                val: `${boardConfidence}%`,
+              },
+              {
+                ok: factoryEval.checks.racesActive,
+                label: `Aktif ≥ ${FACTORY_UPGRADE_MIN_RACES} Seri`,
+                val: `${factoryEval.racesActive}/${FACTORY_UPGRADE_MIN_RACES} seri`,
+              },
+            ];
+            const metCount = checkItems.filter((item) => item.ok).length;
+            return (
+            <div className="rm-card-featured">
+              <div className="rm-section-head">
+                <h2 className="rm-section-title">PROGRAM PABRIKAN (PRIVATEER → FACTORY)</h2>
+                <span className={`rm-tag ${factoryEval.eligible ? 'rm-tag-success' : 'rm-tag-warning'}`}>
+                  {factoryEval.eligible ? 'Siap Promosi' : `${metCount}/4 Syarat Terpenuhi`}
+                </span>
+              </div>
+              <p style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', marginTop: 0, marginBottom: '10px', lineHeight: 1.5 }}>
+                Bangun fasilitas Power Unit &amp; terowongan angin in-house untuk naik menjadi <strong>Tim Factory (Works)</strong>: buka R&amp;D mesin &amp; paket Major/Radikal, jual Customer Parts ke tim lain, +{formatCompactCurrency(factoryEval.valuationBonus)} valuasi, dan +8% Dewan.
+              </p>
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(4, 1fr)',
+                  gap: '6px',
+                  marginBottom: '10px',
+                }}
+                aria-label={`Progres syarat promosi: ${metCount} dari 4 terpenuhi`}
+              >
+                {checkItems.map((item, idx) => (
+                  <div
+                    key={idx}
+                    style={{
+                      height: '5px',
+                      borderRadius: 'var(--rm-radius-sharp)',
+                      background: item.ok ? 'var(--clr-status-green)' : 'var(--clr-border-subtle)',
+                      transition: 'background 0.25s ease',
+                    }}
+                  />
+                ))}
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '8px', marginBottom: '12px' }}>
+                {checkItems.map((item) => (
+                  <div
+                    key={item.label}
+                    style={{
+                      padding: '8px 10px',
+                      background: 'var(--clr-bg-elevated)',
+                      border: `1px solid ${item.ok ? 'var(--clr-status-green)' : 'var(--clr-border-subtle)'}`,
+                      borderRadius: 'var(--rm-radius-sharp)',
+                      fontSize: '11px',
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', color: 'var(--clr-text-secondary)' }}>
+                        {item.ok && <Icon name="check" size={12} className="rm-text-green" />}
+                        <span>{item.label}</span>
+                      </span>
+                      <strong
+                        className={item.ok ? 'rm-text-green' : 'rm-text-yellow'}
+                        style={{ fontFeatureSettings: "'tnum' 1" }}
+                      >
+                        {item.val}
+                      </strong>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <button
+                type="button"
+                className="rm-btn rm-btn-primary"
+                disabled={!factoryEval.eligible}
+                style={{ width: '100%', opacity: factoryEval.eligible ? 1 : 0.6 }}
+                onClick={() => {
+                  const res = upgradePrivateerToFactory();
+                  if (res?.ok) {
+                    setFeedback({
+                      ok: true,
+                      text: `${activeTeam.name} resmi promosi menjadi Tim Factory! Valuasi naik ke ${formatCompactCurrency(res.valuation)} dan R&D Pabrikan terbuka.`,
+                    });
+                  } else {
+                    setFeedback({
+                      ok: false,
+                      text: res?.reason || 'Syarat promosi ke Tim Pabrikan belum terpenuhi.',
+                    });
+                  }
+                }}
+              >
+                <Icon name="sliders" size={14} />
+                <span>Upgrade ke Tim Pabrikan ({formatCompactCurrency(factoryEval.cost)})</span>
+              </button>
+            </div>
+            );
+          })()}
+
           {/* Optional Post-Race Press Conference */}
           {pressPending && (
             <div className="rm-card-featured">
@@ -804,9 +1007,12 @@ export default function TeamHQPage() {
           teams={teams}
           freeAgents={freeAgents}
           setDriverRoleStatus={setDriverRoleStatus}
+          setDriverTrainingProgram={setDriverTrainingProgram}
+          setDriverAcademyFocus={setDriverAcademyFocus}
           renewDriverContract={renewDriverContract}
           signFreeAgentToSeat={signFreeAgentToSeat}
           poachRivalDriver={poachRivalDriver}
+          transferDriverBetweenOwnedTeams={transferDriverBetweenOwnedTeams}
           onFeedback={setFeedback}
         />
       )}
@@ -830,6 +1036,8 @@ export default function TeamHQPage() {
           teams={teams}
           regulations={regulations}
           season={season}
+          racesCompleted={racesCompleted}
+          teamState={teamScope}
           rdQueue={rdQueue}
           rdHistory={rdHistory}
           applyDesignRdProject={applyDesignRdProject}
@@ -850,6 +1058,7 @@ export default function TeamHQPage() {
           teamPrincipalState={teamPrincipalState}
           detuneCarDesignToLegal={detuneCarDesignToLegal}
           onOpenRdTab={() => setActiveTab('rd')}
+          scoutRivalTelemetry={scoutRivalTelemetry}
           fileRivalProtest={fileRivalProtest}
           lobbyRegulationChange={lobbyRegulationChange}
           onFeedback={setFeedback}

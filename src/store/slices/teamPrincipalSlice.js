@@ -24,9 +24,17 @@ import {
   evaluateContractOffer,
   evaluateRegulationLobby,
   isFactoryTeam,
+  evaluateFactoryUpgradeEligibility,
+  FACTORY_UPGRADE_COST,
+  FACTORY_UPGRADE_VALUATION_BONUS,
   getManufacturerPartOffer,
   getManufacturerSubsystemOffer,
 } from '../../engine/teamPrincipalEngine.js';
+import {
+  TRAINING_PROGRAMS,
+  ACADEMY_FOCUSES,
+  normalizeDriverDynamics,
+} from '../../engine/driverDynamicsEngine.js';
 import { ensureTeamHasTwoDrivers } from '../../engine/driverMarketEngine.js';
 import {
   ensureTeamCarDesign,
@@ -42,7 +50,31 @@ import {
   normalizeCarSetup,
 } from '../../engine/rdDesignEngine.js';
 
-export const INITIAL_TEAM_PRINCIPAL_STATE = {
+export const TEAM_LOAN_INTEREST_RATE = 0.05;
+export const TEAM_LOAN_PRESETS = [5_000_000, 10_000_000, 15_000_000, 20_000_000];
+
+export function getTeamLoanRegulationRule(regulations = {}) {
+  const policy = String(regulations?.teamLoanPolicy || '');
+  if (policy.includes('Dilarang')) {
+    return { allowed: false, maxDebt: 0, label: 'Dilarang (Anti-Utang FIA)' };
+  }
+  const customMillions = Number(regulations?.teamLoanMaxDebtMillions);
+  if (Number.isFinite(customMillions) && customMillions > 0) {
+    const maxDebt = Math.round(customMillions * 1_000_000);
+    return {
+      allowed: true,
+      maxDebt,
+      label: `Maks Utang $${customMillions}M • Dihitung Cost Cap`,
+    };
+  }
+  return {
+    allowed: true,
+    maxDebt: 25_000_000,
+    label: 'Terbatas (Maks $25M • Dihitung Cost Cap)',
+  };
+}
+
+export const INITIAL_TEAM_SCOPE_STATE = {
   integritySuspicion: 0,
   boardConfidence: 75,
   raceControlSuspendedRaces: 0,
@@ -54,7 +86,49 @@ export const INITIAL_TEAM_PRINCIPAL_STATE = {
   lastProtestRace: -10,
   lastLobbyRace: -10,
   lastPressRound: 0,
+  loanBalance: 0,
 };
+
+export const INITIAL_TEAM_PRINCIPAL_STATE = {
+  ...INITIAL_TEAM_SCOPE_STATE,
+  teamStates: {},
+};
+
+export function getTeamPrincipalTeamState(tpState, teamId) {
+  const tp = tpState || INITIAL_TEAM_PRINCIPAL_STATE;
+  const scoped = teamId && tp.teamStates?.[teamId] ? tp.teamStates[teamId] : {};
+  return {
+    ...INITIAL_TEAM_SCOPE_STATE,
+    ...tp,
+    ...scoped,
+    teamTransactions: Array.isArray(scoped.teamTransactions) ? scoped.teamTransactions : [],
+    rdQueue: Array.isArray(scoped.rdQueue) ? scoped.rdQueue : [],
+    rdHistory: Array.isArray(scoped.rdHistory) ? scoped.rdHistory : [],
+    activeSponsors: Array.isArray(scoped.activeSponsors) ? scoped.activeSponsors : [],
+  };
+}
+
+export function patchTeamPrincipalTeamState(tpState, teamId, patch = {}) {
+  const tp = tpState || INITIAL_TEAM_PRINCIPAL_STATE;
+  if (!teamId) return { ...tp, ...patch };
+  const currentScope = getTeamPrincipalTeamState(tp, teamId);
+  const nextScope = { ...currentScope, ...patch };
+  return {
+    ...tp,
+    teamStates: {
+      ...(tp.teamStates || {}),
+      [teamId]: nextScope,
+    },
+  };
+}
+
+export function appendTeamTransaction(tpState, teamId, tx) {
+  if (!tx) return tpState || INITIAL_TEAM_PRINCIPAL_STATE;
+  const scope = getTeamPrincipalTeamState(tpState, teamId);
+  return patchTeamPrincipalTeamState(tpState, teamId, {
+    teamTransactions: [tx, ...(scope.teamTransactions || [])].slice(0, 50),
+  });
+}
 
 function getDeptLabel(department) {
   return ALL_RD_DEPARTMENTS.find((d) => d.id === department)?.label || department;
@@ -1549,5 +1623,278 @@ export const createTeamPrincipalSlice = (set, get) => ({
     });
 
     return { ok: true, carSetup: nextSetup };
+  },
+
+  transferDriverBetweenOwnedTeams: (sisterTeamId, driverId, targetSeat = 0, { mode = 'swap' } = {}) => {
+    const state = get();
+    const activeTeam = (state.teams || []).find(
+      (t) => t.id === state.managedTeamId && t.isOwnedByPlayer
+    );
+    const sisterTeam = (state.teams || []).find(
+      (t) => t.id === sisterTeamId && t.isOwnedByPlayer && t.id !== activeTeam?.id
+    );
+    if (!activeTeam || !sisterTeam) {
+      return { ok: false, reason: 'Tim saudara tidak ditemukan.' };
+    }
+
+    const incomingIdx = (sisterTeam.drivers || []).findIndex((d) => d.id === driverId);
+    if (incomingIdx === -1) {
+      return { ok: false, reason: 'Pembalap tidak ditemukan di tim saudara.' };
+    }
+
+    const seatIdx = targetSeat === 1 ? 1 : 0;
+    const outgoing = activeTeam.drivers?.[seatIdx] || null;
+    const incomingRaw = sisterTeam.drivers[incomingIdx];
+
+    const isRecall = mode === 'recall';
+    const isLoan = mode === 'loan';
+    const nextIncoming = {
+      ...incomingRaw,
+      teamId: activeTeam.id,
+      isAcademyLoan: isLoan ? true : isRecall ? false : Boolean(incomingRaw.isAcademyLoan),
+      loanedFromTeamId: isLoan ? sisterTeam.id : isRecall ? null : incomingRaw.loanedFromTeamId ?? null,
+    };
+
+    const nextActiveDrivers = [...(activeTeam.drivers || [])];
+    nextActiveDrivers[seatIdx] = nextIncoming;
+
+    const nextSisterDrivers = [...(sisterTeam.drivers || [])];
+    if (outgoing) {
+      nextSisterDrivers[incomingIdx] = {
+        ...outgoing,
+        teamId: sisterTeam.id,
+        isAcademyLoan: false,
+        loanedFromTeamId: null,
+      };
+    } else {
+      nextSisterDrivers.splice(incomingIdx, 1);
+    }
+
+    set({
+      teams: (state.teams || []).map((t) => {
+        if (t.id === activeTeam.id) return { ...t, drivers: nextActiveDrivers };
+        if (t.id === sisterTeam.id) return { ...t, drivers: nextSisterDrivers };
+        return t;
+      }),
+    });
+
+    return {
+      ok: true,
+      isLoan,
+      isRecall,
+      swappedWith: outgoing,
+      driver: nextIncoming,
+    };
+  },
+
+  upgradePrivateerToFactory: () => {
+    const state = get();
+    const team = (state.teams || []).find(
+      (t) => t.id === state.managedTeamId && t.isOwnedByPlayer
+    );
+    if (!team) {
+      return { ok: false, reason: 'Tidak ada tim milik Anda yang aktif dikelola.' };
+    }
+    const scope = getTeamPrincipalTeamState(state.teamPrincipalState, team.id);
+    const elig = evaluateFactoryUpgradeEligibility(team, {
+      racesCompleted: state.racesCompleted || 0,
+      boardConfidence: scope.boardConfidence ?? 75,
+    });
+    if (!elig.eligible) {
+      return { ok: false, reason: elig.missingReasons?.[0] || 'Belum memenuhi syarat upgrade Factory.' };
+    }
+
+    const nextValuation = (team.valuation || 0) + FACTORY_UPGRADE_VALUATION_BONUS;
+    const nextBoard = Math.min(100, (scope.boardConfidence ?? 75) + 8);
+    let nextTp = patchTeamPrincipalTeamState(state.teamPrincipalState, team.id, {
+      boardConfidence: nextBoard,
+    });
+    nextTp = appendTeamTransaction(nextTp, team.id, {
+      id: `tx_factory_up_${Date.now()}`,
+      label: `Upgrade Status Pabrikan (Factory): ${team.name}`,
+      amount: FACTORY_UPGRADE_COST,
+      type: 'expense',
+      week: (state.racesCompleted || 0) + 1,
+    });
+
+    const newsItem = {
+      id: `news_factory_up_${Date.now()}`,
+      week: (state.racesCompleted || 0) + 1,
+      headline: `RESMI: ${team.name.toUpperCase()} NAIK KELAS MENJADI TIM PABRIKAN (FACTORY)!`,
+      category: 'Team Principal',
+      content: `${team.name} resmi berinvestasi $${(FACTORY_UPGRADE_COST / 1_000_000).toFixed(0)}M untuk menjadi tim Factory penuh.`,
+    };
+
+    set({
+      teams: (state.teams || []).map((t) =>
+        t.id === team.id
+          ? {
+              ...t,
+              tier: 'Factory',
+              budget: (t.budget || 0) - FACTORY_UPGRADE_COST,
+              valuation: nextValuation,
+            }
+          : t
+      ),
+      teamPrincipalState: nextTp,
+      newsFeed: [newsItem, ...(state.newsFeed || [])],
+    });
+
+    return {
+      ok: true,
+      cost: FACTORY_UPGRADE_COST,
+      valuation: nextValuation,
+      boardConfidence: nextBoard,
+    };
+  },
+
+  takeTeamLoan: (amount) => {
+    const state = get();
+    const team = (state.teams || []).find(
+      (t) => t.id === state.managedTeamId && t.isOwnedByPlayer
+    );
+    if (!team) {
+      return { ok: false, reason: 'Tidak ada tim milik Anda yang aktif dikelola.' };
+    }
+    const rule = getTeamLoanRegulationRule(state.regulations);
+    if (!rule.allowed) {
+      return { ok: false, reason: 'Regulasi FIA saat ini melarang pinjaman bank tim.' };
+    }
+    const loanAmount = Math.round(Number(amount) || 0);
+    if (loanAmount <= 0) {
+      return { ok: false, reason: 'Nominal pinjaman harus lebih dari 0.' };
+    }
+    const scope = getTeamPrincipalTeamState(state.teamPrincipalState, team.id);
+    const totalRepayment = Math.round(loanAmount * (1 + TEAM_LOAN_INTEREST_RATE));
+    const projectedDebt = (scope.loanBalance || 0) + totalRepayment;
+    if (projectedDebt > rule.maxDebt) {
+      return {
+        ok: false,
+        reason: `Total utang melebihi batas regulasi (${rule.label}).`,
+      };
+    }
+    if ((state.funds || 0) < loanAmount) {
+      return { ok: false, reason: 'Dana asosiasi Race Manager tidak mencukupi untuk menyalurkan pinjaman.' };
+    }
+
+    let nextTp = patchTeamPrincipalTeamState(state.teamPrincipalState, team.id, {
+      loanBalance: projectedDebt,
+    });
+    nextTp = appendTeamTransaction(nextTp, team.id, {
+      id: `tx_loan_in_${Date.now()}`,
+      label: `Pinjaman Bank FIA (+Bunga ${(TEAM_LOAN_INTEREST_RATE * 100).toFixed(0)}%)`,
+      amount: loanAmount,
+      type: 'income',
+      week: (state.racesCompleted || 0) + 1,
+    });
+
+    set({
+      funds: (state.funds || 0) - loanAmount,
+      teams: (state.teams || []).map((t) =>
+        t.id === team.id ? { ...t, budget: (t.budget || 0) + loanAmount } : t
+      ),
+      teamPrincipalState: nextTp,
+    });
+
+    return {
+      ok: true,
+      amount: loanAmount,
+      totalRepayment,
+      remainingLoan: projectedDebt,
+    };
+  },
+
+  repayTeamLoan: (amount = null) => {
+    const state = get();
+    const team = (state.teams || []).find(
+      (t) => t.id === state.managedTeamId && t.isOwnedByPlayer
+    );
+    if (!team) {
+      return { ok: false, reason: 'Tidak ada tim milik Anda yang aktif dikelola.' };
+    }
+    const scope = getTeamPrincipalTeamState(state.teamPrincipalState, team.id);
+    const currentDebt = scope.loanBalance || 0;
+    if (currentDebt <= 0) {
+      return { ok: false, reason: 'Tim tidak memiliki sisa utang pinjaman.' };
+    }
+    const requested = amount == null ? currentDebt : Math.min(currentDebt, Math.round(Number(amount) || 0));
+    if (requested <= 0 || (team.budget || 0) < requested) {
+      return { ok: false, reason: 'Kas tim tidak mencukupi untuk melunasi cicilan.' };
+    }
+    const remainingLoan = Math.max(0, currentDebt - requested);
+    let nextTp = patchTeamPrincipalTeamState(state.teamPrincipalState, team.id, {
+      loanBalance: remainingLoan,
+    });
+    nextTp = appendTeamTransaction(nextTp, team.id, {
+      id: `tx_loan_repay_${Date.now()}`,
+      label: `Pelunasan Pinjaman Bank FIA`,
+      amount: requested,
+      type: 'expense',
+      week: (state.racesCompleted || 0) + 1,
+    });
+
+    set({
+      funds: (state.funds || 0) + requested,
+      teams: (state.teams || []).map((t) =>
+        t.id === team.id ? { ...t, budget: (t.budget || 0) - requested } : t
+      ),
+      teamPrincipalState: nextTp,
+    });
+
+    return { ok: true, paid: requested, remainingLoan };
+  },
+
+  setDriverTrainingProgram: (driverId, trainingProgramId) => {
+    const program = TRAINING_PROGRAMS[trainingProgramId];
+    if (!program) {
+      return { ok: false, reason: 'Program latihan tidak ditemukan.' };
+    }
+    const state = get();
+    const team = (state.teams || []).find(
+      (t) => t.id === state.managedTeamId && t.isOwnedByPlayer
+    );
+    if (!team) {
+      return { ok: false, reason: 'Tidak ada tim milik Anda yang aktif dikelola.' };
+    }
+    const target = (team.drivers || []).find((d) => d.id === driverId);
+    if (!target) {
+      return { ok: false, reason: 'Pembalap tidak ditemukan di tim Anda.' };
+    }
+    const updatedDrivers = (team.drivers || []).map((d) =>
+      d.id === driverId ? { ...normalizeDriverDynamics(d), trainingProgram: trainingProgramId } : d
+    );
+    set({
+      teams: (state.teams || []).map((t) =>
+        t.id === team.id ? { ...t, drivers: updatedDrivers } : t
+      ),
+    });
+    return { ok: true, program };
+  },
+
+  setDriverAcademyFocus: (driverId, academyFocusId) => {
+    const focus = ACADEMY_FOCUSES[academyFocusId];
+    if (!focus) {
+      return { ok: false, reason: 'Fokus akademi tidak ditemukan.' };
+    }
+    const state = get();
+    const team = (state.teams || []).find(
+      (t) => t.id === state.managedTeamId && t.isOwnedByPlayer
+    );
+    if (!team) {
+      return { ok: false, reason: 'Tidak ada tim milik Anda yang aktif dikelola.' };
+    }
+    const target = (team.drivers || []).find((d) => d.id === driverId);
+    if (!target) {
+      return { ok: false, reason: 'Pembalap tidak ditemukan di tim Anda.' };
+    }
+    const updatedDrivers = (team.drivers || []).map((d) =>
+      d.id === driverId ? { ...normalizeDriverDynamics(d), academyFocus: academyFocusId } : d
+    );
+    set({
+      teams: (state.teams || []).map((t) =>
+        t.id === team.id ? { ...t, drivers: updatedDrivers } : t
+      ),
+    });
+    return { ok: true, focus };
   },
 });

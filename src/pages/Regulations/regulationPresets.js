@@ -175,7 +175,7 @@ export const REGULATION_PRESETS = [
     label: 'Speed Freak 400+ km/h',
     badge: 'Kontroversial',
     isControversial: true,
-    title: 'Tanpa kompromi keselamatan: W16 5.5L Quad-Turbo, Fuel Unlimited, Fan Car Suction, 600 kg & Pit 100 km/h',
+    title: 'Tanpa kompromi keselamatan: W16 5.5L Quad-Turbo, Fuel Unlimited, Open Aero Freedom, 600 kg & Pit 100 km/h',
     patch: {
       ...INITIAL_REGULATIONS,
       engineFormula: 'Quad-Turbo W16 (5.5L)',
@@ -189,7 +189,7 @@ export const REGULATION_PRESETS = [
       exhaustRule: 'Open Exhaust (No Muffler)',
       overtakeSystem: 'Active Aero Override',
       refuelingPermitted: true,
-      aeroConcept: 'Fan Car / Active Suction Floor',
+      aeroConcept: 'Open Aero Freedom (Inovasi Terbuka)',
       aeroActiveWings: 'Active Aerodynamics Bebas (Depan & Belakang Dinamis)',
       flexiWingToleranceMm: 24,
       minCarWeightKg: 600,
@@ -274,9 +274,9 @@ export function generateChaosRegulations() {
     overtakeSystem: pick(['Active Aero Override', 'Push-to-Pass (Kuota Boost)', 'Pure Racing (Tanpa Bantuan)']),
     refuelingPermitted: Math.random() > 0.35,
     aeroConcept: pick([
-      'Fan Car / Active Suction Floor',
       'Open Aero Freedom (Inovasi Terbuka)',
       'Ground Effect Venturi (Minim Dirty Air)',
+      'Flat Bottom Klasik + High Wings',
     ]),
     aeroActiveWings: pick([
       'Active Aerodynamics Bebas (Depan & Belakang Dinamis)',

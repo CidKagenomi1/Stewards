@@ -10,6 +10,10 @@ import {
   getTrackGripPct,
   simulateRaceLap,
 } from './raceSimulationEngine.js';
+import {
+  computeEffectiveDriverStats,
+  normalizeDriverDynamics,
+} from './driverDynamicsEngine.js';
 
 export const SPRINT_POINTS_TABLE = [8, 7, 6, 5, 4, 3, 2, 1];
 
@@ -77,9 +81,14 @@ export function buildWeekendDriverPool(
       synergyProfile: designEval.synergyProfile,
     };
 
-    (team.drivers || []).forEach((driver) => {
+    (team.drivers || []).forEach((rawDriver) => {
+      const driver = normalizeDriverDynamics(rawDriver);
+      const eff = computeEffectiveDriverStats(driver, {
+        sessionType: 'race',
+        circuit,
+      });
       const pace =
-        (driver.skill ?? 80) * (mods.driverWeight ?? 0.38) +
+        eff.effectiveSkill * (mods.driverWeight ?? 0.38) +
         carScore * (mods.carWeight ?? 0.62) +
         (Math.random() * 2 - 1);
 
@@ -88,10 +97,22 @@ export function buildWeekendDriverPool(
         name: driver.name,
         nationality: driver.nationality,
         skill: driver.skill ?? 80,
+        effectiveSkill: eff.effectiveSkill,
         aggression: driver.aggression ?? 78,
-        consistency: driver.consistency ?? 82,
-        wetSkill: driver.wetSkill ?? 80,
+        consistency: eff.effectiveConsistency,
+        wetSkill: eff.effectiveWetSkill,
+        tyreManagement: eff.effectiveTyreManagement,
         trait: driver.trait || 'Calm',
+        form: driver.form,
+        fatigue: driver.fatigue,
+        morale: driver.morale ?? 75,
+        adaptability: driver.adaptability,
+        adaptationPenalty: driver.adaptationPenalty,
+        trackAffinities: driver.trackAffinities,
+        varianceMult: eff.varianceMult,
+        incidentRiskMult: eff.incidentRiskMult,
+        tyreWearMult: eff.tyreWearMult,
+        dynamicsBreakdown: eff.breakdown,
         rivalId: driver.rivalId ?? null,
         tier: team.tier || 'Factory',
         reliability: team.performance?.reliability ?? 85,
@@ -144,19 +165,25 @@ export function simulateQualifyingPhase({
   const tyre = trackCondition === 'Wet' ? 'Wet' : 'Soft';
 
   const timed = (drivers || []).map((driver) => {
-    const consistency = driver.consistency ?? 82;
-    const wetSkill = driver.wetSkill ?? 80;
+    const eff = computeEffectiveDriverStats(driver, {
+      sessionType: 'qualifying',
+      trackCondition,
+      circuit,
+      isHighPressure: phase === 'Q3' || phase === 'SQ3',
+    });
+    const consistency = eff.effectiveConsistency;
+    const wetSkill = eff.effectiveWetSkill;
     const effectiveSkill =
       trackCondition === 'Wet'
-        ? (driver.skill ?? 80) * 0.55 + wetSkill * 0.45
+        ? eff.effectiveSkill * 0.55 + wetSkill * 0.45
         : trackCondition === 'Damp'
-        ? (driver.skill ?? 80) * 0.78 + wetSkill * 0.22
-        : driver.skill ?? 80;
+        ? eff.effectiveSkill * 0.78 + wetSkill * 0.22
+        : eff.effectiveSkill;
 
     const paceScore =
       effectiveSkill * (mods.driverWeight ?? 0.38) +
       (driver.carScore ?? 82) * (mods.carWeight ?? 0.62);
-    const varianceRange = Math.max(0.14, (105 - consistency) * 0.011);
+    const varianceRange = Math.max(0.14, (105 - consistency) * 0.011) * (eff.varianceMult ?? 1);
     const randomDelta = (Math.random() * 2 - 1) * varianceRange;
     const skillDelta = (86 - paceScore) * 0.095;
     const rawLap =

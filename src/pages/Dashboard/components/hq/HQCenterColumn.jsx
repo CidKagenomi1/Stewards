@@ -13,7 +13,7 @@ const SESSION_META = {
 };
 
 /**
- * Kolom Tengah — Pusat Komando GP: Hero/Coronation, Alur Pekan, Jadwal Musim.
+ * Kolom Tengah — Pusat Komando GP: Hero/Coronation, Alur Pekan.
  */
 export default function HQCenterColumn({
   isSeasonMode,
@@ -23,9 +23,6 @@ export default function HQCenterColumn({
   season,
   totalRounds,
   currentRoundNum,
-  currentRoundIndex,
-  calendar = [],
-  activePreset,
   driverChamp,
   constructorChamp,
   startNextSeason,
@@ -48,7 +45,6 @@ export default function HQCenterColumn({
   sprintQualiResult,
   sprintResult,
   previewGrid,
-  onOpenScheduleEditor,
 }) {
   const showCoronation = isSeasonMode && seasonFinished;
 
@@ -298,53 +294,6 @@ export default function HQCenterColumn({
               ))}
             </div>
           )}
-        </section>
-      )}
-
-      {/* Jadwal Musim (hanya mode Season) */}
-      {isSeasonMode && (
-        <section className="rm-card rm-hq-card">
-          <div className="rm-hq-card-head">
-            <div>
-              <h2 className="rm-hq-card-title">
-                Jadwal Musim {season} ({totalRounds} Seri)
-              </h2>
-              {activePreset?.label && (
-                <div className="rm-season-schedule-sub">{activePreset.label}</div>
-              )}
-            </div>
-            <button
-              type="button"
-              className="rm-btn rm-btn-outline rm-btn-sm"
-              onClick={onOpenScheduleEditor}
-            >
-              <Icon name="calendar" size={14} />
-              <span>Atur Jadwal</span>
-            </button>
-          </div>
-
-          <div className="rm-season-track-pills">
-            {calendar.map((entry, idx) => {
-              const isDone = entry.status === 'completed';
-              const isCurrent = !seasonFinished && idx === currentRoundIndex && !isDone;
-              return (
-                <div
-                  key={`${entry.round}-${entry.circuitId}`}
-                  className={`rm-track-order-pill ${isCurrent ? 'is-current' : ''} ${
-                    isDone ? 'is-done' : ''
-                  }`}
-                  title={`Seri ${entry.round}: ${entry.circuitName} (${entry.defaultLaps || 53} Laps)`}
-                >
-                  <span className="rm-track-order-num">R{entry.round}</span>
-                  <span>{entry.flag}</span>
-                  <span className="rm-track-order-name">
-                    {entry.circuitName.replace(/^(Autodromo Nazionale |Autódromo |Circuit de )/i, '')}
-                  </span>
-                  <span className="rm-track-order-laps">{entry.defaultLaps || 53}L</span>
-                </div>
-              );
-            })}
-          </div>
         </section>
       )}
     </div>

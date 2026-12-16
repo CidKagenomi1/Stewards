@@ -59,6 +59,7 @@ export default function AeroAngleVisualizer({
   committedDeg = null,
   isGreyArea = false,
   variant = 'front',
+  compact = false,
 }) {
   const canvasRef = useRef(null);
   const stateRef = useRef({
@@ -67,6 +68,7 @@ export default function AeroAngleVisualizer({
     committedDeg,
     isGreyArea,
     variant,
+    compact,
   });
 
   useEffect(() => {
@@ -76,8 +78,9 @@ export default function AeroAngleVisualizer({
       committedDeg,
       isGreyArea,
       variant,
+      compact,
     };
-  }, [angleDeg, allowanceDeg, committedDeg, isGreyArea, variant]);
+  }, [angleDeg, allowanceDeg, committedDeg, isGreyArea, variant, compact]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -157,9 +160,10 @@ export default function AeroAngleVisualizer({
 
         drawBackgroundAndFlow(w, h, displayAngle, fiaLimit, phase, s.isGreyArea);
 
-        const pivotX = w * 0.19;
-        const pivotY = h * 0.75;
-        const chordLen = Math.min(w * 0.44, 180);
+        const isCompact = Boolean(s.compact);
+        const pivotX = w * (isCompact ? 0.14 : 0.19);
+        const pivotY = h * (isCompact ? 0.8 : 0.75);
+        const chordLen = isCompact ? Math.min(w * 0.46, 126) : Math.min(w * 0.44, 180);
         const angleRad = (-displayAngle * Math.PI) / 180;
         const limitRad = (-fiaLimit * Math.PI) / 180;
 
@@ -218,21 +222,21 @@ export default function AeroAngleVisualizer({
         ctx.setLineDash([]);
 
         ctx.fillStyle = '#fde047';
-        ctx.font = '700 10.5px ui-monospace, SFMono-Regular, monospace';
+        ctx.font = `700 ${isCompact ? 9 : 10.5}px ui-monospace, SFMono-Regular, monospace`;
         ctx.fillText(
           `FIA ${fiaLimit.toFixed(1)}°`,
-          Math.min(w - 72, limitTipX + 6),
-          Math.max(30, limitTipY - 4)
+          Math.min(w - (isCompact ? 56 : 72), limitTipX + 4),
+          Math.max(isCompact ? 24 : 30, limitTipY - 3)
         );
 
         // Label derajat sudut aktif
         ctx.fillStyle = '#ffffff';
-        ctx.font = '700 12px ui-monospace, SFMono-Regular, monospace';
+        ctx.font = `700 ${isCompact ? 10 : 12}px ui-monospace, SFMono-Regular, monospace`;
         const midRad = angleRad * 0.5;
         ctx.fillText(
           `${displayAngle.toFixed(1)}°`,
-          pivotX + Math.cos(midRad) * (arcR * 0.64) - 14,
-          pivotY + Math.sin(midRad) * (arcR * 0.64) + 4
+          pivotX + Math.cos(midRad) * (arcR * 0.64) - 12,
+          pivotY + Math.sin(midRad) * (arcR * 0.64) + 3
         );
         ctx.restore();
 
@@ -280,12 +284,12 @@ export default function AeroAngleVisualizer({
         // Label HUD atas
         ctx.save();
         ctx.fillStyle = '#bae6fd';
-        ctx.font = '700 10px ui-sans-serif, system-ui, sans-serif';
-        ctx.fillText(getVariantLabel(s.variant), 12, 18);
+        ctx.font = `700 ${isCompact ? 9 : 10}px ui-sans-serif, system-ui, sans-serif`;
+        ctx.fillText(getVariantLabel(s.variant), isCompact ? 8 : 12, isCompact ? 14 : 18);
 
         ctx.textAlign = 'right';
         ctx.fillStyle = overLimit ? '#fca5a5' : '#86efac';
-        ctx.fillText(overLimit ? 'GREY AREA • STALL' : 'ALIRAN STABIL', w - 12, 18);
+        ctx.fillText(overLimit ? 'GREY AREA' : 'STABIL', w - (isCompact ? 8 : 12), isCompact ? 14 : 18);
         ctx.restore();
       }
       rafId = window.requestAnimationFrame(draw);
@@ -309,8 +313,8 @@ export default function AeroAngleVisualizer({
         borderRadius: 'var(--rm-radius-sharp)',
         overflow: 'hidden',
         border: `1px solid ${isGreyArea ? 'var(--clr-status-red)' : 'rgba(56, 189, 248, 0.35)'}`,
-        background: '#061d36',
-        height: '176px',
+        background: compact ? 'rgba(6, 29, 54, 0.88)' : '#061d36',
+        height: compact ? '104px' : '176px',
       }}
     >
       <canvas

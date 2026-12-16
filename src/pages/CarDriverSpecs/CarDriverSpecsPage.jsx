@@ -38,31 +38,6 @@ const DISPARITY_OPTIONS = [
   },
 ];
 
-const SAFETY_OPTIONS = [
-  {
-    value: 'FIA Grade 1 Halo & Titanium Cell',
-    title: 'Grade 1: Halo Titanium',
-    desc: 'Pelindung kokpit Halo titanium penuh dengan sel bahan bakar kevlar standar tertinggi.',
-    badges: [{ text: 'Aman Maksimal', tone: 'pos' }],
-  },
-  {
-    value: 'Reinforced Cockpit Standard',
-    title: 'Grade 2: Reinforced Cockpit',
-    desc: 'Struktur kokpit diperkuat dengan standar uji tabrak 50G tanpa Halo penuh.',
-    badges: [{ text: 'Moderat', tone: 'info' }],
-  },
-  {
-    value: 'Classic Open Cockpit',
-    title: 'Heritage Open Cockpit',
-    desc: 'Kokpit terbuka klasik tanpa Halo. Fans bernostalgia, namun risiko insiden naik tajam.',
-    controversial: true,
-    badges: [
-      { text: '+8% Fans', tone: 'pos' },
-      { text: '+5% Insiden', tone: 'neg' },
-    ],
-  },
-];
-
 const AGGRESSION_POLICY_OPTIONS = [
   {
     value: 'Strict (Zero-Contact)',
@@ -122,8 +97,14 @@ export default function CarDriverSpecsPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState('skill');
 
+  const FIXED_SAFETY_STANDARD = 'FIA Grade 1 Halo & Titanium Cell';
+
   const telemetry = useMemo(
-    () => evaluateRegulationTelemetry(regulations, characteristics),
+    () =>
+      evaluateRegulationTelemetry(regulations, {
+        ...characteristics,
+        safetyStandard: FIXED_SAFETY_STANDARD,
+      }),
     [regulations, characteristics]
   );
 
@@ -191,7 +172,7 @@ export default function CarDriverSpecsPage() {
             <span>KARAKTERISTIK KELAS MOBIL &amp; STANDAR PEMBALAP</span>
           </h1>
           <p className="rm-page-desc">
-            Selaraskan keseimbangan bobot antara performa sasis dan skill pembalap, standar keselamatan kokpit, kebijakan duel stewards, serta syarat lisensi resmi liga.
+            Selaraskan keseimbangan bobot antara performa sasis dan skill pembalap, kebijakan duel stewards, serta syarat lisensi resmi liga (keselamatan kokpit tetap FIA Grade 1).
           </p>
         </div>
         <div className="rm-reg-header-actions">
@@ -239,7 +220,7 @@ export default function CarDriverSpecsPage() {
             {telemetry.incidentRiskPct}% Risiko
           </div>
           <div className="rm-tele-sub">
-            {characteristics.safetyStandard}
+            {FIXED_SAFETY_STANDARD}
           </div>
         </div>
 
@@ -281,7 +262,7 @@ export default function CarDriverSpecsPage() {
           >
             <Icon name="specs" size={18} className="rm-text-red" />
             <h2 style={{ fontSize: '16px', fontWeight: 700, color: 'var(--clr-heading)' }}>
-              DISPARITAS, KESELAMATAN &amp; KEBIJAKAN DUEL
+              DISPARITAS &amp; KEBIJAKAN DUEL
             </h2>
           </div>
 
@@ -291,14 +272,6 @@ export default function CarDriverSpecsPage() {
               value={characteristics.carDisparity}
               options={DISPARITY_OPTIONS}
               onChange={(val) => updateCharacteristic('carDisparity', val)}
-              columns={3}
-            />
-
-            <OptionCardGroup
-              label="Standar Keselamatan Kokpit & Sasis"
-              value={characteristics.safetyStandard}
-              options={SAFETY_OPTIONS}
-              onChange={(val) => updateCharacteristic('safetyStandard', val)}
               columns={3}
             />
 

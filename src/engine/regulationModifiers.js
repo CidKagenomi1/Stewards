@@ -88,6 +88,12 @@ export function getSimulationModifiers(regulations = {}, characteristics = {}, w
 
   const aero = regulations.aeroConcept || '';
   if (aero.includes('Fan Car')) pace -= 0.035;
+  else if (aero.includes('Blown Diffuser')) pace -= 0.015;
+  else if (aero.includes('Low-Drag')) pace -= 0.01;
+
+  const rideHeightMm = regulations.minRideHeightMm ?? 35;
+  if (rideHeightMm < 35) pace -= (35 - rideHeightMm) * 0.0006;
+  else if (rideHeightMm > 35) pace += (rideHeightMm - 35) * 0.0005;
 
   if (regulations.cockpitManualOverride) {
     pace -= 0.015;
@@ -119,10 +125,19 @@ export function getSimulationModifiers(regulations = {}, characteristics = {}, w
 
   // 5. Overtake / Lap Score Variance
   let overtakeVariance = 6.5;
-  if (aero.includes('Ground Effect')) overtakeVariance = 10;
+  if (aero.includes('Low-Drag')) overtakeVariance = 11;
+  else if (aero.includes('Ground Effect')) overtakeVariance = 10;
   else if (aero.includes('Open Aero')) overtakeVariance = 9;
+  else if (aero.includes('Blown Diffuser')) overtakeVariance = 7.8;
   else if (aero.includes('Fan Car')) overtakeVariance = 10.5;
   else if (aero.includes('Flat Bottom')) overtakeVariance = 6.5;
+
+  const wingComplexity = regulations.wingComplexity || 'Multi-Element Modern';
+  if (wingComplexity.includes('Klasik')) overtakeVariance += 1.2;
+  else if (wingComplexity.includes('Bebas')) overtakeVariance -= 1.2;
+
+  const brakeReg = regulations.brakeRegulation || 'Carbon-Carbon Modern';
+  if (brakeReg.includes('Baja')) overtakeVariance += 1.6;
 
   const activeWings = regulations.aeroActiveWings || '';
   if (activeWings.includes('Active')) overtakeVariance += 1.5;
@@ -165,6 +180,10 @@ export function getSimulationModifiers(regulations = {}, characteristics = {}, w
     incidentChance -= 0.06;
   }
   if (aero.includes('Fan Car')) incidentChance += 0.05;
+  if (rideHeightMm < 25) incidentChance += (25 - rideHeightMm) * 0.003;
+  else if (rideHeightMm > 40) incidentChance -= (rideHeightMm - 40) * 0.0015;
+  if (brakeReg.includes('Baja')) incidentChance += 0.03;
+  else if (brakeReg.includes('Regen')) incidentChance -= 0.02;
   if (overtakeSystem.includes('Active Aero Override')) incidentChance += 0.04;
   if (weightKg < 660) incidentChance += 0.06;
   if (regulations.manualGearboxRequired) incidentChance += 0.06;
@@ -214,6 +233,9 @@ export function getSimulationModifiers(regulations = {}, characteristics = {}, w
 
   if (regulations.cockpitManualOverride) {
     mechanicalDnfChance += 0.008;
+  }
+  if (regulations.rdAllocationSystem === 'Upgrade Token') {
+    mechanicalDnfChance += 0.006;
   }
   mechanicalDnfChance = clamp(Number(mechanicalDnfChance.toFixed(4)), 0.002, 0.055);
 
@@ -434,6 +456,9 @@ export function evaluateRegulationTelemetry(regulations = {}, characteristics = 
   const overtakeSystem = regulations.overtakeSystem || '';
   const exhaustRule = regulations.exhaustRule || 'Standard Silenced';
   const weightKg = regulations.minCarWeightKg ?? 798;
+  const wingComplexity = regulations.wingComplexity || 'Multi-Element Modern';
+  const brakeReg = regulations.brakeRegulation || 'Carbon-Carbon Modern';
+  const rideHeightMm = regulations.minRideHeightMm ?? 35;
   const flexiMm = regulations.flexiWingToleranceMm ?? 8;
 
   // Top Speed (km/h)
@@ -469,6 +494,9 @@ export function evaluateRegulationTelemetry(regulations = {}, characteristics = 
 
   if (activeWings.includes('Active')) topSpeed += 12;
   else if (activeWings.includes('DRS')) topSpeed += 6;
+  if (aero.includes('Low-Drag')) topSpeed += 14;
+  if (wingComplexity.includes('Klasik')) topSpeed += 6;
+  else if (wingComplexity.includes('Bebas')) topSpeed -= 4;
   if (overtakeSystem.includes('Active Aero Override')) topSpeed += 8;
   if (regulations.cockpitManualOverride) topSpeed += 6;
   if (weightKg < 798) topSpeed += Math.round((798 - weightKg) * 0.06);
@@ -478,9 +506,16 @@ export function evaluateRegulationTelemetry(regulations = {}, characteristics = 
   let cornering = 4.6;
   if (aero.includes('Fan Car')) cornering += 1.2;
   else if (aero.includes('Open Aero')) cornering += 0.6;
+  else if (aero.includes('Blown Diffuser')) cornering += 0.55;
   else if (aero.includes('Ground Effect')) cornering += 0.4;
+  else if (aero.includes('Low-Drag')) cornering -= 0.5;
   else if (aero.includes('Flat Bottom')) cornering -= 0.3;
 
+  if (wingComplexity.includes('Klasik')) cornering -= 0.35;
+  else if (wingComplexity.includes('Bebas')) cornering += 0.45;
+  if (brakeReg.includes('Regen')) cornering += 0.15;
+
+  cornering += clamp((35 - rideHeightMm) * 0.022, -0.35, 0.45);
   if (regulations.activeSuspensionAllowed) cornering += 0.4;
   cornering += ((flexiMm - 8) / 17) * 0.25;
   cornering += ((798 - weightKg) / 100) * 0.25;

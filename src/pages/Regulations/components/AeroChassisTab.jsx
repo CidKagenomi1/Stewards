@@ -1,6 +1,8 @@
 import React from 'react';
 import Icon from '../../../components/common/Icon.jsx';
 import OptionCardGroup from './OptionCardGroup.jsx';
+import ArrowCarouselSelect from './ArrowCarouselSelect.jsx';
+import RideHeightRulerVisualizer from './RideHeightRulerVisualizer.jsx';
 
 const AERO_CONCEPTS = [
   {
@@ -31,13 +33,23 @@ const AERO_CONCEPTS = [
     ],
   },
   {
-    value: 'Fan Car / Active Suction Floor',
-    title: 'Fan Car (Active Suction)',
-    desc: 'Kipas hisap ala Brabham BT46B! Kecepatan tikungan ekstrem, tapi ban cepat hancur & rival protes.',
-    controversial: true,
+    value: 'Blown Diffuser (Exhaust-Assisted Floor)',
+    title: 'Blown Diffuser',
+    desc: 'Gas buang dialirkan ke diffuser untuk grip belakang ekstra saat akselerasi, namun suhu & risiko DNF naik.',
     badges: [
-      { text: '+++Cornering', tone: 'pos' },
-      { text: '+22% Aus Ban', tone: 'neg' },
+      { text: '++Cornering', tone: 'pos' },
+      { text: '+Pace', tone: 'pos' },
+      { text: '+Panas', tone: 'warn' },
+    ],
+  },
+  {
+    value: 'Low-Drag Slipstream Spec',
+    title: 'Low-Drag Slipstream Spec',
+    desc: 'Sayap ramping & hambatan udara minim: top speed melesat dan duel slipstream super rapat.',
+    badges: [
+      { text: '++Top Speed', tone: 'pos' },
+      { text: '++Overtake', tone: 'pos' },
+      { text: '-Cornering', tone: 'neg' },
     ],
   },
 ];
@@ -82,8 +94,63 @@ const ATR_OPTIONS = [
   {
     value: 'Aggressive Catch-Up (ATR)',
     title: 'Aggressive Catch-Up',
-    desc: 'Tim papan bawah mendapat waktu terowongan angin 2x lebih banyak untuk mengejar.',
-    badges: [{ text: '+BoP Balance', tone: 'pos' }],
+    desc: 'Tim papan bawah mendapat waktu wind tunnel jauh lebih besar.',
+    badges: [{ text: '+Privateer', tone: 'pos' }],
+  },
+];
+
+const WING_COMPLEXITY_OPTIONS = [
+  {
+    value: 'Single/Dual Element Klasik',
+    title: 'Single/Dual Element Klasik',
+    desc: 'Sayap sederhana minim winglet: dirty air tipis & top speed lebih kencang.',
+    badges: [
+      { text: '+Overtake', tone: 'pos' },
+      { text: '+Top Speed', tone: 'pos' },
+      { text: '-Cornering', tone: 'neg' },
+    ],
+  },
+  {
+    value: 'Multi-Element Modern',
+    title: 'Multi-Element Modern',
+    desc: 'Kombinasi 3–4 elemen sayap terstandarisasi untuk keseimbangan grip dan duel.',
+    badges: [{ text: 'Seimbang', tone: 'info' }],
+  },
+  {
+    value: 'Bebas Winglet & Endplate',
+    title: 'Bebas Winglet & Endplate',
+    desc: 'Kebebasan penuh membentuk cascade winglet dan endplate kompleks demi downforce puncak.',
+    badges: [
+      { text: '++Cornering', tone: 'pos' },
+      { text: '-Overtake', tone: 'neg' },
+    ],
+  },
+];
+
+const BRAKE_OPTIONS = [
+  {
+    value: 'Rem Baja Klasik (Steel)',
+    title: 'Rem Baja Klasik (Steel)',
+    desc: 'Jarak pengereman lebih panjang: peluang late-braking & overtake meningkat, rawan lock-up.',
+    badges: [
+      { text: '++Overtake', tone: 'pos' },
+      { text: '+Insiden', tone: 'neg' },
+    ],
+  },
+  {
+    value: 'Carbon-Carbon Modern',
+    title: 'Carbon-Carbon Modern',
+    desc: 'Standar pengereman F1 modern dengan daya henti konsisten pada suhu tinggi.',
+    badges: [{ text: 'Standar', tone: 'info' }],
+  },
+  {
+    value: 'Brake-by-Wire + Regen',
+    title: 'Brake-by-Wire + Regen',
+    desc: 'Integrasi pengereman elektronik dan regenerasi energi untuk stabilitas masuk tikungan.',
+    badges: [
+      { text: '+Cornering', tone: 'pos' },
+      { text: '-Insiden', tone: 'pos' },
+    ],
   },
 ];
 
@@ -111,12 +178,11 @@ export default function AeroChassisTab({ regulations, updateRegulation, isAdvanc
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
-          <OptionCardGroup
+          <ArrowCarouselSelect
             label="Konsep Lantai & Downforce"
             value={regulations.aeroConcept}
             options={AERO_CONCEPTS}
             onChange={(val) => updateRegulation('aeroConcept', val)}
-            columns={2}
           />
 
           <OptionCardGroup
@@ -173,35 +239,15 @@ export default function AeroChassisTab({ regulations, updateRegulation, isAdvanc
             >
               <Icon name="sliders" size={18} className="rm-text-yellow" />
               <h2 style={{ fontSize: '15px', fontWeight: 700, color: 'var(--clr-heading)' }}>
-                TOLERANSI AERO, ATR &amp; ELEKTRONIK
+                RIDE HEIGHT, ATR &amp; ELEKTRONIK
               </h2>
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-              <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px', marginBottom: '6px' }}>
-                  <span style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', fontWeight: 700 }}>
-                    Toleransi Kelenturan Sayap (Flexi-Wing):
-                  </span>
-                  <span className="rm-text-yellow" style={{ fontWeight: 700, fontFamily: 'var(--font-heading)' }}>
-                    Maks {regulations.flexiWingToleranceMm || 8} mm
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min="2"
-                  max="25"
-                  step="1"
-                  value={regulations.flexiWingToleranceMm || 8}
-                  onChange={(e) => updateRegulation('flexiWingToleranceMm', Number(e.target.value))}
-                  className="rm-range"
-                />
-                <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px', fontSize: '11px', color: 'var(--clr-text-muted)' }}>
-                  <span>2 mm (Ultra Ketat)</span>
-                  <span>8 mm (Standar)</span>
-                  <span>25 mm (Celah Fleksibel)</span>
-                </div>
-              </div>
+              <RideHeightRulerVisualizer
+                value={regulations.minRideHeightMm ?? 35}
+                onChange={(val) => updateRegulation('minRideHeightMm', val)}
+              />
 
               <OptionCardGroup
                 label="Pembatasan Terowongan Angin (ATR Handicap)"
@@ -251,75 +297,33 @@ export default function AeroChassisTab({ regulations, updateRegulation, isAdvanc
             <div
               style={{
                 display: 'flex',
-                justifyContent: 'space-between',
                 alignItems: 'center',
-                flexWrap: 'wrap',
                 gap: '8px',
                 marginBottom: '14px',
                 borderBottom: '1px solid var(--clr-border-subtle)',
                 paddingBottom: '10px',
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Icon name="alert-triangle" size={18} className="rm-text-yellow" />
-                <h2 style={{ fontSize: '15px', fontWeight: 700, color: 'var(--clr-heading)' }}>
-                  RAW COCKPIT &amp; KONTROL PEMBALAP
-                </h2>
-              </div>
-              <span className="rm-tag rm-tag-warning">Kontroversial</span>
+              <Icon name="car" size={18} className="rm-text-yellow" />
+              <h2 style={{ fontSize: '15px', fontWeight: 700, color: 'var(--clr-heading)' }}>
+                PAKET SASIS, SAYAP &amp; REM
+              </h2>
             </div>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-              <label className="rm-toggle-row" style={{ borderTop: 'none', paddingTop: 0 }}>
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: '13px', color: 'var(--clr-heading)' }}>
-                    Manual Gearbox Wajib (H-Pattern &amp; Kopling)
-                  </div>
-                  <div style={{ fontSize: '12px', color: 'var(--clr-text-muted)' }}>
-                    Larang paddle-shift semiotomatis! Bobot skill pembalap naik +12%, rawan miss-shift &amp; spin (+6% Insiden, +10% Fans).
-                  </div>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={Boolean(regulations.manualGearboxRequired)}
-                  onChange={(e) => updateRegulation('manualGearboxRequired', e.target.checked)}
-                  className="rm-checkbox"
-                />
-              </label>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              <ArrowCarouselSelect
+                label="Kompleksitas Elemen Sayap"
+                value={regulations.wingComplexity || 'Multi-Element Modern'}
+                options={WING_COMPLEXITY_OPTIONS}
+                onChange={(val) => updateRegulation('wingComplexity', val)}
+              />
 
-              <label className="rm-toggle-row">
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: '13px', color: 'var(--clr-heading)' }}>
-                    Cockpit Manual Override (Boost &amp; Sayap Bebas)
-                  </div>
-                  <div style={{ fontSize: '12px', color: 'var(--clr-text-muted)' }}>
-                    Pembalap memegang tombol boost &amp; sudut sayap secara manual dari kokpit! Pace lebih cepat, risiko DNF &amp; crash naik.
-                  </div>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={Boolean(regulations.cockpitManualOverride)}
-                  onChange={(e) => updateRegulation('cockpitManualOverride', e.target.checked)}
-                  className="rm-checkbox"
-                />
-              </label>
-
-              <label className="rm-toggle-row">
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: '13px', color: 'var(--clr-heading)' }}>
-                    Larangan Instruksi Radio (Total Radio Coaching Ban)
-                  </div>
-                  <div style={{ fontSize: '12px', color: 'var(--clr-text-muted)' }}>
-                    Insinyur dilarang mendikte strategi &amp; manajemen ban. Pembalap putuskan sendiri (+8% Driver Weight, picu drama pit stop!).
-                  </div>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={Boolean(regulations.radioCoachingBan)}
-                  onChange={(e) => updateRegulation('radioCoachingBan', e.target.checked)}
-                  className="rm-checkbox"
-                />
-              </label>
+              <ArrowCarouselSelect
+                label="Regulasi Sistem Pengereman"
+                value={regulations.brakeRegulation || 'Carbon-Carbon Modern'}
+                options={BRAKE_OPTIONS}
+                onChange={(val) => updateRegulation('brakeRegulation', val)}
+              />
             </div>
           </div>
         </div>
