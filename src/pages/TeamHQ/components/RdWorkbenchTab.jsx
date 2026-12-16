@@ -3,6 +3,7 @@ import CustomerPartsPanel from './CustomerPartsPanel.jsx';
 import AeroAngleVisualizer from './AeroAngleVisualizer.jsx';
 import MultiElementWingVisualizer from './MultiElementWingVisualizer.jsx';
 import SidepodTopViewVisualizer from './SidepodTopViewVisualizer.jsx';
+import SecuEnergyMappingCharts from './SecuEnergyMappingCharts.jsx';
 import DesignDiagnosisCard from './DesignDiagnosisCard.jsx';
 import CarPerformanceSpiderChart from '../../../components/common/CarPerformanceSpiderChart.jsx';
 import { formatCompactCurrency } from '../../../utils/formatters.js';
@@ -956,8 +957,11 @@ export default function RdWorkbenchTab({
         )}
       </div>
 
-      {/* Department Selector Strip */}
-      <div className="rm-rd-dept-strip">
+      {/* Two-Column Sticky Workspace: Workbench Left, Live Stats/Telemetry Right */}
+      <div className="rm-rd-workspace">
+        <div className="rm-rd-main">
+          {/* Department Selector Strip */}
+          <div className="rm-rd-dept-strip">
         {visibleDeptOrder.map((deptId) => {
           const dept = ALL_RD_DEPARTMENTS.find((d) => d.id === deptId);
           const stat =
@@ -1666,207 +1670,275 @@ export default function RdWorkbenchTab({
         )}
 
         {/* SYSTEM WORKBENCH (Hardware Select-Parts + Engine/Energy Mapping) */}
-        {selectedDept === 'system' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-            {!(draftEval.systemTelemetry?.ersEnabled ?? isErsAllowedByRegulations(regulations)) && (
-              <div className="rm-rd-notice is-info">
-                <span>
-                  <strong className="rm-text-blue">Regulasi Hybrid ({regulations?.ersHybridSystem || 'Pure ICE'}):</strong>{' '}
-                  Komponen <strong>Battery Pack, Motor ERS &amp; Energy Mapping</strong> otomatis dinonaktifkan karena regulasi saat ini tidak memakai sistem hybrid MGU-K.
-                </span>
-              </div>
-            )}
-
-            <PartSelectorSection
-              title="1. Energy Store / Battery Pack"
-              catalog={SYSTEM_BATTERY_PARTS}
-              selectedId={draftDesign.system.batteryType}
-              committedId={committedDesign.system.batteryType}
-              disabled={
-                isDeptBusy ||
-                !(draftEval.systemTelemetry?.ersEnabled ?? isErsAllowedByRegulations(regulations))
-              }
-              onSelect={(id) => updateDeptField('system', 'batteryType', id)}
-            />
-
-            <PartSelectorSection
-              title={
-                regulations?.overtakeSystem?.includes('Push-to-Pass')
-                  ? '2. Push-to-Pass / Motor Unit (Adaptif Regulasi)'
-                  : regulations?.engineLayout === 'Electric' || regulations?.engineFormula?.includes('Electric')
-                  ? '2. Drive Motor Winding (Full EV)'
-                  : '2. KERS / MGU-K Motor Unit'
-              }
-              catalog={SYSTEM_MOTOR_PARTS}
-              selectedId={draftDesign.system.motorType}
-              committedId={committedDesign.system.motorType}
-              disabled={
-                isDeptBusy ||
-                !(draftEval.systemTelemetry?.ersEnabled ?? isErsAllowedByRegulations(regulations))
-              }
-              onSelect={(id) => updateDeptField('system', 'motorType', id)}
-            />
-
-            <PartSelectorSection
-              title="3. Gearbox Casing & Differential (Transmisi & E-Diff)"
-              catalog={SYSTEM_GEARBOX_PARTS}
-              selectedId={draftDesign.system.gearboxType}
-              committedId={committedDesign.system.gearboxType}
-              disabled={isDeptBusy}
-              onSelect={(id) => updateDeptField('system', 'gearboxType', id)}
-            />
-
-            <SubComponentControl
-              subId="engineMapping"
-              label="4a. SECU Engine Mapping (Push / Balance / Save)"
-              hint="Mengkalibrasi efisiensi peta ECU saat Push (kecepatan), Balance (konsistensi), dan Save (hemat ban & ketahanan)."
-              committedValue={committedDesign.system.engineMapping}
-              draftValue={draftDesign.system.engineMapping}
-              allowance={allowances.engineMapping}
-              disabled={isDeptBusy}
-              teamBudget={activeTeam.budget ?? 0}
-              onChange={(val) => updateDeptField('system', 'engineMapping', val)}
-              onDetune={handleDetuneSub}
-            />
-
-            <SubComponentControl
-              subId="energyMapping"
-              label="4b. SECU Energy Mapping (Harvest / Balance / Deploy)"
-              hint={
-                draftEval.systemTelemetry?.ersEnabled ?? isErsAllowedByRegulations(regulations)
-                  ? 'Mengkalibrasi penyaluran daya baterai saat Deploy serta kecepatan pengisian saat Harvest / Balance.'
-                  : 'NONAKTIF — Regulasi Pure ICE Murni tidak mengizinkan sistem ERS Hybrid.'
-              }
-              committedValue={committedDesign.system.energyMapping}
-              draftValue={draftDesign.system.energyMapping}
-              allowance={allowances.energyMapping}
-              disabled={
-                isDeptBusy ||
-                !(draftEval.systemTelemetry?.ersEnabled ?? isErsAllowedByRegulations(regulations))
-              }
-              teamBudget={activeTeam.budget ?? 0}
-              onChange={(val) => updateDeptField('system', 'energyMapping', val)}
-              onDetune={handleDetuneSub}
-            />
-
-            {/* Live 3-State Mapping Telemetry */}
-            {(() => {
-              const sysTel = draftEval.systemTelemetry;
-              if (!sysTel) return null;
-              return (
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: '10px' }}>
-                  <div
-                    style={{
-                      background: 'var(--clr-bg-elevated)',
-                      border: '1px solid var(--clr-border-subtle)',
-                      borderRadius: 'var(--rm-radius-sharp)',
-                      padding: '10px 12px',
-                    }}
-                  >
-                    <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--clr-text-muted)', textTransform: 'uppercase', marginBottom: '6px' }}>
-                      Kalibrasi 3-State Engine Mapping
-                    </div>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '11px', fontFeatureSettings: "'tnum' 1" }}>
-                      <div>
-                        <strong className="rm-text-red">Push:</strong> {sysTel.engineMap.push.lapDeltaSec}s/lap • Ban {sysTel.engineMap.push.wearMult}x • Beban {sysTel.engineMap.push.mechMult}x
-                      </div>
-                      <div>
-                        <strong className="rm-text-blue">Balance:</strong> {sysTel.engineMap.balanced.lapDeltaSec >= 0 ? `+${sysTel.engineMap.balanced.lapDeltaSec}` : sysTel.engineMap.balanced.lapDeltaSec}s/lap • Ban {sysTel.engineMap.balanced.wearMult}x • Beban {sysTel.engineMap.balanced.mechMult}x
-                      </div>
-                      <div>
-                        <strong className="rm-text-green">Save:</strong> +{sysTel.engineMap.save.lapDeltaSec}s/lap • Ban {sysTel.engineMap.save.wearMult}x • Beban {sysTel.engineMap.save.mechMult}x
-                      </div>
-                    </div>
-                  </div>
-
-                  <div
-                    style={{
-                      background: 'var(--clr-bg-elevated)',
-                      border: '1px solid var(--clr-border-subtle)',
-                      borderRadius: 'var(--rm-radius-sharp)',
-                      padding: '10px 12px',
-                    }}
-                  >
-                    <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--clr-text-muted)', textTransform: 'uppercase', marginBottom: '6px' }}>
-                      Kalibrasi 3-State Energy Mapping (ERS)
-                    </div>
-                    {sysTel.ersEnabled ? (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '11px', fontFeatureSettings: "'tnum' 1" }}>
-                        <div>
-                          <strong className="rm-text-yellow">Deploy:</strong> {sysTel.energyMap.deploy.lapDeltaSec}s/lap • Baterai -{sysTel.energyMap.deploy.batteryDrain}%/lap
-                        </div>
-                        <div>
-                          <strong className="rm-text-blue">Balance:</strong> {sysTel.energyMap.balanced.lapDeltaSec >= 0 ? `+${sysTel.energyMap.balanced.lapDeltaSec}` : sysTel.energyMap.balanced.lapDeltaSec}s/lap • Baterai +{sysTel.energyMap.balanced.batteryGain}%/lap
-                        </div>
-                        <div>
-                          <strong className="rm-text-green">Harvest:</strong> +{sysTel.energyMap.harvest.lapDeltaSec}s/lap • Baterai +{sysTel.energyMap.harvest.batteryGain}%/lap
-                        </div>
-                      </div>
-                    ) : (
-                      <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)' }}>
-                        ERS dinonaktifkan oleh regulasi FIA saat ini.
-                      </div>
-                    )}
-                  </div>
-                </div>
-              );
-            })()}
-          </div>
-        )}
-
-        {/* Live Physics & 5-Pillar Track Performance Preview */}
-        {(() => {
-          const curPhys = committedEval.physicsTelemetry || {};
-          const drfPhys = draftEval.physicsTelemetry || {};
-          const curTrack = computeCarTrackProfileRatings(committedEval);
-          const drfTrack = computeCarTrackProfileRatings(draftEval);
+        {selectedDept === 'system' && (() => {
+          const sysTel = draftEval.systemTelemetry;
+          const ersAllowed = sysTel?.ersEnabled ?? isErsAllowedByRegulations(regulations);
+          const deployProfile = sysTel?.ersDeploymentProfile;
+          const harvestProfile = sysTel?.mgukHarvestProfile;
 
           return (
-            <div style={{ marginTop: '14px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              <div className="rm-rd-telemetry-strip">
-                <div className="rm-rd-telemetry-cell">
-                  <div className="rm-rd-telemetry-label">Power (HP)</div>
-                  <div className="rm-rd-telemetry-value rm-text-yellow">
-                    {curPhys.powerHp ?? 0} → {drfPhys.powerHp ?? 0} HP
-                  </div>
+            <div className="rm-rd-sys-stack">
+              {!ersAllowed && (
+                <div className="rm-rd-notice is-info">
+                  <span>
+                    <strong className="rm-text-blue">Regulasi Hybrid ({regulations?.ersHybridSystem || 'Pure ICE'}):</strong>{' '}
+                    Komponen <strong>Battery Pack, Motor ERS &amp; Energy Mapping</strong> otomatis dinonaktifkan karena regulasi saat ini tidak memakai sistem hybrid MGU-K.
+                  </span>
                 </div>
-                <div className="rm-rd-telemetry-cell">
-                  <div className="rm-rd-telemetry-label">Downforce (kg)</div>
-                  <div className="rm-rd-telemetry-value rm-text-blue">
-                    {curPhys.downforceKg ?? 0} → {drfPhys.downforceKg ?? 0} kg
+              )}
+
+              {/* Ringkasan Telemetri System */}
+              {sysTel && (
+                <div className="rm-rd-sys-kpi-strip">
+                  <div className="rm-rd-telemetry-cell">
+                    <div className="rm-rd-telemetry-label">System Rating</div>
+                    <div className="rm-rd-telemetry-value">{sysTel.systemRating}</div>
                   </div>
-                </div>
-                <div className="rm-rd-telemetry-cell">
-                  <div className="rm-rd-telemetry-label">Bobot (Mesin + Sasis)</div>
-                  <div className="rm-rd-telemetry-value">
-                    {curPhys.totalWeightKg ?? 0} → {drfPhys.totalWeightKg ?? 0} kg
-                    <div style={{ fontSize: '10px', color: 'var(--clr-text-muted)', fontWeight: 500 }}>
-                      Mesin {drfPhys.engineWeightKg ?? 0} + Sasis {drfPhys.chassisWeightKg ?? 0} kg
+                  <div className="rm-rd-telemetry-cell">
+                    <div className="rm-rd-telemetry-label">Peak ERS Output</div>
+                    <div className="rm-rd-telemetry-value" style={{ color: ersAllowed ? '#facc15' : 'var(--clr-text-muted)' }}>
+                      {ersAllowed && deployProfile
+                        ? `${deployProfile.peakKw} kW / ${deployProfile.peakHp} HP`
+                        : '0 kW (Nonaktif)'}
+                    </div>
+                  </div>
+                  <div className="rm-rd-telemetry-cell">
+                    <div className="rm-rd-telemetry-label">Max MGU-K Harvest</div>
+                    <div className="rm-rd-telemetry-value" style={{ color: ersAllowed ? '#4ade80' : 'var(--clr-text-muted)' }}>
+                      {ersAllowed && harvestProfile ? `${harvestProfile.maxHarvestKw} kW` : '0 kW'}
                     </div>
                   </div>
                 </div>
-                <div className="rm-rd-telemetry-cell">
-                  <div className="rm-rd-telemetry-label">Power-to-Weight</div>
-                  <div className="rm-rd-telemetry-value rm-text-green">
-                    {curPhys.powerToWeight ?? 0} → {drfPhys.powerToWeight ?? 0} HP/t
-                  </div>
+              )}
+
+              {/* Grup 1: Hardware Sistem & Transmisi */}
+              <div className="rm-rd-sys-group">
+                <div className="rm-rd-sys-group-head">
+                  <div className="rm-rd-sys-group-title">Arsitektur Hardware Sistem &amp; Transmisi</div>
+                  <div className="rm-rd-sys-group-sub">Pemilihan modul baterai, motor MGU-K, dan casing gearbox</div>
                 </div>
-                <div className="rm-rd-telemetry-cell">
-                  <div className="rm-rd-telemetry-label">Downforce-to-Drag (L/D)</div>
-                  <div className="rm-rd-telemetry-value rm-text-purple">
-                    {curPhys.downforceToDrag ?? 0} → {drfPhys.downforceToDrag ?? 0}
-                  </div>
-                </div>
+
+                <PartSelectorSection
+                  title="1. Energy Store / Battery Pack"
+                  catalog={SYSTEM_BATTERY_PARTS}
+                  selectedId={draftDesign.system.batteryType}
+                  committedId={committedDesign.system.batteryType}
+                  disabled={isDeptBusy || !ersAllowed}
+                  onSelect={(id) => updateDeptField('system', 'batteryType', id)}
+                />
+
+                <PartSelectorSection
+                  title={
+                    regulations?.overtakeSystem?.includes('Push-to-Pass')
+                      ? '2. Push-to-Pass / Motor Unit (Adaptif Regulasi)'
+                      : regulations?.engineLayout === 'Electric' || regulations?.engineFormula?.includes('Electric')
+                      ? '2. Drive Motor Winding (Full EV)'
+                      : '2. KERS / MGU-K Motor Unit'
+                  }
+                  catalog={SYSTEM_MOTOR_PARTS}
+                  selectedId={draftDesign.system.motorType}
+                  committedId={committedDesign.system.motorType}
+                  disabled={isDeptBusy || !ersAllowed}
+                  onSelect={(id) => updateDeptField('system', 'motorType', id)}
+                />
+
+                <PartSelectorSection
+                  title="3. Gearbox Casing & Differential (Transmisi & E-Diff)"
+                  catalog={SYSTEM_GEARBOX_PARTS}
+                  selectedId={draftDesign.system.gearboxType}
+                  committedId={committedDesign.system.gearboxType}
+                  disabled={isDeptBusy}
+                  onSelect={(id) => updateDeptField('system', 'gearboxType', id)}
+                />
               </div>
 
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))',
-                  gap: '12px',
-                  alignItems: 'center',
-                }}
-              >
+              {/* Grup 2: Kalibrasi SECU & Telemetri Hybrid */}
+              <div className="rm-rd-sys-group">
+                <div className="rm-rd-sys-group-head">
+                  <div>
+                    <div className="rm-rd-sys-group-title">Kalibrasi SECU &amp; Telemetri Hybrid</div>
+                    <div className="rm-rd-sys-group-sub">Peta tenaga mesin (4a), manajemen energi ERS (4b), dan kurva deployment/harvest</div>
+                  </div>
+                  <span className="rm-tag rm-tag-info">
+                    {regulations?.ersHybridSystem || 'Standar 160 kW MGU-K'}
+                  </span>
+                </div>
+
+                <div className="rm-rd-sys-sliders">
+                  <SubComponentControl
+                    subId="engineMapping"
+                    label="4a. SECU Engine Mapping (Push / Balance / Save)"
+                    hint="Mengkalibrasi efisiensi peta ECU saat Push (kecepatan), Balance (konsistensi), dan Save (hemat ban & ketahanan)."
+                    committedValue={committedDesign.system.engineMapping}
+                    draftValue={draftDesign.system.engineMapping}
+                    allowance={allowances.engineMapping}
+                    disabled={isDeptBusy}
+                    teamBudget={activeTeam.budget ?? 0}
+                    onChange={(val) => updateDeptField('system', 'engineMapping', val)}
+                    onDetune={handleDetuneSub}
+                  />
+
+                  <SubComponentControl
+                    subId="energyMapping"
+                    label="4b. SECU Energy Mapping (Harvest / Balance / Deploy)"
+                    hint={
+                      ersAllowed
+                        ? 'Mengkalibrasi penyaluran daya baterai saat Deploy serta kecepatan pengisian saat Harvest / Balance.'
+                        : 'NONAKTIF — Regulasi Pure ICE Murni tidak mengizinkan sistem ERS Hybrid.'
+                    }
+                    committedValue={committedDesign.system.energyMapping}
+                    draftValue={draftDesign.system.energyMapping}
+                    allowance={allowances.energyMapping}
+                    disabled={isDeptBusy || !ersAllowed}
+                    teamBudget={activeTeam.budget ?? 0}
+                    onChange={(val) => updateDeptField('system', 'energyMapping', val)}
+                    onDetune={handleDetuneSub}
+                  />
+                </div>
+
+                {sysTel && (
+                  <div className="rm-rd-sys-telemetry-block">
+                    <div className="rm-rd-sys-grid">
+                      <div className="rm-rd-sys-card">
+                        <div className="rm-rd-sys-card-title">Kalibrasi 3-State Engine Mapping</div>
+                        <div className="rm-rd-sys-mode-list">
+                          <div className="rm-rd-sys-mode-row is-push">
+                            <strong className="rm-text-red">Push</strong>
+                            <div className="rm-rd-sys-mode-metrics">
+                              <span>{sysTel.engineMap.push.lapDeltaSec}s/lap</span>
+                              <span>Ban {sysTel.engineMap.push.wearMult}x</span>
+                              <span>Beban {sysTel.engineMap.push.mechMult}x</span>
+                            </div>
+                          </div>
+                          <div className="rm-rd-sys-mode-row is-balance">
+                            <strong className="rm-text-blue">Balance</strong>
+                            <div className="rm-rd-sys-mode-metrics">
+                              <span>
+                                {sysTel.engineMap.balanced.lapDeltaSec >= 0
+                                  ? `+${sysTel.engineMap.balanced.lapDeltaSec}`
+                                  : sysTel.engineMap.balanced.lapDeltaSec}
+                                s/lap
+                              </span>
+                              <span>Ban {sysTel.engineMap.balanced.wearMult}x</span>
+                              <span>Beban {sysTel.engineMap.balanced.mechMult}x</span>
+                            </div>
+                          </div>
+                          <div className="rm-rd-sys-mode-row is-save">
+                            <strong className="rm-text-green">Save</strong>
+                            <div className="rm-rd-sys-mode-metrics">
+                              <span>+{sysTel.engineMap.save.lapDeltaSec}s/lap</span>
+                              <span>Ban {sysTel.engineMap.save.wearMult}x</span>
+                              <span>Beban {sysTel.engineMap.save.mechMult}x</span>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="rm-rd-sys-card">
+                        <div className="rm-rd-sys-card-title">Kalibrasi 3-State Energy Mapping (ERS)</div>
+                        {sysTel.ersEnabled ? (
+                          <div className="rm-rd-sys-mode-list">
+                            <div className="rm-rd-sys-mode-row is-deploy">
+                              <strong className="rm-text-yellow">Deploy</strong>
+                              <div className="rm-rd-sys-mode-metrics">
+                                <span>{sysTel.energyMap.deploy.lapDeltaSec}s/lap</span>
+                                <span>Baterai -{sysTel.energyMap.deploy.batteryDrain}%/lap</span>
+                              </div>
+                            </div>
+                            <div className="rm-rd-sys-mode-row is-balance">
+                              <strong className="rm-text-blue">Balance</strong>
+                              <div className="rm-rd-sys-mode-metrics">
+                                <span>
+                                  {sysTel.energyMap.balanced.lapDeltaSec >= 0
+                                    ? `+${sysTel.energyMap.balanced.lapDeltaSec}`
+                                    : sysTel.energyMap.balanced.lapDeltaSec}
+                                  s/lap
+                                </span>
+                                <span>Baterai +{sysTel.energyMap.balanced.batteryGain}%/lap</span>
+                              </div>
+                            </div>
+                            <div className="rm-rd-sys-mode-row is-save">
+                              <strong className="rm-text-green">Harvest</strong>
+                              <div className="rm-rd-sys-mode-metrics">
+                                <span>+{sysTel.energyMap.harvest.lapDeltaSec}s/lap</span>
+                                <span>Baterai +{sysTel.energyMap.harvest.batteryGain}%/lap</span>
+                              </div>
+                            </div>
+                          </div>
+                        ) : (
+                          <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)' }}>
+                            ERS dinonaktifkan oleh regulasi FIA saat ini.
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <SecuEnergyMappingCharts
+                      draftSystemTelemetry={sysTel}
+                      committedSystemTelemetry={committedEval.systemTelemetry}
+                    />
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })()}
+
+          </div>
+        </div>
+
+        {/* Sticky Live Telemetry, Track Profile & Apply Dock Sidebar */}
+        <div className="rm-rd-sidebar">
+          {/* Live Physics & 5-Pillar Track Performance Preview */}
+          {(() => {
+            const curPhys = committedEval.physicsTelemetry || {};
+            const drfPhys = draftEval.physicsTelemetry || {};
+            const curTrack = computeCarTrackProfileRatings(committedEval);
+            const drfTrack = computeCarTrackProfileRatings(draftEval);
+
+            return (
+              <div className="rm-card" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                <div className="rm-section-head" style={{ marginBottom: 0 }}>
+                  <h2 className="rm-section-title">TELEMETRI &amp; PROFIL MOBIL</h2>
+                  <span className="rm-tag rm-tag-info">Live Draft</span>
+                </div>
+
+                <div className="rm-rd-phys-grid">
+                  <div className="rm-rd-telemetry-cell">
+                    <div className="rm-rd-telemetry-label">Power (HP)</div>
+                    <div className="rm-rd-telemetry-value rm-text-yellow">
+                      {curPhys.powerHp ?? 0} → {drfPhys.powerHp ?? 0} HP
+                    </div>
+                  </div>
+                  <div className="rm-rd-telemetry-cell">
+                    <div className="rm-rd-telemetry-label">Downforce (kg)</div>
+                    <div className="rm-rd-telemetry-value rm-text-blue">
+                      {curPhys.downforceKg ?? 0} → {drfPhys.downforceKg ?? 0} kg
+                    </div>
+                  </div>
+                  <div className="rm-rd-telemetry-cell">
+                    <div className="rm-rd-telemetry-label">Bobot (Mesin + Sasis)</div>
+                    <div className="rm-rd-telemetry-value">
+                      {curPhys.totalWeightKg ?? 0} → {drfPhys.totalWeightKg ?? 0} kg
+                      <div style={{ fontSize: '10px', color: 'var(--clr-text-muted)', fontWeight: 500 }}>
+                        Mesin {drfPhys.engineWeightKg ?? 0} + Sasis {drfPhys.chassisWeightKg ?? 0} kg
+                      </div>
+                    </div>
+                  </div>
+                  <div className="rm-rd-telemetry-cell">
+                    <div className="rm-rd-telemetry-label">Power-to-Weight</div>
+                    <div className="rm-rd-telemetry-value rm-text-green">
+                      {curPhys.powerToWeight ?? 0} → {drfPhys.powerToWeight ?? 0} HP/t
+                    </div>
+                  </div>
+                  <div className="rm-rd-telemetry-cell">
+                    <div className="rm-rd-telemetry-label">Downforce-to-Drag (L/D)</div>
+                    <div className="rm-rd-telemetry-value rm-text-purple">
+                      {curPhys.downforceToDrag ?? 0} → {drfPhys.downforceToDrag ?? 0}
+                    </div>
+                  </div>
+                </div>
+
                 <div style={{ display: 'flex', justifyContent: 'center' }}>
                   <CarPerformanceSpiderChart
                     metrics={curTrack}
@@ -1874,25 +1946,15 @@ export default function RdWorkbenchTab({
                     teamColor={activeTeam.color}
                   />
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 125px), 1fr))', gap: '6px' }}>
+
+                <div className="rm-rd-pillar-grid">
                   {drfTrack.map((metric, idx) => {
                     const curVal = curTrack[idx]?.value ?? metric.value;
                     const diff = metric.value - curVal;
                     return (
-                      <div
-                        key={metric.id}
-                        style={{
-                          background: 'var(--clr-bg-elevated)',
-                          border: '1px solid var(--clr-border-subtle)',
-                          borderRadius: 'var(--rm-radius-sharp)',
-                          padding: '6px 9px',
-                          fontSize: '11px',
-                        }}
-                      >
-                        <div style={{ color: 'var(--clr-text-muted)', fontWeight: 700, fontSize: '10px', textTransform: 'uppercase' }}>
-                          {metric.label}
-                        </div>
-                        <div style={{ fontWeight: 800, color: 'var(--clr-heading)', fontFeatureSettings: "'tnum' 1" }}>
+                      <div key={metric.id} className="rm-rd-pillar-item">
+                        <div className="rm-rd-pillar-label">{metric.label}</div>
+                        <div className="rm-rd-pillar-val">
                           {curVal} → {metric.value}{' '}
                           {diff !== 0 && (
                             <span className={diff > 0 ? 'rm-text-green' : 'rm-text-red'}>
@@ -1905,106 +1967,104 @@ export default function RdWorkbenchTab({
                   })}
                 </div>
               </div>
-            </div>
-          );
-        })()}
+            );
+          })()}
 
-        {/* Live Chief Engineer Innovation Verdict & Cross-Dept Diagnosis */}
-        <div style={{ marginTop: '12px' }}>
+          {/* Live Chief Engineer Innovation Verdict & Cross-Dept Diagnosis */}
           <DesignDiagnosisCard diagnosis={designDiagnosis} healthAudit={healthAudit} />
-        </div>
 
-        {/* Dynamic Sticky Apply R&D Dock */}
-        <div className={`rm-rd-apply-dock${quote.ok ? ' has-changes' : ''}`}>
-          {quote.ok ? (
-            <>
-              <div className="rm-rd-telemetry-strip">
-                <div className="rm-rd-telemetry-cell">
-                  <div className="rm-rd-telemetry-label">Estimasi Biaya</div>
-                  <div className="rm-rd-telemetry-value rm-text-yellow">
-                    {formatCompactCurrency(quote.cost)}
+          {/* Dynamic Apply R&D Dock */}
+          <div className={`rm-rd-apply-dock${quote.ok ? ' has-changes' : ''}`}>
+            {quote.ok ? (
+              <>
+                <div className="rm-rd-telemetry-strip" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
+                  <div className="rm-rd-telemetry-cell">
+                    <div className="rm-rd-telemetry-label">Estimasi Biaya</div>
+                    <div className="rm-rd-telemetry-value rm-text-yellow">
+                      {formatCompactCurrency(quote.cost)}
+                    </div>
+                  </div>
+                  <div className="rm-rd-telemetry-cell">
+                    <div className="rm-rd-telemetry-label">Durasi Riset</div>
+                    <div className={`rm-rd-telemetry-value ${isOffSeasonInstant ? 'rm-text-green' : 'rm-text-blue'}`}>
+                      {isOffSeasonInstant
+                        ? 'Instan (0 Seri GP)'
+                        : `${quote.durationRaces} Seri GP (Maks ${MAX_RD_DURATION_RACES})`}
+                    </div>
+                  </div>
+                  <div className="rm-rd-telemetry-cell">
+                    <div className="rm-rd-telemetry-label">Sukses Korelasi</div>
+                    <div className="rm-rd-telemetry-value rm-text-green">
+                      {Math.round(quote.correlationSuccessRate * 100)}%
+                      {sisterSynergy.active && (
+                        <div style={{ fontSize: '10px', color: 'var(--clr-status-blue)', fontWeight: 600, marginTop: '2px' }}>
+                          Sinergi Sister-Team (-{Math.round(sisterSynergy.costDiscountPct * 100)}% Biaya, +
+                          {Math.round(sisterSynergy.correlationBonus * 100)}% Korelasi)
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <div className="rm-rd-telemetry-cell">
+                    <div className="rm-rd-telemetry-label">Rating Departemen</div>
+                    <div className="rm-rd-telemetry-value">
+                      {quote.currentDominantStat} → {quote.projectedDominantStat}{' '}
+                      {quote.dominantDelta !== 0 && (
+                        <span className={quote.dominantDelta > 0 ? 'rm-text-green' : 'rm-text-red'}>
+                          ({quote.dominantDelta > 0 ? `+${quote.dominantDelta}` : quote.dominantDelta})
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </div>
-                <div className="rm-rd-telemetry-cell">
-                  <div className="rm-rd-telemetry-label">Durasi Riset</div>
-                  <div className={`rm-rd-telemetry-value ${isOffSeasonInstant ? 'rm-text-green' : 'rm-text-blue'}`}>
-                    {isOffSeasonInstant
-                      ? 'Instan (0 Seri GP)'
-                      : `${quote.durationRaces} Seri GP (Maks ${MAX_RD_DURATION_RACES})`}
+
+                {quote.entersGreyArea && (
+                  <div className="rm-rd-notice is-danger">
+                    <span>
+                      <strong className="rm-text-red">PERINGATAN GREY AREA FIA:</strong> Target desain melewati batas allowance pada{' '}
+                      <strong>
+                        {quote.departmentViolations
+                          .map((v) => `${v.label} (${formatSubsystemDelta(v.subId, v.allowance, v.currentLevel)})`)
+                          .join(', ')}
+                      </strong>
+                      . Proyeksi risiko razia pasca-GP naik menjadi{' '}
+                      <strong>{Math.round((quote.projectedEval.estimatedDetectionProb || 0) * 100)}%</strong>.
+                    </span>
                   </div>
-                </div>
-                <div className="rm-rd-telemetry-cell">
-                  <div className="rm-rd-telemetry-label">Sukses Korelasi</div>
-                  <div className="rm-rd-telemetry-value rm-text-green">
-                    {Math.round(quote.correlationSuccessRate * 100)}%
-                    {sisterSynergy.active && (
-                      <div style={{ fontSize: '10px', color: 'var(--clr-status-blue)', fontWeight: 600, marginTop: '2px' }}>
-                        Sinergi Sister-Team (-{Math.round(sisterSynergy.costDiscountPct * 100)}% Biaya, +
-                        {Math.round(sisterSynergy.correlationBonus * 100)}% Korelasi)
-                      </div>
-                    )}
-                  </div>
-                </div>
-                <div className="rm-rd-telemetry-cell">
-                  <div className="rm-rd-telemetry-label">Rating Departemen</div>
-                  <div className="rm-rd-telemetry-value">
-                    {quote.currentDominantStat} → {quote.projectedDominantStat}{' '}
-                    {quote.dominantDelta !== 0 && (
-                      <span className={quote.dominantDelta > 0 ? 'rm-text-green' : 'rm-text-red'}>
-                        ({quote.dominantDelta > 0 ? `+${quote.dominantDelta}` : quote.dominantDelta})
-                      </span>
-                    )}
-                  </div>
-                </div>
+                )}
+              </>
+            ) : (
+              <div style={{ fontSize: '12px', color: 'var(--clr-text-secondary)' }}>
+                {quote.reason}
               </div>
+            )}
 
-              {quote.entersGreyArea && (
-                <div className="rm-rd-notice is-danger">
-                  <span>
-                    <strong className="rm-text-red">PERINGATAN GREY AREA FIA:</strong> Target desain melewati batas allowance pada{' '}
-                    <strong>
-                      {quote.departmentViolations
-                        .map((v) => `${v.label} (${formatSubsystemDelta(v.subId, v.allowance, v.currentLevel)})`)
-                        .join(', ')}
-                    </strong>
-                    . Proyeksi risiko razia pasca-GP naik menjadi{' '}
-                    <strong>{Math.round((quote.projectedEval.estimatedDetectionProb || 0) * 100)}%</strong>.
-                  </span>
-                </div>
-              )}
-            </>
-          ) : (
-            <div style={{ fontSize: '12px', color: 'var(--clr-text-secondary)' }}>
-              {quote.reason}
+            {blockReason && quote.ok && (
+              <div style={{ fontSize: '12px', color: 'var(--clr-status-yellow)' }}>{blockReason}</div>
+            )}
+
+            <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="rm-btn rm-btn-outline"
+                onClick={handleResetDraft}
+                style={{ flex: '0 1 auto', padding: '9px 14px', fontSize: '12px' }}
+              >
+                Reset Draft
+              </button>
+              <button
+                type="button"
+                className="rm-btn rm-btn-primary"
+                disabled={applyDisabled}
+                onClick={handleApplyRd}
+                style={{ flex: '1 1 200px', padding: '9px 16px', fontSize: '13px', opacity: applyDisabled ? 0.5 : 1 }}
+              >
+                {quote.ok
+                  ? isOffSeasonInstant
+                    ? `Apply R&D Instan (${formatCompactCurrency(quote.cost)} • 0 Seri GP)`
+                    : `Apply R&D (${formatCompactCurrency(quote.cost)} • ${quote.durationRaces} Seri GP)`
+                  : 'Atur Perubahan untuk Apply R&D'}
+              </button>
             </div>
-          )}
-
-          {blockReason && quote.ok && (
-            <div style={{ fontSize: '12px', color: 'var(--clr-status-yellow)' }}>{blockReason}</div>
-          )}
-
-          <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              className="rm-btn rm-btn-outline"
-              onClick={handleResetDraft}
-              style={{ flex: '0 1 auto', padding: '9px 14px', fontSize: '12px' }}
-            >
-              Reset Draft
-            </button>
-            <button
-              type="button"
-              className="rm-btn rm-btn-primary"
-              disabled={applyDisabled}
-              onClick={handleApplyRd}
-              style={{ flex: '1 1 220px', padding: '9px 16px', fontSize: '13px', opacity: applyDisabled ? 0.5 : 1 }}
-            >
-              {quote.ok
-                ? isOffSeasonInstant
-                  ? `Apply R&D Instan (${formatCompactCurrency(quote.cost)} • 0 Seri GP)`
-                  : `Apply R&D (${formatCompactCurrency(quote.cost)} • ${quote.durationRaces} Seri GP)`
-                : 'Atur Perubahan untuk Apply R&D'}
-            </button>
           </div>
         </div>
       </div>

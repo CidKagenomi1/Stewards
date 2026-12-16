@@ -1673,4 +1673,43 @@ describe('rdDesignEngine', () => {
     assert.equal(failed.report.actualGain, 0);
     assert.equal(failed.updatedTeam.performance.engine, team.performance.engine);
   });
+
+  it('computes SECU ERS deployment (kW/HP vs km/h) and MGU-K harvestment (kW vs Push/Balance/Save) profiles', () => {
+    const baseDesign = createCarDesignFromPerformance({ engine: 82, aero: 82, reliability: 82, chassis: 82 });
+
+    const stdEval = evaluateCarDesign(baseDesign, INITIAL_REGULATIONS);
+    const stdDeploy = stdEval.systemTelemetry.ersDeploymentProfile;
+    const stdHarvest = stdEval.systemTelemetry.mgukHarvestProfile;
+
+    assert.equal(stdDeploy.points.length, 9);
+    assert.equal(stdDeploy.points[0].speedKmh, 60);
+    assert.equal(stdDeploy.points[8].speedKmh, 360);
+    assert.ok(stdDeploy.peakKw > 120 && stdDeploy.peakKw <= 170);
+    assert.ok(stdDeploy.peakHp > stdDeploy.peakKw);
+    assert.ok(stdDeploy.points[2].deployKw >= stdDeploy.points[0].deployKw);
+    assert.ok(stdDeploy.points[2].deployKw > stdDeploy.points[8].deployKw);
+
+    assert.deepEqual(
+      stdHarvest.modes.map((m) => m.mode),
+      ['push', 'balance', 'save']
+    );
+    assert.ok(stdHarvest.modes[0].kw < stdHarvest.modes[1].kw);
+    assert.ok(stdHarvest.modes[1].kw < stdHarvest.modes[2].kw);
+
+    // Unlimited KERS scales significantly higher
+    const unlimitedEval = evaluateCarDesign(
+      { ...baseDesign, system: { ...baseDesign.system, energyMapping: 94, motorType: 'deploy_winding' } },
+      { ...INITIAL_REGULATIONS, ersHybridSystem: 'Bebas KERS Unlimited (>350 kW)' }
+    );
+    assert.ok(unlimitedEval.systemTelemetry.ersDeploymentProfile.peakKw > 350);
+    assert.ok(unlimitedEval.systemTelemetry.mgukHarvestProfile.maxHarvestKw > 300);
+
+    // Pure ICE disables deployment and harvest curves
+    const pureIceEval = evaluateCarDesign(baseDesign, {
+      ...INITIAL_REGULATIONS,
+      ersHybridSystem: 'Dilarang (Pure ICE Murni)',
+    });
+    assert.equal(pureIceEval.systemTelemetry.ersDeploymentProfile.peakKw, 0);
+    assert.equal(pureIceEval.systemTelemetry.mgukHarvestProfile.maxHarvestKw, 0);
+  });
 });
