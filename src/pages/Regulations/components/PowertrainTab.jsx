@@ -12,7 +12,7 @@ const ENGINE_OPTIONS = [
     aspiration: 'Twin-Turbo',
     displacementL: 3.0,
     title: 'Open Formula (BoP)',
-    desc: 'Pabrikan bebas memilih arsitektur V6/V8/V10 dengan penyetaraan BoP.',
+    desc: 'Pabrikan bebas memilih arsitektur I6/V6/V8 dengan penyetaraan BoP.',
     badges: [
       { text: '+Fans', tone: 'pos' },
       { text: '+TV Bonus', tone: 'pos' },

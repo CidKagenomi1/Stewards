@@ -13,6 +13,7 @@ import {
   ALL_RD_DEPARTMENTS,
   isFactoryTeam,
   getSisterTeamRdSynergy,
+  isOffSeasonRdWindow,
 } from '../../../engine/teamPrincipalEngine.js';
 import {
   MIN_DESIGN_LEVEL,
@@ -25,6 +26,8 @@ import {
   AERO_VENTURI_PARTS,
   getActiveAeroRegulationMode,
   getAeroActiveModeCatalog,
+  ENGINE_CONFIG_PARTS,
+  ENGINE_TURBO_COUNT_PARTS,
   ENGINE_INTAKE_PARTS,
   ENGINE_COMBUSTION_PARTS,
   ENGINE_TURBO_PARTS,
@@ -49,6 +52,8 @@ import {
   quoteDesignRdProject,
   isTurboAllowedByRegulations,
   isErsAllowedByRegulations,
+  isEngineRdAllowedByRegulations,
+  isOpenEngineFormulaByRegulations,
   levelToWingAngleDeg,
   levelToAirflowAngleDeg,
   levelToRideHeightMm,
@@ -548,6 +553,9 @@ export default function RdWorkbenchTab({
   regulations,
   season = 1,
   racesCompleted = 0,
+  seasonFinished = false,
+  currentRoundIndex = 0,
+  calendar = [],
   teamState = {},
   rdQueue,
   rdHistory,
@@ -567,12 +575,24 @@ export default function RdWorkbenchTab({
     setSubView('supply_market');
   };
 
+  const engineRdAllowed = isEngineRdAllowedByRegulations(regulations);
+  const isOpenFormula = isOpenEngineFormulaByRegulations(regulations);
+  const visibleDeptOrder = engineRdAllowed
+    ? DEPT_ORDER
+    : DEPT_ORDER.filter((d) => d !== 'engine');
+
   useEffect(() => {
     setDraftDesign(ensureTeamCarDesign(activeTeam));
     if (isFactoryTeam(activeTeam)) {
       setSubView('workbench');
     }
   }, [activeTeam]);
+
+  useEffect(() => {
+    if (!engineRdAllowed && selectedDept === 'engine') {
+      setSelectedDept('aero');
+    }
+  }, [engineRdAllowed, selectedDept]);
 
   const committedDesign = ensureTeamCarDesign(activeTeam);
   const committedEval = evaluateCarDesign(committedDesign, regulations);
@@ -583,7 +603,12 @@ export default function RdWorkbenchTab({
 
   const isFactory = isFactoryTeam(activeTeam);
   const currentWeek = (racesCompleted || 0) + 1;
-  const isDeptBusy = rdQueue.some((p) => p.department === selectedDept);
+  const isOffSeasonInstant = isOffSeasonRdWindow({
+    seasonFinished,
+    currentRoundIndex,
+    calendar,
+  });
+  const isDeptBusy = !isOffSeasonInstant && rdQueue.some((p) => p.department === selectedDept);
   const rdAlloc = getTeamRdAllocationStatus(
     activeTeam,
     regulations,
@@ -595,12 +620,17 @@ export default function RdWorkbenchTab({
   );
   const maxRdSlots = rdAlloc.maxConcurrentSlots;
   const isQueueFull =
-    !rdAlloc.nonEngineUnlimited && maxRdSlots !== null && rdQueue.length >= maxRdSlots;
+    !isOffSeasonInstant &&
+    !rdAlloc.nonEngineUnlimited &&
+    maxRdSlots !== null &&
+    rdQueue.length >= maxRdSlots;
   const isEngineWeeklyLimitReached =
+    !isOffSeasonInstant &&
     rdAlloc.isEngineEqualizationMode &&
     selectedDept === 'engine' &&
     rdAlloc.engineSlotsRemainingThisWeek <= 0;
-  const isOutOfTokens = rdAlloc.isTokenMode && rdAlloc.tokensRemaining <= 0;
+  const isOutOfTokens =
+    !isOffSeasonInstant && rdAlloc.isTokenMode && rdAlloc.tokensRemaining <= 0;
   const sisterSynergy = getSisterTeamRdSynergy(activeTeam, teams);
   const rawQuote = quoteDesignRdProject(
     activeTeam,
@@ -645,9 +675,28 @@ export default function RdWorkbenchTab({
   const handleApplyRd = () => {
     const res = applyDesignRdProject(selectedDept, draftDesign[selectedDept]);
     if (res.ok) {
-      const greyText = res.project.entersGreyArea
+      const greyText = res.project?.entersGreyArea
         ? ' [PERINGATAN: Memasuki Zona Grey Area FIA]'
         : '';
+      if (res.instant) {
+        const rep = res.report || res.project;
+        if (rep?.failedCorrelation) {
+          onFeedback({
+            ok: false,
+            text: `Riset instan ${rep.label} gagal uji korelasi (+0 poin, biaya ${formatCompactCurrency(
+              rep.cost
+            )} terpakai).`,
+          });
+        } else {
+          onFeedback({
+            ok: true,
+            text: `Riset instan ${rep.label} selesai & langsung terpasang (${rep.previousStat} → ${
+              rep.nextStat
+            }, biaya ${formatCompactCurrency(rep.cost)}).${greyText}`,
+          });
+        }
+        return;
+      }
       onFeedback({
         ok: true,
         text: `Proyek ${res.project.label} dimulai (${res.project.totalRaces} seri GP, biaya ${formatCompactCurrency(
@@ -828,16 +877,33 @@ export default function RdWorkbenchTab({
                 <span className="rm-tag rm-tag-info">Mesin &amp; Reliabilitas: Next Season</span>
               </>
             )}
+            {isOffSeasonInstant && (
+              <span className="rm-tag rm-tag-success">
+                {seasonFinished ? 'After-Season' : 'Pre-Season'} • R&amp;D Instan (0 GP)
+              </span>
+            )}
             <span className={`rm-tag ${isFactory ? 'rm-tag-purple' : 'rm-tag-info'}`}>
               {isFactory ? 'Pabrikan (In-House R&D Penuh)' : 'Privateer (In-House Penuh + Supply Market)'}
             </span>
             <span className="rm-tag rm-tag-info">Budget: {formatCompactCurrency(activeTeam.budget ?? 0)}</span>
           </div>
         </div>
+        {isOffSeasonInstant && (
+          <div className="rm-rd-notice is-info" style={{ marginBottom: rdQueue.length > 0 ? '10px' : 0 }}>
+            <span>
+              <strong className="rm-text-blue">
+                Jendela Riset {seasonFinished ? 'After-Season' : 'Pre-Season'} Aktif:
+              </strong>{' '}
+              Seluruh proyek R&amp;D yang diterapkan sebelum musim dimulai selesai secara <strong>instan (0 Seri GP)</strong> dan langsung terpasang di mobil.
+            </span>
+          </div>
+        )}
         {rdQueue.length === 0 ? (
-          <p style={{ fontSize: '13px', color: 'var(--clr-text-secondary)', margin: 0 }}>
-            Tidak ada proyek R&amp;D berjalan. Atur target desain sub-komponen di workbench bawah, lalu klik <strong>Apply R&amp;D</strong> (durasi maksimal {MAX_RD_DURATION_RACES} GP).
-          </p>
+          !isOffSeasonInstant && (
+            <p style={{ fontSize: '13px', color: 'var(--clr-text-secondary)', margin: 0 }}>
+              Tidak ada proyek R&amp;D berjalan. Atur target desain sub-komponen di workbench bawah, lalu klik <strong>Apply R&amp;D</strong> (durasi maksimal {MAX_RD_DURATION_RACES} GP).
+            </p>
+          )
         ) : (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: '10px' }}>
             {rdQueue.map((proj) => {
@@ -892,7 +958,7 @@ export default function RdWorkbenchTab({
 
       {/* Department Selector Strip */}
       <div className="rm-rd-dept-strip">
-        {DEPT_ORDER.map((deptId) => {
+        {visibleDeptOrder.map((deptId) => {
           const dept = ALL_RD_DEPARTMENTS.find((d) => d.id === deptId);
           const stat =
             deptId === 'system'
@@ -1232,8 +1298,8 @@ export default function RdWorkbenchTab({
                           />
                           <strong className="rm-rd-part-title">{mode.label}</strong>
                         </div>
-                        <span className={`rm-tag ${mode.legalityOffset >= 0 ? 'rm-tag-success' : 'rm-tag-warning'}`}>
-                          Batas {mode.legalityOffset >= 0 ? `+${mode.legalityOffset}` : mode.legalityOffset}
+                        <span className={`rm-tag ${mode.legalityOffset > 0 ? 'rm-tag-success' : 'rm-tag-info'}`}>
+                          {mode.legalityOffset > 0 ? `Batas +${mode.legalityOffset}` : 'Legal FIA'}
                         </span>
                       </div>
                       <div className="rm-rd-part-desc">{mode.desc}</div>
@@ -1399,19 +1465,53 @@ export default function RdWorkbenchTab({
         )}
 
         {/* ENGINE WORKBENCH (Select Part System) */}
-        {selectedDept === 'engine' && (
+        {selectedDept === 'engine' && engineRdAllowed && (() => {
+          const turboAllowedByReg = isTurboAllowedByRegulations(regulations);
+          const isNaByOpenChoice = isOpenFormula && draftDesign.engine.turboCount === 'na';
+          const turboActive = turboAllowedByReg && !isNaByOpenChoice;
+          const stepOffset = isOpenFormula ? 2 : 0;
+          return (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-            {!(draftEval.engineTelemetry?.turboEnabled ?? isTurboAllowedByRegulations(regulations)) && (
+            {isOpenFormula && (
+              <>
+                <PartSelectorSection
+                  title="1. Konfigurasi Mesin (Regulasi BoP Bebas — I6 / V6 / V8)"
+                  catalog={ENGINE_CONFIG_PARTS}
+                  selectedId={draftDesign.engine.engineConfig}
+                  committedId={committedDesign.engine.engineConfig}
+                  disabled={isDeptBusy}
+                  onSelect={(id) => updateDeptField('engine', 'engineConfig', id)}
+                />
+
+                <PartSelectorSection
+                  title="2. Jumlah Turbocharger (Regulasi BoP Bebas)"
+                  catalog={ENGINE_TURBO_COUNT_PARTS}
+                  selectedId={draftDesign.engine.turboCount}
+                  committedId={committedDesign.engine.turboCount}
+                  disabled={isDeptBusy}
+                  onSelect={(id) => updateDeptField('engine', 'turboCount', id)}
+                />
+              </>
+            )}
+
+            {!turboActive && (
               <div className="rm-rd-notice is-info">
                 <span>
-                  <strong className="rm-text-blue">Regulasi Aspirasi ({regulations?.engineAspiration || 'Naturally Aspirated'}):</strong>{' '}
-                  Pilihan <strong>Turbocharger</strong> otomatis dinonaktifkan karena regulasi mesin saat ini tanpa turbocharger.
+                  <strong className="rm-text-blue">
+                    {isNaByOpenChoice
+                      ? 'Pilihan 0 Turbo (Naturally Aspirated):'
+                      : `Regulasi Aspirasi (${regulations?.engineAspiration || 'Naturally Aspirated'}):`}
+                  </strong>{' '}
+                  Pilihan <strong>Turbocharger</strong> otomatis dinonaktifkan karena{' '}
+                  {isNaByOpenChoice
+                    ? 'konfigurasi jumlah turbo saat ini diset tanpa turbocharger.'
+                    : 'regulasi mesin saat ini tanpa turbocharger.'}
                 </span>
               </div>
             )}
 
             <PartSelectorSection
-              title="1. Intake Manifold"
+              title={`${1 + stepOffset}. Intake Manifold`}
               catalog={ENGINE_INTAKE_PARTS}
               selectedId={draftDesign.engine.intakeType}
               committedId={committedDesign.engine.intakeType}
@@ -1420,7 +1520,7 @@ export default function RdWorkbenchTab({
             />
 
             <PartSelectorSection
-              title="2. Ruang Bakar (Bore / Stroke)"
+              title={`${2 + stepOffset}. Ruang Bakar (Bore / Stroke)`}
               catalog={ENGINE_COMBUSTION_PARTS}
               selectedId={draftDesign.engine.combustionType}
               committedId={committedDesign.engine.combustionType}
@@ -1429,19 +1529,16 @@ export default function RdWorkbenchTab({
             />
 
             <PartSelectorSection
-              title="3. Turbocharger"
+              title={`${3 + stepOffset}. Turbocharger`}
               catalog={ENGINE_TURBO_PARTS}
               selectedId={draftDesign.engine.turboType}
               committedId={committedDesign.engine.turboType}
-              disabled={
-                isDeptBusy ||
-                !(draftEval.engineTelemetry?.turboEnabled ?? isTurboAllowedByRegulations(regulations))
-              }
+              disabled={isDeptBusy || !turboActive}
               onSelect={(id) => updateDeptField('engine', 'turboType', id)}
             />
 
             <PartSelectorSection
-              title="4. Exhaust Header"
+              title={`${4 + stepOffset}. Exhaust Header`}
               catalog={ENGINE_EXHAUST_PARTS}
               selectedId={draftDesign.engine.exhaustType}
               committedId={committedDesign.engine.exhaustType}
@@ -1495,7 +1592,8 @@ export default function RdWorkbenchTab({
               );
             })()}
           </div>
-        )}
+          );
+        })()}
 
         {/* RELIABILITY WORKBENCH (Select Part System - Cooling, Lubrication, Internal Forging) */}
         {selectedDept === 'reliability' && (
@@ -1829,8 +1927,10 @@ export default function RdWorkbenchTab({
                 </div>
                 <div className="rm-rd-telemetry-cell">
                   <div className="rm-rd-telemetry-label">Durasi Riset</div>
-                  <div className="rm-rd-telemetry-value rm-text-blue">
-                    {quote.durationRaces} Seri GP (Maks {MAX_RD_DURATION_RACES})
+                  <div className={`rm-rd-telemetry-value ${isOffSeasonInstant ? 'rm-text-green' : 'rm-text-blue'}`}>
+                    {isOffSeasonInstant
+                      ? 'Instan (0 Seri GP)'
+                      : `${quote.durationRaces} Seri GP (Maks ${MAX_RD_DURATION_RACES})`}
                   </div>
                 </div>
                 <div className="rm-rd-telemetry-cell">
@@ -1900,7 +2000,9 @@ export default function RdWorkbenchTab({
               style={{ flex: '1 1 220px', padding: '9px 16px', fontSize: '13px', opacity: applyDisabled ? 0.5 : 1 }}
             >
               {quote.ok
-                ? `Apply R&D (${formatCompactCurrency(quote.cost)} • ${quote.durationRaces} Seri GP)`
+                ? isOffSeasonInstant
+                  ? `Apply R&D Instan (${formatCompactCurrency(quote.cost)} • 0 Seri GP)`
+                  : `Apply R&D (${formatCompactCurrency(quote.cost)} • ${quote.durationRaces} Seri GP)`
                 : 'Atur Perubahan untuk Apply R&D'}
             </button>
           </div>

@@ -20,6 +20,8 @@ import {
   CHASSIS_FLOOR_EDGE_PARTS,
   SYSTEM_GEARBOX_PARTS,
   SYSTEM_BATTERY_PARTS,
+  ENGINE_CONFIG_PARTS,
+  ENGINE_TURBO_COUNT_PARTS,
   ENGINE_INTAKE_PARTS,
   ENGINE_COMBUSTION_PARTS,
   ENGINE_TURBO_PARTS,
@@ -33,6 +35,8 @@ import {
   diagnoseCarDesignChange,
   isTurboAllowedByRegulations,
   isErsAllowedByRegulations,
+  isEngineRdAllowedByRegulations,
+  isOpenEngineFormulaByRegulations,
   formatSubsystemMetric,
   formatSubsystemDelta,
 } from '../../../engine/rdDesignEngine.js';
@@ -48,7 +52,14 @@ export default function CustomerPartsPanel({
   buyManufacturerSubsystem,
   onFeedback,
 }) {
-  const [selectedDept, setSelectedDept] = useState(initialDept || 'engine');
+  const engineRdAllowed = isEngineRdAllowedByRegulations(regulations);
+  const isOpenFormula = isOpenEngineFormulaByRegulations(regulations);
+  const visibleDeptOrder = engineRdAllowed
+    ? DEPT_ORDER
+    : DEPT_ORDER.filter((d) => d !== 'engine');
+
+  const safeInitialDept = !engineRdAllowed && initialDept === 'engine' ? 'aero' : initialDept || 'engine';
+  const [selectedDept, setSelectedDept] = useState(safeInitialDept);
   const [selectedSubByDept, setSelectedSubByDept] = useState({
     engine: 'intakeSize',
     aero: 'frontWingAngle',
@@ -61,13 +72,20 @@ export default function CustomerPartsPanel({
 
   useEffect(() => {
     if (initialDept) {
-      setSelectedDept(initialDept);
-      if (initialSubId) {
+      const nextDept = !engineRdAllowed && initialDept === 'engine' ? 'aero' : initialDept;
+      setSelectedDept(nextDept);
+      if (initialSubId && nextDept === initialDept) {
         setSelectedSubByDept((prev) => ({ ...prev, [initialDept]: initialSubId }));
       }
       setPhilosophyFilter('all');
     }
-  }, [initialDept, initialSubId]);
+  }, [initialDept, initialSubId, engineRdAllowed]);
+
+  useEffect(() => {
+    if (!engineRdAllowed && selectedDept === 'engine') {
+      setSelectedDept('aero');
+    }
+  }, [engineRdAllowed, selectedDept]);
 
   const deptSubsystems = RD_SUBSYSTEMS.filter((s) => s.department === selectedDept);
   const activeSubId = selectedSubByDept[selectedDept] || deptSubsystems[0]?.id || 'intakeSize';
@@ -206,7 +224,7 @@ export default function CustomerPartsPanel({
           1. Kategori Departemen
         </div>
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '14px' }}>
-          {DEPT_ORDER.map((deptId) => {
+          {visibleDeptOrder.map((deptId) => {
             const dept = ALL_RD_DEPARTMENTS.find((d) => d.id === deptId);
             const active = selectedDept === deptId;
             return (
@@ -293,7 +311,11 @@ export default function CustomerPartsPanel({
               : activeSubId === 'rideHeight'
               ? ` (${CHASSIS_SUSPENSION_PARTS[currentDesign.chassis.suspensionType]?.shortLabel || 'Compliant Grip'})`
               : activeSubId === 'intakeSize'
-              ? ` (${ENGINE_INTAKE_PARTS[currentDesign.engine.intakeType]?.shortLabel || 'Stage 2'})`
+              ? isOpenFormula
+                ? ` (${ENGINE_CONFIG_PARTS[currentDesign.engine.engineConfig]?.shortLabel || 'V6'} • ${
+                    ENGINE_TURBO_COUNT_PARTS[currentDesign.engine.turboCount]?.shortLabel || '1 Turbo'
+                  } • ${ENGINE_INTAKE_PARTS[currentDesign.engine.intakeType]?.shortLabel || 'Stage 2'})`
+                : ` (${ENGINE_INTAKE_PARTS[currentDesign.engine.intakeType]?.shortLabel || 'Stage 2'})`
               : activeSubId === 'combustionChamber'
               ? ` (${ENGINE_COMBUSTION_PARTS[currentDesign.engine.combustionType]?.shortLabel || 'Square'})`
               : activeSubId === 'turboSize'
@@ -405,14 +427,20 @@ export default function CustomerPartsPanel({
                     (offer.philosophyOverride?.floorEdgeType &&
                       offer.philosophyOverride.floorEdgeType !== currentDesign.chassis.floorEdgeType))) ||
                 (offer.subId === 'intakeSize' &&
-                  Boolean(offer.philosophyOverride?.intakeType) &&
-                  offer.philosophyOverride.intakeType !== currentDesign.engine.intakeType) ||
+                  ((offer.philosophyOverride?.engineConfig &&
+                    offer.philosophyOverride.engineConfig !== currentDesign.engine.engineConfig) ||
+                    (offer.philosophyOverride?.turboCount &&
+                      offer.philosophyOverride.turboCount !== currentDesign.engine.turboCount) ||
+                    (offer.philosophyOverride?.intakeType &&
+                      offer.philosophyOverride.intakeType !== currentDesign.engine.intakeType))) ||
                 (offer.subId === 'combustionChamber' &&
                   Boolean(offer.philosophyOverride?.combustionType) &&
                   offer.philosophyOverride.combustionType !== currentDesign.engine.combustionType) ||
                 (offer.subId === 'turboSize' &&
-                  Boolean(offer.philosophyOverride?.turboType) &&
-                  offer.philosophyOverride.turboType !== currentDesign.engine.turboType) ||
+                  ((offer.philosophyOverride?.turboCount &&
+                    offer.philosophyOverride.turboCount !== currentDesign.engine.turboCount) ||
+                    (offer.philosophyOverride?.turboType &&
+                      offer.philosophyOverride.turboType !== currentDesign.engine.turboType))) ||
                 (offer.subId === 'exhaustHeader' &&
                   Boolean(offer.philosophyOverride?.exhaustType) &&
                   offer.philosophyOverride.exhaustType !== currentDesign.engine.exhaustType) ||
@@ -470,6 +498,11 @@ export default function CustomerPartsPanel({
                       <div style={{ minWidth: 0 }}>
                         <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--clr-heading)', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                           <span>{offer.supplierName}</span>
+                          {offer.isThirdParty && (
+                            <span className="rm-tag rm-tag-warning" style={{ fontSize: '9px' }}>
+                              Pihak Ke-3 • Basic
+                            </span>
+                          )}
                           {offer.isSisterTeam && (
                             <span className="rm-tag rm-tag-info" style={{ fontSize: '9px' }}>
                               SISTER TEAM (-30%)

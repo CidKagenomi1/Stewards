@@ -2,6 +2,7 @@ import { evaluateRegulationTelemetry } from './regulationModifiers.js';
 import { clampSuspicion, getIntegrityModifiers } from './governanceEngine.js';
 import {
   RD_SUBSYSTEMS,
+  getRegulationDesignAllowances,
   createCarDesignFromPerformance,
   ensureTeamCarDesign,
   evaluateCarDesign,
@@ -10,12 +11,16 @@ import {
   getSubsystemLevelValue,
   isTurboAllowedByRegulations,
   isErsAllowedByRegulations,
+  isEngineRdAllowedByRegulations,
+  isOpenEngineFormulaByRegulations,
   formatSubsystemMetric,
   AERO_FRONT_WING_PARTS,
   AERO_REAR_WING_PARTS,
   AERO_VENTURI_PARTS,
   getActiveAeroRegulationMode,
   getAeroActiveModeCatalog,
+  ENGINE_CONFIG_PARTS,
+  ENGINE_TURBO_COUNT_PARTS,
   ENGINE_INTAKE_PARTS,
   ENGINE_COMBUSTION_PARTS,
   ENGINE_TURBO_PARTS,
@@ -597,7 +602,14 @@ function getSupplierPhilosophyTag(subId, supplierDesign, regulations = {}) {
   }
   if (subId === 'intakeSize') {
     const intakePart = ENGINE_INTAKE_PARTS[supplierDesign.engine.intakeType];
-    return intakePart ? intakePart.label : 'Stage 2 (Balanced)';
+    const intakeLabel = intakePart ? intakePart.label : 'Stage 2 (Balanced)';
+    if (isOpenEngineFormulaByRegulations(regulations)) {
+      const configPart = ENGINE_CONFIG_PARTS[supplierDesign.engine.engineConfig] || ENGINE_CONFIG_PARTS.v6;
+      const turboCountPart =
+        ENGINE_TURBO_COUNT_PARTS[supplierDesign.engine.turboCount] || ENGINE_TURBO_COUNT_PARTS.single;
+      return `${configPart.shortLabel} • ${turboCountPart.shortLabel} • ${intakeLabel}`;
+    }
+    return intakeLabel;
   }
   if (subId === 'combustionChamber') {
     const combPart = ENGINE_COMBUSTION_PARTS[supplierDesign.engine.combustionType];
@@ -650,6 +662,12 @@ export function getManufacturerSubsystemOffer(
   if (!sub) {
     return { ok: false, reason: 'Sub-komponen tidak valid.' };
   }
+  if (sub.department === 'engine' && !isEngineRdAllowedByRegulations(regulations)) {
+    return {
+      ok: false,
+      reason: 'Seluruh komponen Mesin (ICE) dinonaktifkan pada regulasi Full Electric (EV).',
+    };
+  }
   if (subId === 'turboSize' && !isTurboAllowedByRegulations(regulations)) {
     return {
       ok: false,
@@ -701,10 +719,17 @@ export function getManufacturerSubsystemOffer(
   } else if (subId === 'sidepod') {
     philosophyOverride.sidepodDesign = supplierDesign.chassis.sidepodDesign;
   } else if (subId === 'intakeSize') {
+    if (isOpenEngineFormulaByRegulations(regulations)) {
+      philosophyOverride.engineConfig = supplierDesign.engine.engineConfig;
+      philosophyOverride.turboCount = supplierDesign.engine.turboCount;
+    }
     philosophyOverride.intakeType = supplierDesign.engine.intakeType;
   } else if (subId === 'combustionChamber') {
     philosophyOverride.combustionType = supplierDesign.engine.combustionType;
   } else if (subId === 'turboSize') {
+    if (isOpenEngineFormulaByRegulations(regulations)) {
+      philosophyOverride.turboCount = supplierDesign.engine.turboCount;
+    }
     philosophyOverride.turboType = supplierDesign.engine.turboType;
   } else if (subId === 'exhaustHeader') {
     philosophyOverride.exhaustType = supplierDesign.engine.exhaustType;
@@ -747,8 +772,248 @@ export function getManufacturerSubsystemOffer(
   };
 }
 
+export const THIRD_PARTY_SUBSYSTEM_SUPPLIERS = {
+  frontWingAngle: {
+    supplierId: 'third_party_dassault',
+    supplierName: 'Dassault Aviation',
+    supplierColor: '#1D4ED8',
+    baseSpecLevel: 68,
+    cost: 700_000,
+    philosophyOverride: {
+      frontWingType: 'low_drag',
+      venturiType: 'high_clearance_floor',
+    },
+    basicTag: 'Low-Drag Front • High Clearance',
+  },
+  rearWingAngle: {
+    supplierId: 'third_party_dallara',
+    supplierName: 'Dallara Automobili',
+    supplierColor: '#D97706',
+    baseSpecLevel: 68,
+    cost: 700_000,
+    philosophyOverride: {
+      rearWingType: 'low_drag',
+      activeAeroMode: 'conservative_flap',
+    },
+    basicTag: 'Low-Drag Rear • Compact Slot',
+  },
+  chassisAirflow: {
+    supplierId: 'third_party_safran',
+    supplierName: 'Safran Aerospace',
+    supplierColor: '#0284C7',
+    baseSpecLevel: 68,
+    cost: 700_000,
+    philosophyOverride: {
+      airflowMode: 'inwash',
+      bargeboardType: 'stage1',
+      floorEdgeType: 'stage1',
+    },
+    basicTag: 'Inwash • Bargeboard Stage 1 • Floor Stage 1',
+  },
+  rideHeight: {
+    supplierId: 'third_party_multimatic',
+    supplierName: 'Multimatic Motorsports',
+    supplierColor: '#DC2626',
+    baseSpecLevel: 68,
+    cost: 700_000,
+    philosophyOverride: {
+      suspensionType: 'compliant_grip',
+      brakeType: 'high_thermal_discs',
+      ballastType: 'rear_biased',
+    },
+    basicTag: 'Compliant • High-Thermal • Rear-Biased',
+  },
+  sidepod: {
+    supplierId: 'third_party_lola',
+    supplierName: 'Lola Cars',
+    supplierColor: '#2563EB',
+    baseSpecLevel: 68,
+    cost: 700_000,
+    philosophyOverride: {
+      sidepodDesign: 'downwash',
+    },
+    basicTag: 'Downwash • Standar',
+  },
+  intakeSize: {
+    supplierId: 'third_party_rolls_royce',
+    supplierName: 'Rolls-Royce Power Systems',
+    supplierColor: '#6366F1',
+    baseSpecLevel: 68,
+    cost: 900_000,
+    philosophyOverride: {
+      intakeType: 'stage1',
+    },
+    basicTag: 'Stage 1 (Compact Stock)',
+  },
+  combustionChamber: {
+    supplierId: 'third_party_cosworth',
+    supplierName: 'Cosworth Engineering',
+    supplierColor: '#E11D48',
+    baseSpecLevel: 68,
+    cost: 900_000,
+    philosophyOverride: {
+      combustionType: 'overstroke',
+    },
+    basicTag: 'Overstroke (Long Stroke)',
+  },
+  turboSize: {
+    supplierId: 'third_party_garrett',
+    supplierName: 'Garrett Motion',
+    supplierColor: '#EA580C',
+    baseSpecLevel: 68,
+    cost: 900_000,
+    philosophyOverride: {
+      turboType: 'short_turbo',
+    },
+    basicTag: 'Short Turbo (Entry)',
+  },
+  exhaustHeader: {
+    supplierId: 'third_party_akrapovic',
+    supplierName: 'Akrapovič Racing',
+    supplierColor: '#EF4444',
+    baseSpecLevel: 68,
+    cost: 900_000,
+    philosophyOverride: {
+      exhaustType: 'short_log',
+    },
+    basicTag: 'Short / Log Header',
+  },
+  coolingDurability: {
+    supplierId: 'third_party_pwr',
+    supplierName: 'PWR Performance',
+    supplierColor: '#0EA5E9',
+    baseSpecLevel: 68,
+    cost: 700_000,
+    philosophyOverride: {
+      coolingType: 'balanced',
+    },
+    basicTag: 'Balanced Cooling',
+  },
+  lubricationSystem: {
+    supplierId: 'third_party_mahle',
+    supplierName: 'Mahle Motorsport',
+    supplierColor: '#0D9488',
+    baseSpecLevel: 68,
+    cost: 700_000,
+    philosophyOverride: {
+      lubricationType: 'standard_scavenge',
+    },
+    basicTag: 'Standard Scavenge',
+  },
+  internalForging: {
+    supplierId: 'third_party_pankl',
+    supplierName: 'Pankl Racing Systems',
+    supplierColor: '#7C3AED',
+    baseSpecLevel: 68,
+    cost: 700_000,
+    philosophyOverride: {
+      forgingType: 'reinforced_endurance',
+    },
+    basicTag: 'Reinforced Endurance',
+  },
+  engineMapping: {
+    supplierId: 'third_party_bosch',
+    supplierName: 'Bosch Motorsport',
+    supplierColor: '#B91C1C',
+    baseSpecLevel: 68,
+    cost: 700_000,
+    philosophyOverride: {
+      gearboxType: 'titanium_reinforced',
+    },
+    basicTag: 'Titanium Gearbox • Standar ECU',
+  },
+  energyMapping: {
+    supplierId: 'third_party_marelli',
+    supplierName: 'Magneti Marelli',
+    supplierColor: '#059669',
+    baseSpecLevel: 68,
+    cost: 700_000,
+    philosophyOverride: {
+      batteryType: 'endurance_pack',
+      motorType: 'harvest_winding',
+    },
+    basicTag: 'Endurance Pack • Harvest Winding',
+  },
+};
+
 /**
- * List all Factory manufacturer customer offers for a specific sub-component, sorted best-first.
+ * Build a cheap, entry-level third-party supplier offer for a given sub-component.
+ */
+export function getThirdPartySubsystemOffer(subId, regulations = {}) {
+  const sub = RD_SUBSYSTEMS.find((s) => s.id === subId);
+  const vendor = THIRD_PARTY_SUBSYSTEM_SUPPLIERS[subId];
+  if (!sub || !vendor) {
+    return { ok: false, reason: 'Pemasok pihak ketiga untuk sub-komponen ini tidak tersedia.' };
+  }
+  if (sub.department === 'engine' && !isEngineRdAllowedByRegulations(regulations)) {
+    return {
+      ok: false,
+      reason: 'Seluruh komponen Mesin (ICE) dinonaktifkan pada regulasi Full Electric (EV).',
+    };
+  }
+  if (subId === 'turboSize' && !isTurboAllowedByRegulations(regulations)) {
+    return {
+      ok: false,
+      reason: 'Komponen Turbo dinonaktifkan oleh regulasi Naturally Aspirated / Electric.',
+    };
+  }
+  if (subId === 'energyMapping' && !isErsAllowedByRegulations(regulations)) {
+    return {
+      ok: false,
+      reason: 'Komponen Energy Mapping (ERS) dinonaktifkan oleh regulasi Pure ICE.',
+    };
+  }
+
+  const allowances = getRegulationDesignAllowances(regulations);
+  const legalAllowance = allowances[subId] ?? 90;
+  const customerSpecLevel = Math.min(legalAllowance, vendor.baseSpecLevel);
+
+  const philosophyOverride = { ...vendor.philosophyOverride };
+  if (subId === 'rearWingAngle' && getActiveAeroRegulationMode(regulations) === 'disabled') {
+    delete philosophyOverride.activeAeroMode;
+  }
+  if (isOpenEngineFormulaByRegulations(regulations)) {
+    if (subId === 'intakeSize') {
+      philosophyOverride.engineConfig = 'i6';
+      philosophyOverride.turboCount = 'single';
+    } else if (subId === 'turboSize') {
+      philosophyOverride.turboCount = 'single';
+    }
+  }
+
+  const openPrefix =
+    isOpenEngineFormulaByRegulations(regulations) && subId === 'intakeSize'
+      ? 'I6 • 1 Turbo • '
+      : '';
+  const tagBody =
+    subId === 'rearWingAngle' && getActiveAeroRegulationMode(regulations) === 'disabled'
+      ? 'Low-Drag Rear • Sayap Statis'
+      : vendor.basicTag;
+
+  return {
+    ok: true,
+    isThirdParty: true,
+    supplierId: vendor.supplierId,
+    supplierName: vendor.supplierName,
+    supplierColor: vendor.supplierColor,
+    subId,
+    department: sub.department,
+    subLabel: sub.label,
+    shortLabel: sub.shortLabel,
+    supplierLevel: vendor.baseSpecLevel,
+    customerSpecLevel,
+    customerSpecMetric: formatSubsystemMetric(subId, customerSpecLevel),
+    cost: vendor.cost,
+    isSisterTeam: false,
+    discountPct: 0,
+    philosophyOverride,
+    supplierPhilosophyTag: `Pihak Ke-3 • Spek Basic • ${openPrefix}${tagBody}`,
+  };
+}
+
+/**
+ * List all Factory manufacturer customer offers for a specific sub-component, sorted best-first,
+ * plus 1 affordable basic-spec third-party engineering supplier.
  */
 export function getCustomerSubsystemCatalog(
   teams = [],
@@ -756,11 +1021,17 @@ export function getCustomerSubsystemCatalog(
   buyerTeam = null,
   regulations = {}
 ) {
-  return (teams || [])
+  const factoryOffers = (teams || [])
     .filter((t) => t && isFactoryTeam(t) && t.id !== buyerTeam?.id)
     .map((t) => getManufacturerSubsystemOffer(t, subId, regulations, buyerTeam))
     .filter((offer) => offer.ok)
     .sort((a, b) => b.customerSpecLevel - a.customerSpecLevel);
+
+  const thirdPartyOffer = getThirdPartySubsystemOffer(subId, regulations);
+  if (thirdPartyOffer.ok) {
+    factoryOffers.push(thirdPartyOffer);
+  }
+  return factoryOffers;
 }
 
 /**
@@ -1003,6 +1274,59 @@ export function advanceTeamRdProjects(
     remainingQueue,
     completedReports,
   };
+}
+
+/**
+ * Determine whether the championship is currently in a Pre-Season or After-Season off-season window
+ * where R&D upgrades resolve instantaneously without waiting for GP weekends.
+ */
+export function isOffSeasonRdWindow({
+  seasonFinished = false,
+  currentRoundIndex = 0,
+  calendar = [],
+} = {}) {
+  if (Boolean(seasonFinished)) return true;
+  const roundIdx = Number(currentRoundIndex ?? 0);
+  const firstRoundCompleted = Boolean(calendar?.[0]?.completed);
+  return roundIdx <= 0 && !firstRoundCompleted;
+}
+
+/**
+ * Resolve an off-season (Pre-Season / After-Season) R&D project instantaneously.
+ */
+export function resolveInstantOffSeasonRdProject(
+  team,
+  project,
+  regulations = {},
+  currentRace = 0,
+  rng = Math.random
+) {
+  if (!team || !project) {
+    return { updatedTeam: team, report: null };
+  }
+  const instantProject = {
+    ...project,
+    totalRaces: 0,
+    racesRemaining: 1,
+    forNextSeason: false,
+    isInstantOffSeason: true,
+  };
+  const { updatedTeam, completedReports } = advanceTeamRdProjects(
+    team,
+    [instantProject],
+    rng,
+    regulations
+  );
+  const rawReport = completedReports[0] || null;
+  const report = rawReport
+    ? {
+        ...rawReport,
+        totalRaces: 0,
+        racesRemaining: 0,
+        completedAtRace: currentRace,
+      }
+    : null;
+  return { updatedTeam, report };
 }
 
 /**

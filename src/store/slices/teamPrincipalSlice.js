@@ -29,6 +29,9 @@ import {
   FACTORY_UPGRADE_VALUATION_BONUS,
   getManufacturerPartOffer,
   getManufacturerSubsystemOffer,
+  getThirdPartySubsystemOffer,
+  isOffSeasonRdWindow,
+  resolveInstantOffSeasonRdProject,
 } from '../../engine/teamPrincipalEngine.js';
 import {
   TRAINING_PROGRAMS,
@@ -195,6 +198,66 @@ function commitRdProject(state, set, team, tp, department, project) {
   return { ok: true, project };
 }
 
+function commitInstantOffSeasonRdProject(state, set, team, tp, department, project) {
+  if ((team.budget || 0) < project.cost) {
+    return { ok: false, reason: 'Kas operasional tim tidak mencukupi untuk proyek R&D ini.' };
+  }
+
+  const week = (state.racesCompleted || 0) + 1;
+  const { updatedTeam, report } = resolveInstantOffSeasonRdProject(
+    team,
+    project,
+    state.regulations || {},
+    state.racesCompleted || 0
+  );
+
+  const tx = {
+    id: `tx_rd_${Date.now()}`,
+    label: `R&D Instan ${getDeptLabel(department)} (${project.label})`,
+    amount: project.cost,
+    type: 'expense',
+    week,
+  };
+
+  const nextTpWithTx = appendTeamTransaction(tp, team.id, tx);
+  const nextTp = {
+    ...nextTpWithTx,
+    rdHistory: report
+      ? [report, ...(nextTpWithTx.rdHistory || [])].slice(0, 40)
+      : nextTpWithTx.rdHistory || [],
+    teamTransactions: [tx, ...(tp.teamTransactions || [])].slice(0, 40),
+  };
+
+  const greyNote = project.entersGreyArea
+    ? ' Proyek ini mendorong desain melewati batas allowance FIA (Zona Grey Area).'
+    : '';
+  const resultNote = report?.failedCorrelation
+    ? 'Uji korelasi gagal (+0 poin), namun biaya riset tetap terpakai.'
+    : `Upgrade langsung terpasang (${report?.previousStat ?? ''} → ${report?.nextStat ?? ''}).`;
+
+  const newsItem = {
+    id: `news_rd_instant_${Date.now()}`,
+    week,
+    headline: `RISET OFF-SEASON INSTAN: ${team.name.toUpperCase()} SELESAIKAN ${getDeptLabel(department).toUpperCase()}`,
+    category: project.entersGreyArea ? 'Scrutineering' : 'Teams',
+    content: `${team.name} merampungkan riset instan pra/pasca-musim untuk ${project.label} ($${(
+      project.cost / 1_000_000
+    ).toFixed(1)}M). ${resultNote}${greyNote}`,
+  };
+
+  set({
+    teams: (state.teams || []).map((t) =>
+      t.id === team.id
+        ? { ...updatedTeam, budget: (updatedTeam.budget ?? team.budget ?? 0) - project.cost }
+        : t
+    ),
+    teamPrincipalState: nextTp,
+    newsFeed: [newsItem, ...(state.newsFeed || [])],
+  });
+
+  return { ok: true, instant: true, project: report || project, report };
+}
+
 export const createTeamPrincipalSlice = (set, get) => ({
   managedTeamId: null,
   teamPrincipalState: { ...INITIAL_TEAM_PRINCIPAL_STATE },
@@ -213,6 +276,25 @@ export const createTeamPrincipalSlice = (set, get) => ({
 
   startRdProject: (department, packageId) => {
     const state = get();
+    const offSeasonInstant = isOffSeasonRdWindow({
+      seasonFinished: state.seasonFinished,
+      currentRoundIndex: state.currentRoundIndex,
+      calendar: state.calendar,
+    });
+
+    if (offSeasonInstant) {
+      const team = (state.teams || []).find(
+        (t) => t.id === state.managedTeamId && t.isOwnedByPlayer
+      );
+      if (!team) {
+        return { ok: false, reason: 'Tidak ada tim milik Anda yang aktif dikelola.' };
+      }
+      const tp = state.teamPrincipalState || INITIAL_TEAM_PRINCIPAL_STATE;
+      const created = createRdProject(team, department, packageId, state.racesCompleted || 0);
+      if (!created.ok) return created;
+      return commitInstantOffSeasonRdProject(state, set, team, tp, department, created.project);
+    }
+
     const slot = validateRdQueueSlot(state, department);
     if (!slot.ok) return slot;
 
@@ -224,6 +306,43 @@ export const createTeamPrincipalSlice = (set, get) => ({
 
   applyDesignRdProject: (department, targetDepartmentDesign) => {
     const state = get();
+    const offSeasonInstant = isOffSeasonRdWindow({
+      seasonFinished: state.seasonFinished,
+      currentRoundIndex: state.currentRoundIndex,
+      calendar: state.calendar,
+    });
+
+    if (offSeasonInstant) {
+      const team = (state.teams || []).find(
+        (t) => t.id === state.managedTeamId && t.isOwnedByPlayer
+      );
+      if (!team) {
+        return { ok: false, reason: 'Tidak ada tim milik Anda yang aktif dikelola.' };
+      }
+      const tp = state.teamPrincipalState || INITIAL_TEAM_PRINCIPAL_STATE;
+      const created = createDesignRdProject(
+        team,
+        department,
+        targetDepartmentDesign,
+        state.regulations || {},
+        state.racesCompleted || 0,
+        state.teams || []
+      );
+      if (!created.ok) return created;
+
+      const committed = commitInstantOffSeasonRdProject(
+        state,
+        set,
+        team,
+        tp,
+        department,
+        created.project
+      );
+      if (!committed.ok) return committed;
+
+      return { ...committed, quote: created.quote };
+    }
+
     const slot = validateRdQueueSlot(state, department);
     if (!slot.ok) return slot;
 
@@ -232,7 +351,8 @@ export const createTeamPrincipalSlice = (set, get) => ({
       department,
       targetDepartmentDesign,
       state.regulations || {},
-      state.racesCompleted || 0
+      state.racesCompleted || 0,
+      state.teams || []
     );
     if (!created.ok) return created;
 
@@ -1450,18 +1570,28 @@ export const createTeamPrincipalSlice = (set, get) => ({
         reason: 'Tim Pabrikan (Factory) membangun komponen in-house dan tidak membeli dari Supply Market.',
       };
     }
+    const regulations = state.regulations || {};
     const supplier = (state.teams || []).find(
       (t) => t.id === supplierTeamId && isFactoryTeam(t) && t.id !== team.id
     );
-    if (!supplier) {
-      return { ok: false, reason: 'Tim Pabrikan pemasok tidak ditemukan.' };
+    let offer;
+    if (supplier) {
+      offer = getManufacturerSubsystemOffer(supplier, subId, regulations, team);
+    } else {
+      const thirdPartyOffer = getThirdPartySubsystemOffer(subId, regulations);
+      if (thirdPartyOffer.ok && thirdPartyOffer.supplierId === supplierTeamId) {
+        offer = thirdPartyOffer;
+      } else {
+        return { ok: false, reason: 'Pemasok komponen tidak ditemukan.' };
+      }
     }
-
-    const regulations = state.regulations || {};
-    const offer = getManufacturerSubsystemOffer(supplier, subId, regulations);
     if (!offer.ok) {
       return offer;
     }
+    const supplierInfo = {
+      id: offer.supplierId,
+      name: offer.supplierName,
+    };
 
     const currentSeason = state.season || 1;
     if (team.partSuppliers?.[subId]?.contractSeason === currentSeason) {
@@ -1475,35 +1605,52 @@ export const createTeamPrincipalSlice = (set, get) => ({
     const currentSubLevel = getSubsystemLevelValue(currentDesign, subId);
     const changesPhilosophy =
       (subId === 'frontWingAngle' &&
-        Boolean(offer.philosophyOverride?.venturiType) &&
-        offer.philosophyOverride.venturiType !== currentDesign.aero.venturiType) ||
+        ((offer.philosophyOverride?.frontWingType &&
+          offer.philosophyOverride.frontWingType !== currentDesign.aero.frontWingType) ||
+          (offer.philosophyOverride?.venturiType &&
+            offer.philosophyOverride.venturiType !== currentDesign.aero.venturiType))) ||
       (subId === 'rearWingAngle' &&
-        Boolean(offer.philosophyOverride?.activeAeroMode) &&
-        offer.philosophyOverride.activeAeroMode !== currentDesign.aero.activeAeroMode) ||
+        ((offer.philosophyOverride?.rearWingType &&
+          offer.philosophyOverride.rearWingType !== currentDesign.aero.rearWingType) ||
+          (offer.philosophyOverride?.activeAeroMode &&
+            offer.philosophyOverride.activeAeroMode !== currentDesign.aero.activeAeroMode))) ||
       (subId === 'sidepod' &&
         Boolean(offer.philosophyOverride?.sidepodDesign) &&
         offer.philosophyOverride.sidepodDesign !== currentDesign.chassis.sidepodDesign) ||
       (subId === 'chassisAirflow' &&
-        Boolean(offer.philosophyOverride?.airflowMode) &&
-        offer.philosophyOverride.airflowMode !== currentDesign.chassis.airflowMode) ||
+        ((offer.philosophyOverride?.airflowMode &&
+          offer.philosophyOverride.airflowMode !== currentDesign.chassis.airflowMode) ||
+          (offer.philosophyOverride?.bargeboardType &&
+            offer.philosophyOverride.bargeboardType !== currentDesign.chassis.bargeboardType) ||
+          (offer.philosophyOverride?.floorEdgeType &&
+            offer.philosophyOverride.floorEdgeType !== currentDesign.chassis.floorEdgeType))) ||
       (subId === 'intakeSize' &&
-        ((offer.philosophyOverride?.intakeType &&
-          offer.philosophyOverride.intakeType !== currentDesign.engine.intakeType) ||
-          (offer.philosophyOverride?.combustionType &&
-            offer.philosophyOverride.combustionType !== currentDesign.engine.combustionType))) ||
+        ((offer.philosophyOverride?.engineConfig &&
+          offer.philosophyOverride.engineConfig !== currentDesign.engine.engineConfig) ||
+          (offer.philosophyOverride?.turboCount &&
+            offer.philosophyOverride.turboCount !== currentDesign.engine.turboCount) ||
+          (offer.philosophyOverride?.intakeType &&
+            offer.philosophyOverride.intakeType !== currentDesign.engine.intakeType))) ||
+      (subId === 'combustionChamber' &&
+        Boolean(offer.philosophyOverride?.combustionType) &&
+        offer.philosophyOverride.combustionType !== currentDesign.engine.combustionType) ||
       (subId === 'turboSize' &&
-        Boolean(offer.philosophyOverride?.turboType) &&
-        offer.philosophyOverride.turboType !== currentDesign.engine.turboType) ||
+        ((offer.philosophyOverride?.turboCount &&
+          offer.philosophyOverride.turboCount !== currentDesign.engine.turboCount) ||
+          (offer.philosophyOverride?.turboType &&
+            offer.philosophyOverride.turboType !== currentDesign.engine.turboType))) ||
       (subId === 'exhaustHeader' &&
         Boolean(offer.philosophyOverride?.exhaustType) &&
         offer.philosophyOverride.exhaustType !== currentDesign.engine.exhaustType) ||
       (subId === 'coolingDurability' &&
-        ((offer.philosophyOverride?.coolingType &&
-          offer.philosophyOverride.coolingType !== currentDesign.reliability.coolingType) ||
-          (offer.philosophyOverride?.lubricationType &&
-            offer.philosophyOverride.lubricationType !== currentDesign.reliability.lubricationType) ||
-          (offer.philosophyOverride?.forgingType &&
-            offer.philosophyOverride.forgingType !== currentDesign.reliability.forgingType))) ||
+        Boolean(offer.philosophyOverride?.coolingType) &&
+        offer.philosophyOverride.coolingType !== currentDesign.reliability.coolingType) ||
+      (subId === 'lubricationSystem' &&
+        Boolean(offer.philosophyOverride?.lubricationType) &&
+        offer.philosophyOverride.lubricationType !== currentDesign.reliability.lubricationType) ||
+      (subId === 'internalForging' &&
+        Boolean(offer.philosophyOverride?.forgingType) &&
+        offer.philosophyOverride.forgingType !== currentDesign.reliability.forgingType) ||
       (subId === 'rideHeight' &&
         ((offer.philosophyOverride?.suspensionType &&
           offer.philosophyOverride.suspensionType !== currentDesign.chassis.suspensionType) ||
@@ -1542,7 +1689,7 @@ export const createTeamPrincipalSlice = (set, get) => ({
 
     const tx = {
       id: `tx_subpart_${Date.now()}`,
-      label: `Supply Market: ${offer.shortLabel} Musim ${currentSeason} (${offer.customerSpecMetric}) — ${supplier.name}`,
+      label: `Supply Market: ${offer.shortLabel} Musim ${currentSeason} (${offer.customerSpecMetric}) — ${supplierInfo.name}`,
       amount: offer.cost,
       type: 'expense',
       week,
@@ -1551,9 +1698,9 @@ export const createTeamPrincipalSlice = (set, get) => ({
     const newsItem = {
       id: `news_subpart_${Date.now()}`,
       week,
-      headline: `SUPPLY MARKET MUSIM ${currentSeason}: ${team.name.toUpperCase()} KONTRAK ${offer.shortLabel.toUpperCase()} ${supplier.name.toUpperCase()}`,
+      headline: `SUPPLY MARKET MUSIM ${currentSeason}: ${team.name.toUpperCase()} KONTRAK ${offer.shortLabel.toUpperCase()} ${supplierInfo.name.toUpperCase()}`,
       category: 'Teams',
-      content: `${team.name} meneken kontrak 1 musim untuk ${offer.subLabel} (${offer.customerSpecMetric}) dari ${supplier.name} senilai $${(
+      content: `${team.name} meneken kontrak 1 musim untuk ${offer.subLabel} (${offer.customerSpecMetric}) dari ${supplierInfo.name} senilai $${(
         offer.cost / 1_000_000
       ).toFixed(1)}M.`,
     };
@@ -1572,8 +1719,8 @@ export const createTeamPrincipalSlice = (set, get) => ({
             partSuppliers: {
               ...(t.partSuppliers || {}),
               [subId]: {
-                supplierId: supplier.id,
-                supplierName: supplier.name,
+                supplierId: supplierInfo.id,
+                supplierName: supplierInfo.name,
                 subId,
                 department: offer.department,
                 specLevel: appliedLevel,
@@ -1584,7 +1731,7 @@ export const createTeamPrincipalSlice = (set, get) => ({
             },
           };
         }
-        if (t.id === supplier.id) {
+        if (!offer.isThirdParty && t.id === supplierInfo.id) {
           return {
             ...t,
             budget: (t.budget || 0) + offer.cost,

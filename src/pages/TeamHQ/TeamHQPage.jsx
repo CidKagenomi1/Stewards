@@ -39,6 +39,8 @@ import {
 import {
   AIRFLOW_MODES,
   SIDEPOD_DESIGNS,
+  ENGINE_CONFIG_PARTS,
+  ENGINE_TURBO_COUNT_PARTS,
   ensureTeamCarDesign,
   evaluateCarDesign,
   evaluateTrackMatch,
@@ -56,6 +58,7 @@ export default function TeamHQPage() {
     regulations,
     season,
     racesCompleted,
+    seasonFinished,
     constructorStandings,
     teamPrincipalState,
     circuits,
@@ -94,6 +97,7 @@ export default function TeamHQPage() {
       regulations: state.regulations || {},
       season: state.season || 1,
       racesCompleted: state.racesCompleted ?? 0,
+      seasonFinished: Boolean(state.seasonFinished),
       constructorStandings: state.constructorStandings || [],
       teamPrincipalState: state.teamPrincipalState || {},
       circuits: state.circuits || [],
@@ -538,13 +542,33 @@ export default function TeamHQPage() {
                 </div>
               )}
               {activeDesignEval.engineTelemetry && (
-                <div style={{ color: 'var(--clr-text-secondary)', lineHeight: 1.5 }}>
-                  Suhu Operasi Mesin:{' '}
-                  <strong style={{ color: 'var(--clr-heading)' }}>
-                    {activeDesignEval.engineTelemetry.operatingTempC}°C
-                  </strong>{' '}
-                  ({activeDesignEval.engineTelemetry.turboEnabled ? 'Turbo' : 'NA/EV'})
-                </div>
+                activeDesignEval.engineTelemetry.isElectric ? (
+                  <div style={{ color: 'var(--clr-text-secondary)', lineHeight: 1.5 }}>
+                    Powertrain:{' '}
+                    <strong style={{ color: 'var(--clr-heading)' }}>
+                      All-Electric Dual-Motor (R&amp;D Mesin ICE Nonaktif)
+                    </strong>
+                  </div>
+                ) : (
+                  <div style={{ color: 'var(--clr-text-secondary)', lineHeight: 1.5 }}>
+                    Suhu Operasi Mesin:{' '}
+                    <strong style={{ color: 'var(--clr-heading)' }}>
+                      {activeDesignEval.engineTelemetry.operatingTempC}°C
+                    </strong>{' '}
+                    (
+                    {activeDesignEval.engineTelemetry.isOpenFormula
+                      ? `${
+                          ENGINE_CONFIG_PARTS[activeDesign.engine.engineConfig]?.shortLabel || 'V6'
+                        } • ${
+                          ENGINE_TURBO_COUNT_PARTS[activeDesign.engine.turboCount]?.shortLabel ||
+                          '1 Turbo'
+                        }`
+                      : activeDesignEval.engineTelemetry.turboEnabled
+                      ? 'Turbo'
+                      : 'NA'}
+                    )
+                  </div>
+                )
               )}
             </div>
           </div>
@@ -1037,6 +1061,9 @@ export default function TeamHQPage() {
           regulations={regulations}
           season={season}
           racesCompleted={racesCompleted}
+          seasonFinished={seasonFinished}
+          currentRoundIndex={currentRoundIndex}
+          calendar={calendar}
           teamState={teamScope}
           rdQueue={rdQueue}
           rdHistory={rdHistory}
