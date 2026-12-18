@@ -8,7 +8,17 @@ import '../../styles/layout.css';
 import '../../styles/dashboard.css';
 
 export default function AppLayout() {
-  const { isRacing, isFinished, isPaused, isTeamPrincipal, tickRaceSecond } = useRaceManagerStore(
+  const {
+    isRacing,
+    isFinished,
+    isPaused,
+    isTeamPrincipal,
+    pendingFlagProposal,
+    activeIncidentId,
+    tickRaceSecond,
+    resolvePendingFlagProposal,
+    resolveLiveIncident,
+  } = useRaceManagerStore(
     useShallow((state) => ({
       isRacing: state.liveRace.isRacing,
       isFinished: state.liveRace.isFinished,
@@ -18,7 +28,11 @@ export default function AppLayout() {
           (t) => t.id === state.managedTeamId && t.isOwnedByPlayer
         )
       ),
+      pendingFlagProposal: state.liveRace.pendingFlagProposal,
+      activeIncidentId: state.liveRace.incidentsQueue?.[0]?.id || null,
       tickRaceSecond: state.tickRaceSecond,
+      resolvePendingFlagProposal: state.resolvePendingFlagProposal,
+      resolveLiveIncident: state.resolveLiveIncident,
     }))
   );
   const [isScrolled, setIsScrolled] = useState(false);
@@ -69,6 +83,24 @@ export default function AppLayout() {
       }
     }
   }, [isRacing, isFinished, startCountdown]);
+
+  useEffect(() => {
+    if (!isRacing || isFinished || !pendingFlagProposal || !resolvePendingFlagProposal) return undefined;
+    const timer = window.setTimeout(() => {
+      resolvePendingFlagProposal();
+    }, 1800);
+    return () => window.clearTimeout(timer);
+  }, [isRacing, isFinished, pendingFlagProposal, resolvePendingFlagProposal]);
+
+  useEffect(() => {
+    if (!isRacing || isFinished || !isTeamPrincipal || !activeIncidentId || !resolveLiveIncident) {
+      return undefined;
+    }
+    const timer = window.setTimeout(() => {
+      resolveLiveIncident(activeIncidentId, 'delegate_assistant');
+    }, 600);
+    return () => window.clearTimeout(timer);
+  }, [isRacing, isFinished, isTeamPrincipal, activeIncidentId, resolveLiveIncident]);
 
   return (
     <div

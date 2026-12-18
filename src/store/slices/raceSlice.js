@@ -54,6 +54,14 @@ import {
   buildStewardsReactionRadio,
 } from '../../engine/raceAssistantEngine.js';
 import {
+  executeSetDriverPaceMode,
+  executeSetDriverErsMode,
+  executeTriggerDriverPushToPass,
+  executeRequestDriverPitStop,
+  executeIssueTeamOrder,
+  executeTickRedFlagSecond,
+} from '../../application/pitWallUseCases.js';
+import {
   advanceTeamRdProjects,
   calculateTeamCrashBill,
   calculateTeamRacePrize,
@@ -66,7 +74,6 @@ import {
   ALL_RD_DEPARTMENTS,
   PUSH_TO_PASS_QUOTA,
   getRegulationPitWallCapabilities,
-  evaluateTeamOrderCompliance,
   maybeGenerateMidSeasonFiaDirective,
   hasPlayerWonConstructorChampionship,
 } from '../../engine/teamPrincipalEngine.js';
@@ -3114,41 +3121,7 @@ export const createRaceSlice = (set, get) => ({
 
     const mult = liveRace.simSpeed || 1;
     if (liveRace.safetyCar === 'Red Flag') {
-      const prevElapsed = liveRace.redFlagElapsedSec || 0;
-      const nextElapsed = prevElapsed + delta * mult;
-      const crossedDecayTick =
-        nextElapsed >= 20 && Math.floor(nextElapsed / 10) > Math.floor(prevElapsed / 10);
-      const nextExcitement = crossedDecayTick
-        ? Math.max(25, (liveRace.raceExcitement ?? 78) - 2)
-        : liveRace.raceExcitement ?? 78;
-
-      let nextRadio = liveRace.radioFeed;
-      if (prevElapsed < 30 && nextElapsed >= 30) {
-        nextRadio = appendRadioEntries(liveRace.radioFeed, [
-          {
-            lap: liveRace.lap,
-            category: 'SAFETY',
-            text: 'Deputy Elena: Penundaan Red Flag sudah melewati 30 detik — antusiasme penonton mulai turun, segera siapkan restart bila trek aman.',
-          },
-        ]);
-      } else if (prevElapsed < 60 && nextElapsed >= 60) {
-        nextRadio = appendRadioEntries(liveRace.radioFeed, [
-          {
-            lap: liveRace.lap,
-            category: 'SAFETY',
-            text: 'Deputy Elena: Red Flag berlangsung lebih dari 1 menit! Rating siaran dan antusiasme tribun terus merosot.',
-          },
-        ]);
-      }
-
-      set({
-        liveRace: {
-          ...liveRace,
-          redFlagElapsedSec: nextElapsed,
-          raceExcitement: nextExcitement,
-          radioFeed: nextRadio,
-        },
-      });
+      set({ liveRace: executeTickRedFlagSecond(liveRace, { delta }) });
       return;
     }
 
@@ -3821,218 +3794,41 @@ export const createRaceSlice = (set, get) => ({
   },
 
   setDriverPaceMode: (driverId, mode) => {
-    if (!['push', 'balanced', 'conserve'].includes(mode)) {
-      return { ok: false, reason: 'Mode pace tidak valid.' };
-    }
-    const state = get();
-    const lr = state.liveRace;
-    if (!lr?.isRacing) return { ok: false, reason: 'Balapan tidak aktif.' };
-
-    const target = (lr.drivers || []).find(
-      (d) => d.id === driverId && d.teamId === state.managedTeamId && !d.dnf
-    );
-    if (!target) return { ok: false, reason: 'Pembalap tidak aktif.' };
-
-    const caps = getRegulationPitWallCapabilities(state.regulations);
-    if (
-      caps.radioCoachingRestricted &&
-      target.lastStrategyLap > 0 &&
-      (lr.lap || 1) - target.lastStrategyLap < 2
-    ) {
-      return {
-        ok: false,
-        reason: 'Regulasi Radio Coaching Ban aktif: tunggu 2 lap sebelum ubah mode pace lagi.',
-      };
-    }
-
-    const paceText =
-      mode === 'push' ? 'Push Mode (Attack)' : mode === 'conserve' ? 'Conserve (Hemat Ban)' : 'Balanced';
-
-    set({
-      liveRace: {
-        ...lr,
-        drivers: lr.drivers.map((d) =>
-          d.id === driverId ? { ...d, paceMode: mode, lastStrategyLap: lr.lap || 1 } : d
-        ),
-        radioFeed: appendRadioEntries(lr.radioFeed || [], [
-          {
-            lap: lr.lap || 1,
-            category: 'PIT_WALL',
-            text: `Pit Wall ke ${target.name}: Ubah engine/pace map ke ${paceText}.`,
-          },
-        ]),
-      },
-    });
+    const result = executeSetDriverPaceMode(get(), { driverId, mode });
+    if (!result.ok) return result;
+    set(result.statePatch);
     return { ok: true };
   },
 
   setDriverErsMode: (driverId, mode) => {
-    if (!['deploy', 'balanced', 'harvest'].includes(mode)) {
-      return { ok: false, reason: 'Mode ERS tidak valid.' };
-    }
-    const state = get();
-    const caps = getRegulationPitWallCapabilities(state.regulations);
-    if (!caps.ersEnabled) {
-      return { ok: false, reason: 'Regulasi saat ini melarang sistem Hybrid/ERS (Pure ICE).' };
-    }
-
-    const lr = state.liveRace;
-    if (!lr?.isRacing) return { ok: false, reason: 'Balapan tidak aktif.' };
-
-    const target = (lr.drivers || []).find(
-      (d) => d.id === driverId && d.teamId === state.managedTeamId && !d.dnf
-    );
-    if (!target) return { ok: false, reason: 'Pembalap tidak aktif.' };
-
-    set({
-      liveRace: {
-        ...lr,
-        drivers: lr.drivers.map((d) =>
-          d.id === driverId ? { ...d, ersMode: mode } : d
-        ),
-      },
-    });
+    const result = executeSetDriverErsMode(get(), { driverId, mode });
+    if (!result.ok) return result;
+    set(result.statePatch);
     return { ok: true };
   },
 
   triggerDriverPushToPass: (driverId) => {
-    const state = get();
-    const caps = getRegulationPitWallCapabilities(state.regulations);
-    if (!caps.pushToPassEnabled) {
-      return { ok: false, reason: 'Push-to-Pass tidak aktif pada regulasi saat ini.' };
-    }
-    const lr = state.liveRace;
-    if (!lr?.isRacing) return { ok: false, reason: 'Balapan tidak aktif.' };
-
-    const target = (lr.drivers || []).find(
-      (d) => d.id === driverId && d.teamId === state.managedTeamId && !d.dnf
-    );
-    if (!target) return { ok: false, reason: 'Pembalap tidak aktif.' };
-    if ((target.p2pRemaining ?? 0) <= 0) {
-      return { ok: false, reason: 'Kuota Push-to-Pass sudah habis.' };
-    }
-    if (target.p2pActive) {
-      return { ok: false, reason: 'Push-to-Pass sudah aktif untuk lap ini.' };
-    }
-
-    set({
-      liveRace: {
-        ...lr,
-        drivers: lr.drivers.map((d) =>
-          d.id === driverId
-            ? {
-                ...d,
-                p2pActive: true,
-                p2pRemaining: Math.max(0, (d.p2pRemaining ?? PUSH_TO_PASS_QUOTA) - 1),
-              }
-            : d
-        ),
-        radioFeed: appendRadioEntries(lr.radioFeed || [], [
-          {
-            lap: lr.lap || 1,
-            category: 'PIT_WALL',
-            text: `Pit Wall ke ${target.name}: Push-to-Pass aktif untuk lap ini!`,
-          },
-        ]),
-      },
-    });
+    const result = executeTriggerDriverPushToPass(get(), { driverId });
+    if (!result.ok) return result;
+    set(result.statePatch);
     return { ok: true };
   },
 
   requestDriverPitStop: (driverId, compound) => {
-    if (compound !== null && !['Soft', 'Medium', 'Hard', 'Wet'].includes(compound)) {
-      return { ok: false, reason: 'Kompon ban tidak valid.' };
-    }
-    const state = get();
-    const lr = state.liveRace;
-    if (!lr?.isRacing) return { ok: false, reason: 'Balapan tidak aktif.' };
-
-    const target = (lr.drivers || []).find(
-      (d) => d.id === driverId && d.teamId === state.managedTeamId && !d.dnf
-    );
-    if (!target) return { ok: false, reason: 'Pembalap tidak aktif.' };
-
-    const msg = compound
-      ? `Pit Wall ke ${target.name}: Box, box! Masuk pit di akhir lap ini untuk ban ${compound}.`
-      : `Pit Wall ke ${target.name}: Stay out! Perintah pit dibatalkan.`;
-
-    set({
-      liveRace: {
-        ...lr,
-        drivers: lr.drivers.map((d) =>
-          d.id === driverId ? { ...d, pitRequest: compound } : d
-        ),
-        radioFeed: appendRadioEntries(lr.radioFeed || [], [
-          { lap: lr.lap || 1, category: 'PIT_WALL', text: msg },
-        ]),
-      },
-    });
+    const result = executeRequestDriverPitStop(get(), { driverId, compound });
+    if (!result.ok) return result;
+    set(result.statePatch);
     return { ok: true };
   },
 
   issueTeamOrder: (order) => {
-    if (!['free', 'hold', 'swap'].includes(order)) {
-      return { ok: false, reason: 'Perintah tim tidak valid.' };
+    const result = executeIssueTeamOrder(get(), { order });
+    if (result.statePatch) set(result.statePatch);
+    if (!result.ok) {
+      return result.rebelled
+        ? { ok: false, rebelled: true, message: result.message }
+        : result;
     }
-    const state = get();
-    const lr = state.liveRace;
-    if (!lr?.isRacing || !state.managedTeamId) {
-      return { ok: false, reason: 'Balapan atau tim tidak aktif.' };
-    }
-
-    const teamCars = (lr.drivers || [])
-      .filter((d) => d.teamId === state.managedTeamId && !d.dnf)
-      .sort((a, b) => (a.position || 99) - (b.position || 99));
-
-    if (order === 'swap') {
-      if (teamCars.length < 2) {
-        return { ok: false, reason: 'Butuh 2 mobil aktif di lintasan untuk swap posisi.' };
-      }
-      const [frontDriver, backDriver] = teamCars;
-      const res = evaluateTeamOrderCompliance(frontDriver, backDriver);
-      if (!res.complied) {
-        set({
-          liveRace: {
-            ...lr,
-            teamOrder: 'free',
-            teamOrderSwapTargetId: null,
-            teamOrderRebellionCount: (lr.teamOrderRebellionCount || 0) + 1,
-            radioFeed: appendRadioEntries(lr.radioFeed || [], [
-              { lap: lr.lap || 1, category: 'DRAMA', text: res.radioMessage },
-            ]),
-          },
-        });
-        return { ok: false, rebelled: true, message: res.radioMessage };
-      }
-
-      set({
-        liveRace: {
-          ...lr,
-          teamOrder: 'swap',
-          teamOrderSwapTargetId: backDriver.id,
-          radioFeed: appendRadioEntries(lr.radioFeed || [], [
-            { lap: lr.lap || 1, category: 'PIT_WALL', text: res.radioMessage },
-          ]),
-        },
-      });
-      return { ok: true, rebelled: false, message: res.radioMessage };
-    }
-
-    const orderText =
-      order === 'hold'
-        ? 'Pit Wall: Hold Position! Jaga jarak aman dan hindari duel antar rekan setim.'
-        : 'Pit Wall: Free to Race! Kedua pembalap diizinkan bertarung bersih.';
-
-    set({
-      liveRace: {
-        ...lr,
-        teamOrder: order,
-        teamOrderSwapTargetId: null,
-        radioFeed: appendRadioEntries(lr.radioFeed || [], [
-          { lap: lr.lap || 1, category: 'PIT_WALL', text: orderText },
-        ]),
-      },
-    });
-    return { ok: true, rebelled: false, message: orderText };
+    return { ok: true, rebelled: false, message: result.message };
   },
 });
