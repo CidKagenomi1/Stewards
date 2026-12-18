@@ -48,7 +48,7 @@ import {
 import {
   buildIncidentBriefing,
   pickAssistantAutoDecision,
-  shouldAssistantResumeGreenFlag,
+  shouldControlAutoResumeGreenFlag,
   buildOvertakeCommentary,
   buildDramaRadioEntries,
   buildStewardsReactionRadio,
@@ -93,7 +93,7 @@ import {
   getTeamPrincipalTeamState,
   patchTeamPrincipalTeamState,
   appendTeamTransaction,
-} from './teamPrincipalSlice.js';
+} from '../../domain/teamPrincipalState.js';
 import {
   ensureTeamCarDesign,
   evaluateCarDesign,
@@ -2260,10 +2260,15 @@ export const createRaceSlice = (set, get) => ({
         : 0;
     let updatedLapsUnderCaution = nextLapsUnderCaution;
 
-    // In Mode Santai, Deputy automatically returns to Green Flag once debris is cleared
+    const isTpRacing =
+      Boolean(state.managedTeamId) &&
+      activeDrivers.some((d) => d.teamId === state.managedTeamId);
+
+    // In Mode Santai or Team Principal mode (FIA AI), automatically return to Green Flag once debris is cleared
     if (
-      state.assistantMode === 'auto' &&
-      shouldAssistantResumeGreenFlag({
+      shouldControlAutoResumeGreenFlag({
+        assistantMode: state.assistantMode,
+        isTpRacing,
         safetyCar: activeSafetyCar,
         trackHazardLevel: nextHazardLevel,
         trackCondition: activeCondition,
@@ -2275,8 +2280,10 @@ export const createRaceSlice = (set, get) => ({
       nextRadioFeed = appendRadioEntries(nextRadioFeed, [
         {
           lap: nextLap,
-          category: 'DEPUTY',
-          text: 'Deputy Elena: Lintasan sudah bersih & aman! Saya kembalikan ke Green Flag agar pertarungan berlanjut.',
+          category: isTpRacing ? 'SAFETY' : 'DEPUTY',
+          text: isTpRacing
+            ? 'FIA Race Control: Lintasan sudah bersih & aman! Sesi kembali ke Green Flag.'
+            : 'Deputy Elena: Lintasan sudah bersih & aman! Saya kembalikan ke Green Flag agar pertarungan berlanjut.',
         },
       ]);
     }

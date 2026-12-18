@@ -10,7 +10,7 @@ import {
 } from '../../engine/circuitGeneratorEngine.js';
 import { formatCurrency } from '../../utils/formatters.js';
 import { SEASON_CALENDAR_PRESETS } from '../../engine/championshipEngine.js';
-import ScheduleEditorModal from '../Dashboard/components/hq/ScheduleEditorModal.jsx';
+import ScheduleEditorModal from '../../components/common/ScheduleEditorModal.jsx';
 
 const CATEGORIES = [
   { id: 'ALL', label: 'Semua Kategori' },

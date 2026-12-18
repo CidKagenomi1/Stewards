@@ -13,7 +13,7 @@ import {
   getTeamLoanRegulationRule,
   TEAM_LOAN_INTEREST_RATE,
   TEAM_LOAN_PRESETS,
-} from '../../store/slices/teamPrincipalSlice.js';
+} from '../../domain/teamPrincipalState.js';
 
 export default function FinancePage() {
   const {

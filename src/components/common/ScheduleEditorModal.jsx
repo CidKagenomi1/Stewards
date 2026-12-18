@@ -1,6 +1,6 @@
 import React, { useEffect, useId } from 'react';
-import Icon from '../../../../components/common/Icon.jsx';
-import { SEASON_CALENDAR_PRESETS } from '../../../../engine/championshipEngine.js';
+import Icon from './Icon.jsx';
+import { SEASON_CALENDAR_PRESETS } from '../../engine/championshipEngine.js';
 
 /**
  * Modal Editor Jadwal Musim: preset, acak sisa urutan, tambah/hapus/reorder seri, ganti sirkuit.

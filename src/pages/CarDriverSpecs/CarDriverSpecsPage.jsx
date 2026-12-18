@@ -4,7 +4,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useRaceManagerStore } from '../../store/useRaceManagerStore.js';
 import Icon from '../../components/common/Icon.jsx';
 import TeamLogo from '../../components/common/TeamLogo.jsx';
-import OptionCardGroup from '../Regulations/components/OptionCardGroup.jsx';
+import OptionCardGroup from '../../components/common/OptionCardGroup.jsx';
 import { evaluateRegulationTelemetry } from '../../engine/regulationModifiers.js';
 import '../../styles/regulations.css';
 

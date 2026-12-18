@@ -1,6 +1,6 @@
 import React from 'react';
 import Icon from '../../../components/common/Icon.jsx';
-import OptionCardGroup from './OptionCardGroup.jsx';
+import OptionCardGroup from '../../../components/common/OptionCardGroup.jsx';
 
 const TIRE_OPTIONS = [
   {

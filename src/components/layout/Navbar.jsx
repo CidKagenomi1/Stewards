@@ -5,12 +5,12 @@ import { useRaceManagerStore } from '../../store/useRaceManagerStore.js';
 import RMLogo from '../common/RMLogo.jsx';
 import Icon from '../common/Icon.jsx';
 import { formatCurrency, formatCompactCurrency } from '../../utils/formatters.js';
-import { getTeamPrincipalTeamState } from '../../store/slices/teamPrincipalSlice.js';
+import { getTeamPrincipalTeamState } from '../../domain/teamPrincipalState.js';
 import {
   getTeamRdAllocationStatus,
   MAX_ACTIVE_TEAM_SPONSORS,
 } from '../../engine/teamPrincipalEngine.js';
-import { buildTeamHqTabs, normalizeTeamHqTab } from '../../pages/TeamHQ/teamHqTabs.js';
+import { buildTeamHqTabs, normalizeTeamHqTab } from './teamHqTabs.js';
 
 export default function Navbar({ isTpScrolled = false }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);

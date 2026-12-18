@@ -4,10 +4,12 @@ import {
   buildIncidentBriefing,
   pickAssistantAutoDecision,
   shouldAssistantResumeGreenFlag,
+  shouldControlAutoResumeGreenFlag,
   buildOvertakeCommentary,
   buildDramaRadioEntries,
   buildStewardsReactionRadio,
 } from '../src/engine/raceAssistantEngine.js';
+import { simulateRaceLap } from '../src/engine/raceSimulationEngine.js';
 
 describe('raceAssistantEngine', () => {
   it('builds conversational Deputy briefing for collisions with SC/VSC/All Red choices', () => {
@@ -201,5 +203,68 @@ describe('raceAssistantEngine', () => {
       'disqualify_black_flag'
     );
     assert.ok(reaction.includes('BLACK FLAG'));
+  });
+
+  it('automatically resumes Green Flag from VSC in Team Principal mode even when assistantMode is consult', () => {
+    assert.equal(
+      shouldControlAutoResumeGreenFlag({
+        assistantMode: 'consult',
+        isTpRacing: false,
+        safetyCar: 'Virtual Safety Car',
+        trackHazardLevel: 0,
+        trackCondition: 'Dry',
+        lapsUnderCaution: 1,
+      }),
+      false
+    );
+    assert.equal(
+      shouldControlAutoResumeGreenFlag({
+        assistantMode: 'consult',
+        isTpRacing: true,
+        safetyCar: 'Virtual Safety Car',
+        trackHazardLevel: 0,
+        trackCondition: 'Dry',
+        lapsUnderCaution: 1,
+      }),
+      true
+    );
+
+    const step = simulateRaceLap({
+      drivers: [
+        {
+          id: 'd1',
+          name: 'Driver 1',
+          teamId: 't1',
+          teamName: 'Team 1',
+          position: 1,
+          totalRaceTimeSec: 100,
+          tyre: 'Medium',
+          tyreWear: 80,
+          pitStops: 0,
+          dnf: false,
+          penaltySeconds: 0,
+        },
+      ],
+      lap: 5,
+      totalLaps: 20,
+      safetyCar: 'Virtual Safety Car',
+      trackCondition: 'Dry',
+      debrisPct: 30,
+      trackHazardLevel: 1,
+      rng: () => 0.5,
+    });
+    assert.equal(step.nextDebrisPct, 0);
+    assert.equal(step.nextHazardLevel, 0);
+    assert.equal(
+      shouldControlAutoResumeGreenFlag({
+        assistantMode: 'consult',
+        isTpRacing: true,
+        safetyCar: 'Virtual Safety Car',
+        trackHazardLevel: step.nextHazardLevel,
+        trackCondition: 'Dry',
+        lapsUnderCaution: 1,
+      }),
+      true
+    );
   });
 });

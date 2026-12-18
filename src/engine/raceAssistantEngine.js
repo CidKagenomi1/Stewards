@@ -594,6 +594,19 @@ export function shouldAssistantResumeGreenFlag({
 }
 
 /**
+ * Determine whether Race Control AI (Mode Santai or Team Principal FIA AI)
+ * should automatically resume Green Flag from Safety Car / VSC.
+ */
+export function shouldControlAutoResumeGreenFlag({
+  assistantMode = 'consult',
+  isTpRacing = false,
+  ...resumeParams
+} = {}) {
+  if (assistantMode !== 'auto' && !isTpRacing) return false;
+  return shouldAssistantResumeGreenFlag(resumeParams);
+}
+
+/**
  * Generate crisp live-timing overtake commentary highlights between two race states.
  */
 export function buildOvertakeCommentary(prevDrivers = [], nextDrivers = [], lap = 1) {

@@ -12,9 +12,9 @@ import PoliticsGreyAreaTab from './components/PoliticsGreyAreaTab.jsx';
 import RdWorkbenchTab from './components/RdWorkbenchTab.jsx';
 import CarSetupCard from './components/CarSetupCard.jsx';
 import { formatCurrency, formatCompactCurrency } from '../../utils/formatters.js';
-import { getTeamPrincipalTeamState } from '../../store/slices/teamPrincipalSlice.js';
+import { getTeamPrincipalTeamState } from '../../domain/teamPrincipalState.js';
 import { downloadUpgradePoster } from '../../utils/upgradePosterGenerator.js';
-import { buildTeamHqTabs, normalizeTeamHqTab } from './teamHqTabs.js';
+import { buildTeamHqTabs, normalizeTeamHqTab } from '../../components/layout/teamHqTabs.js';
 import {
   getTeamRdAllocationStatus,
   MAX_ACTIVE_TEAM_SPONSORS,

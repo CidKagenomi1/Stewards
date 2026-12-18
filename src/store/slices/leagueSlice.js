@@ -49,7 +49,7 @@ import {
   INITIAL_TEAM_SCOPE_STATE,
   appendTeamTransaction,
   patchTeamPrincipalTeamState,
-} from './teamPrincipalSlice.js';
+} from '../../domain/teamPrincipalState.js';
 import { resolveOpenScrutineeringIssuesByFia } from '../../engine/scrutineeringEngine.js';
 
 export const createLeagueSlice = (set, get) => ({
