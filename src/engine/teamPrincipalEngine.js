@@ -1984,6 +1984,17 @@ export function getDriverBuyoutCost(driver) {
 }
 
 /**
+ * Upfront signing bonus paid when a driver signs or renews a contract.
+ */
+export function getDriverSigningBonus(driver, offeredSalary, seasons = 2) {
+  if (!driver) return 0;
+  const salary = Number(offeredSalary) || driver.salary || getDriverExpectedSalary(driver, 'equal');
+  const dur = Math.max(1, Math.min(4, Number(seasons) || 2));
+  const rate = 0.15 + (dur - 1) * 0.05;
+  return Math.max(100_000, Math.round((salary * rate) / 50_000) * 50_000);
+}
+
+/**
  * Expected annual salary for a driver given skill and offered team role.
  */
 export function getDriverExpectedSalary(driver, roleStatus = 'equal') {

@@ -22,6 +22,8 @@ import {
   isSponsorEligibleForTeam,
   getDriverSeveranceCost,
   getDriverBuyoutCost,
+  getDriverSigningBonus,
+  getDriverExpectedSalary,
   evaluateContractOffer,
   evaluateRegulationLobby,
   isFactoryTeam,
@@ -371,6 +373,16 @@ export const createTeamPrincipalSlice = (set, get) => ({
     }
 
     const avgPerf = getTeamAvgPerformance(team);
+    const signingBonus = getDriverSigningBonus(driver, offeredSalary, seasons);
+    if ((team.budget || 0) < signingBonus) {
+      return {
+        ok: false,
+        reason: `Kas tim tidak cukup untuk membayar signing bonus ($${(
+          signingBonus / 1_000_000
+        ).toFixed(2)}M).`,
+      };
+    }
+
     const evalRes = evaluateContractOffer(driver, {
       offeredSalary,
       seasons,
@@ -419,6 +431,15 @@ export const createTeamPrincipalSlice = (set, get) => ({
       return d;
     });
 
+    const tp = state.teamPrincipalState || INITIAL_TEAM_PRINCIPAL_STATE;
+    const bonusTx = {
+      id: `tx_bonus_renew_${Date.now()}`,
+      label: `Signing Bonus Kontrak ${driver.name}`,
+      amount: signingBonus,
+      type: 'expense',
+      week,
+    };
+
     const newsItem = {
       id: `news_renew_${Date.now()}`,
       week,
@@ -426,17 +447,23 @@ export const createTeamPrincipalSlice = (set, get) => ({
       category: 'Teams',
       content: `${driver.name} resmi meneken perpanjangan kontrak ${seasons} musim ($${(
         Number(offeredSalary) / 1_000_000
-      ).toFixed(1)}M/musim).`,
+      ).toFixed(1)}M/musim, Signing Bonus $${(signingBonus / 1_000_000).toFixed(2)}M).`,
     };
 
     set({
       teams: (state.teams || []).map((t) =>
-        t.id === team.id ? { ...t, drivers: updatedDrivers } : t
+        t.id === team.id
+          ? { ...t, budget: (t.budget || 0) - signingBonus, drivers: updatedDrivers }
+          : t
       ),
+      teamPrincipalState: {
+        ...tp,
+        teamTransactions: [bonusTx, ...(tp.teamTransactions || [])].slice(0, 40),
+      },
       newsFeed: [newsItem, ...(state.newsFeed || [])],
     });
 
-    return { ok: true, reason: evalRes.reason };
+    return { ok: true, reason: evalRes.reason, signingBonus };
   },
 
   setDriverRoleStatus: (driverId, roleStatus) => {
@@ -508,18 +535,20 @@ export const createTeamPrincipalSlice = (set, get) => ({
       return { ok: false, reason: 'Free Agent tidak ditemukan.' };
     }
 
+    const salaryToOffer = offeredSalary ?? candidate.salary ?? 4_000_000;
     const outgoing = (team.drivers || [])[seatIndex] || null;
     const severance = outgoing ? getDriverSeveranceCost(outgoing) : 0;
-    if ((team.budget || 0) < severance) {
+    const signingBonus = getDriverSigningBonus(candidate, salaryToOffer, seasons);
+    const totalUpfront = severance + signingBonus;
+    if ((team.budget || 0) < totalUpfront) {
       return {
         ok: false,
-        reason: `Kas tim tidak cukup untuk membayar pesangon pemutusan kontrak ($${(
-          severance / 1_000_000
-        ).toFixed(1)}M).`,
+        reason: `Kas tim tidak cukup untuk membayar ${
+          severance > 0 ? 'pesangon + ' : ''
+        }signing bonus ($${(totalUpfront / 1_000_000).toFixed(2)}M).`,
       };
     }
 
-    const salaryToOffer = offeredSalary ?? candidate.salary ?? 4_000_000;
     const evalRes = evaluateContractOffer(candidate, {
       offeredSalary: salaryToOffer,
       seasons,
@@ -556,18 +585,24 @@ export const createTeamPrincipalSlice = (set, get) => ({
 
     const week = (state.racesCompleted || 0) + 1;
     const tp = state.teamPrincipalState || INITIAL_TEAM_PRINCIPAL_STATE;
-    const newTxs =
-      severance > 0
-        ? [
-            {
-              id: `tx_sev_${Date.now()}`,
-              label: `Pesangon Kontrak ${outgoing.name}`,
-              amount: severance,
-              type: 'expense',
-              week,
-            },
-          ]
-        : [];
+    const newTxs = [
+      {
+        id: `tx_bonus_fa_${Date.now()}`,
+        label: `Signing Bonus ${signedDriver.name}`,
+        amount: signingBonus,
+        type: 'expense',
+        week,
+      },
+    ];
+    if (severance > 0) {
+      newTxs.push({
+        id: `tx_sev_${Date.now()}`,
+        label: `Pesangon Kontrak ${outgoing.name}`,
+        amount: severance,
+        type: 'expense',
+        week,
+      });
+    }
 
     const transferEntry = {
       id: `tr_fa_${Date.now()}`,
@@ -594,7 +629,7 @@ export const createTeamPrincipalSlice = (set, get) => ({
     set({
       teams: (state.teams || []).map((t) =>
         t.id === team.id
-          ? { ...t, budget: (t.budget || 0) - severance, drivers: nextDrivers }
+          ? { ...t, budget: (t.budget || 0) - totalUpfront, drivers: nextDrivers }
           : t
       ),
       freeAgents: nextFreeAgents,
@@ -606,7 +641,7 @@ export const createTeamPrincipalSlice = (set, get) => ({
       newsFeed: [newsItem, ...(state.newsFeed || [])],
     });
 
-    return { ok: true, severance };
+    return { ok: true, severance, signingBonus };
   },
 
   poachRivalDriver: (rivalTeamId, rivalDriverId, seatIndex = 0) => {
@@ -635,14 +670,19 @@ export const createTeamPrincipalSlice = (set, get) => ({
     const outgoing = (team.drivers || [])[seatIndex] || null;
     const buyoutCost = getDriverBuyoutCost(targetDriver);
     const severance = outgoing ? getDriverSeveranceCost(outgoing) : 0;
-    const totalCost = buyoutCost + severance;
+    const signingBonus = getDriverSigningBonus(
+      targetDriver,
+      targetDriver.salary || getDriverExpectedSalary(targetDriver, 'equal'),
+      2
+    );
+    const totalCost = buyoutCost + severance + signingBonus;
 
     if ((team.budget || 0) < totalCost) {
       return {
         ok: false,
-        reason: `Kas tim tidak cukup untuk buyout + pesangon ($${(
-          totalCost / 1_000_000
-        ).toFixed(1)}M).`,
+        reason: `Kas tim tidak cukup untuk buyout + signing bonus${
+          severance > 0 ? ' + pesangon' : ''
+        } ($${(totalCost / 1_000_000).toFixed(2)}M).`,
       };
     }
 
@@ -690,6 +730,13 @@ export const createTeamPrincipalSlice = (set, get) => ({
         id: `tx_buyout_${Date.now()}`,
         label: `Klausul Buyout ${targetDriver.name} dari ${rivalTeam.name}`,
         amount: buyoutCost,
+        type: 'expense',
+        week,
+      },
+      {
+        id: `tx_bonus_poach_${Date.now()}`,
+        label: `Signing Bonus ${poachedDriver.name}`,
+        amount: signingBonus,
         type: 'expense',
         week,
       },

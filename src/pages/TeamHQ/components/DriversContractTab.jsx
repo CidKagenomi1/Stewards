@@ -5,6 +5,7 @@ import {
   getDriverBuyoutCost,
   getDriverExpectedSalary,
   getDriverSeveranceCost,
+  getDriverSigningBonus,
 } from '../../../engine/teamPrincipalEngine.js';
 import {
   TRAINING_PROGRAMS,
@@ -59,7 +60,12 @@ export default function DriversContractTab({
     });
     if (res.ok) {
       setEditingDriverId(null);
-      onFeedback({ ok: true, text: res.reason });
+      onFeedback({
+        ok: true,
+        text: `${res.reason}${
+          res.signingBonus ? ` (Signing Bonus ${formatCompactCurrency(res.signingBonus)})` : ''
+        }`,
+      });
     } else {
       onFeedback({ ok: false, text: res.reason });
     }
@@ -84,9 +90,9 @@ export default function DriversContractTab({
     if (res.ok) {
       onFeedback({
         ok: true,
-        text: `${fa.name} resmi direkrut ke Kursi #${targetSeat + 1}${
-          res.severance > 0 ? ` (Pesangon ${formatCompactCurrency(res.severance)})` : ''
-        }.`,
+        text: `${fa.name} resmi direkrut ke Kursi #${targetSeat + 1} (Signing Bonus ${formatCompactCurrency(
+          res.signingBonus || 0
+        )}${res.severance > 0 ? `, Pesangon ${formatCompactCurrency(res.severance)}` : ''}).`,
       });
     } else {
       onFeedback({ ok: false, text: res.reason });
@@ -402,6 +408,9 @@ export default function DriversContractTab({
                           </select>
                         </label>
                       </div>
+                      <div style={{ fontSize: '11px', color: 'var(--clr-text-secondary)' }}>
+                        Signing Bonus: <strong>{formatCompactCurrency(getDriverSigningBonus(d, offerSalary, offerSeasons))}</strong>
+                      </div>
                       <div style={{ display: 'flex', gap: '6px' }}>
                         <button
                           type="button"
@@ -556,7 +565,8 @@ export default function DriversContractTab({
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '420px', overflowY: 'auto' }}>
               {sortedFreeAgents.map((fa) => {
                 const expected = getDriverExpectedSalary(fa, 'equal');
-                const canAfford = (activeTeam.budget ?? 0) >= severanceCost;
+                const signingBonus = getDriverSigningBonus(fa, expected, 2);
+                const canAfford = (activeTeam.budget ?? 0) >= severanceCost + signingBonus;
                 return (
                   <div
                     key={fa.id}
@@ -577,7 +587,7 @@ export default function DriversContractTab({
                         {fa.name} ({fa.nationality}) — Skill {fa.skill}
                       </div>
                       <div style={{ fontSize: '11px', color: 'var(--clr-text-secondary)' }}>
-                        {fa.trait || 'Calm'} • Gaji {formatCompactCurrency(expected)}/musim
+                        {fa.trait || 'Calm'} • Gaji {formatCompactCurrency(expected)}/musim • Bonus {formatCompactCurrency(signingBonus)}
                       </div>
                     </div>
                     <button
@@ -605,7 +615,12 @@ export default function DriversContractTab({
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '420px', overflowY: 'auto' }}>
             {rivalDrivers.map(({ team: rTeam, driver: rDriver }) => {
               const buyout = getDriverBuyoutCost(rDriver);
-              const total = buyout + severanceCost;
+              const signingBonus = getDriverSigningBonus(
+                rDriver,
+                rDriver.salary || getDriverExpectedSalary(rDriver, 'equal'),
+                2
+              );
+              const total = buyout + severanceCost + signingBonus;
               const canAfford = (activeTeam.budget ?? 0) >= total;
               return (
                 <div
@@ -629,7 +644,7 @@ export default function DriversContractTab({
                         {rDriver.name} (Skill {rDriver.skill})
                       </div>
                       <div style={{ fontSize: '11px', color: 'var(--clr-text-secondary)' }}>
-                        {rTeam.name} • Buyout {formatCompactCurrency(buyout)}
+                        {rTeam.name} • Buyout {formatCompactCurrency(buyout)} + Bonus {formatCompactCurrency(signingBonus)}
                       </div>
                     </div>
                   </div>
