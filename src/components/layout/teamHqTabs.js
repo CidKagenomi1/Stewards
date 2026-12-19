@@ -1,6 +1,7 @@
 export const TEAM_HQ_TAB_IDS = [
   'overview',
   'drivers',
+  'academy',
   'sponsors',
   'rd',
   'politics',
@@ -12,6 +13,8 @@ export function normalizeTeamHqTab(tabId) {
 }
 
 export function buildTeamHqTabs({
+  academyDriverCount = 0,
+  academyMaxSlots = 3,
   teamSponsorCount = 0,
   maxSponsors = 3,
   rdQueueCount = 0,
@@ -32,6 +35,13 @@ export function buildTeamHqTabs({
       label: 'Pembalap & Kontrak',
       shortLabel: 'Pembalap',
       badge: null,
+    },
+    {
+      id: 'academy',
+      icon: 'user',
+      label: 'Akademi Tim',
+      shortLabel: 'Akademi',
+      badge: `${academyDriverCount}/${academyMaxSlots}`,
     },
     {
       id: 'sponsors',

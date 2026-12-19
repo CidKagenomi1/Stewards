@@ -401,60 +401,10 @@ export default function TeamHQPage() {
       )}
 
       {/* Tabs */}
-      <div className="rm-thq-tabs" role="tablist" aria-label="Menu Markas Team Principal">
-        {[
-          {
-            id: 'overview',
-            icon: 'shield',
-            label: 'Overview & Integritas',
-            shortLabel: 'Overview',
-            badge: null,
-          },
-          {
-            id: 'drivers',
-            icon: 'teams',
-            label: 'Pembalap & Kontrak',
-            shortLabel: 'Pembalap',
-            badge: null,
-          },
-          {
-            id: 'academy',
-            icon: 'user',
-            label: 'Akademi Tim',
-            shortLabel: 'Akademi',
-            badge: `${(activeTeam.academy?.drivers || []).length}/${activeTeam.academy?.maxSlots || 3}`,
-          },
-          {
-            id: 'sponsors',
-            icon: 'dollar',
-            label: 'Sponsor Tim',
-            shortLabel: 'Sponsor',
-            badge: `${teamSponsorCount}/${MAX_ACTIVE_TEAM_SPONSORS}`,
-          },
-          {
-            id: 'rd',
-            icon: 'car',
-            label: 'Pengembangan R&D',
-            shortLabel: 'R&D',
-            badge: `${rdQueue.length}/${rdAlloc.maxConcurrentSlots}`,
-          },
-          {
-            id: 'politics',
-            icon: 'scrutineering',
-            label: 'Politik & Kepatuhan',
-            shortLabel: 'Politik',
-            badge: pressPending ? '!' : null,
-          },
-          {
-            id: 'finance',
-            icon: 'finance',
-            label: 'Kas & Mutasi Tim',
-            shortLabel: 'Kas Tim',
-            badge: null,
-          },
-        ].map((tab) => {
       <div id="rm-thq-tabs-anchor" className="rm-thq-tabs" role="tablist" aria-label="Menu Markas Team Principal">
         {buildTeamHqTabs({
+          academyDriverCount: (activeTeam.academy?.drivers || []).length,
+          academyMaxSlots: activeTeam.academy?.maxSlots || 3,
           teamSponsorCount,
           maxSponsors: MAX_ACTIVE_TEAM_SPONSORS,
           rdQueueCount: rdQueue.length,

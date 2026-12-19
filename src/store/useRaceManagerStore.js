@@ -2,7 +2,6 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { createLeagueSlice } from './slices/leagueSlice.js';
 import { createRaceSlice } from './slices/raceSlice.js';
-import { createTeamPrincipalSlice } from './slices/teamPrincipalSlice.js';
 import {
   createTeamPrincipalSlice,
   INITIAL_TEAM_PRINCIPAL_STATE,
@@ -18,6 +17,11 @@ import { ensureDriverAttributes, syncDriverWithAttributes } from '../engine/driv
 import { ensureDriverTraits } from '../engine/driverTraitsCatalog.js';
 import { ensureDriverPersonalities } from '../engine/driverPersonalityEngine.js';
 import { ensureTeamAcademy } from '../engine/academyEngine.js';
+import {
+  SAVE_VERSION,
+  migratePersistedState,
+  mergePersistedState,
+} from '../infrastructure/persistence/saveMigration.js';
 
 function hydratePersistedDriver(driver) {
   if (!driver) return driver;
@@ -28,10 +32,6 @@ function hydratePersistedDriver(driver) {
     personalities: ensureDriverPersonalities(driver),
   };
 }
-  SAVE_VERSION,
-  migratePersistedState,
-  mergePersistedState,
-} from '../infrastructure/persistence/saveMigration.js';
 
 export const useRaceManagerStore = create(
   persist(
