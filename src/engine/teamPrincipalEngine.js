@@ -1,5 +1,6 @@
 import { evaluateRegulationTelemetry } from './regulationModifiers.js';
 import { clampSuspicion, getIntegrityModifiers } from './governanceEngine.js';
+import { getPersonalityEffects } from './driverPersonalityEngine.js';
 import {
   RD_SUBSYSTEMS,
   getRegulationDesignAllowances,
@@ -1541,6 +1542,10 @@ export function evaluateTeamOrderCompliance(frontDriver, backDriver, rng = Math.
     } else if (frontDriver.morale >= 80) {
       obedience += 0.06;
     }
+  }
+
+  if (Array.isArray(frontDriver.personalities) && frontDriver.personalities.length > 0) {
+    obedience += getPersonalityEffects(frontDriver.personalities).teamOrderComplianceDelta;
   }
 
   const clampedProb = Math.max(0.15, Math.min(0.98, obedience));

@@ -1,3 +1,10 @@
+import { ensureDriverAttributes } from './driverAttributesEngine.js';
+import {
+  ensureDriverTraits,
+  evaluateActiveTraitModifiers,
+  evaluateTraitDiscovery,
+} from './driverTraitsCatalog.js';
+
 const clamp = (val, min, max) => Math.max(min, Math.min(max, val));
 
 export const DRIVER_TRAITS = {
@@ -365,6 +372,8 @@ function getCircuitCategory(circuit) {
  */
 export function computeEffectiveDriverStats(driver, context = {}) {
   const norm = normalizeDriverDynamics(driver);
+  const { attributes, ovr } = ensureDriverAttributes(norm);
+  const traits = ensureDriverTraits(norm);
   const traitMeta = getTraitMetadata(norm.trait);
   const {
     sessionType = 'race',
@@ -372,10 +381,13 @@ export function computeEffectiveDriverStats(driver, context = {}) {
     circuit = null,
     isHighPressure = false,
     isLateRace = false,
+    isFirstLap = false,
+    isInDuel = false,
+    isBehindTarget = false,
     weekendJitter = 0,
   } = context;
 
-  const baseSkill = norm.skill ?? 80;
+  const baseSkill = ovr ?? norm.skill ?? 80;
   const formDelta = Number((norm.form * 0.65).toFixed(2));
   const moraleVal = typeof norm.morale === 'number' ? norm.morale : 75;
   const moraleDelta = Number(((moraleVal - 72) * 0.055).toFixed(2));
@@ -389,12 +401,31 @@ export function computeEffectiveDriverStats(driver, context = {}) {
   const trackAffinityDelta = clamp(rawAffinity, -3.5, 3.5);
 
   // Adaptability reduces the temporary penalty after upgrades/regulation changes
-  const adaptMitigation = clamp((norm.adaptability - 75) * 0.05, -0.8, 1.2);
+  const adaptMitigation = clamp((attributes.adaptability - 75) * 0.05, -0.8, 1.2);
   const adaptationPenalty = Math.max(0, Number((norm.adaptationPenalty - Math.max(0, adaptMitigation)).toFixed(2)));
 
-  const traitSessionDelta =
-    sessionType === 'qualifying' ? traitMeta.qualiSkillDelta : traitMeta.raceSkillDelta;
-  const pressureDelta = isHighPressure ? traitMeta.pressureBonus : 0;
+  const hasMultiTraits = Array.isArray(norm.traits) && norm.traits.length > 0;
+  const traitMods = hasMultiTraits
+    ? evaluateActiveTraitModifiers(traits, {
+        trackCondition,
+        circuitCategory: circuitCat,
+        isFirstLap,
+        isHighPressure,
+        isInDuel,
+        isBehindTarget,
+      })
+    : null;
+
+  const traitSessionDelta = traitMods
+    ? Number((traitMods.paceMultDelta * 18).toFixed(2))
+    : sessionType === 'qualifying'
+    ? traitMeta.qualiSkillDelta
+    : traitMeta.raceSkillDelta;
+  const pressureDelta = traitMods
+    ? 0
+    : isHighPressure
+    ? traitMeta.pressureBonus
+    : 0;
 
   const totalDelta =
     formDelta +
@@ -406,35 +437,41 @@ export function computeEffectiveDriverStats(driver, context = {}) {
     fatiguePenalty -
     adaptationPenalty;
 
-  const effectiveSkill = clamp(Number((baseSkill + totalDelta).toFixed(2)), 52, 99);
+  const effectiveSkill = clamp(Number((baseSkill + totalDelta).toFixed(2)), 45, 99);
   const effectiveConsistency = clamp(
-    Math.round((norm.consistency ?? 82) + traitMeta.consistencyBonus - fatiguePenalty * 1.4 + norm.form * 0.5),
-    45,
+    Math.round(attributes.consistency + (traitMods ? 0 : traitMeta.consistencyBonus) - fatiguePenalty * 1.4 + norm.form * 0.5),
+    40,
     99
   );
   const effectiveWetSkill = clamp(
-    Math.round((norm.wetSkill ?? 80) + (trackCondition !== 'Dry' ? traitMeta.wetBonus : 0) + norm.form * 0.4),
-    45,
+    Math.round(attributes.wetWeather + (trackCondition !== 'Dry' && !traitMods ? traitMeta.wetBonus : 0) + norm.form * 0.4),
+    40,
     99
   );
 
   const fatigueIncidentMult = norm.fatigue > 55 ? 1 + (norm.fatigue - 55) * 0.012 : 1;
-  const pressureIncidentMult = isHighPressure && traitMeta.pressureBonus < 0 ? 1.28 : 1;
+  const pressureIncidentMult = isHighPressure && !traitMods && traitMeta.pressureBonus < 0 ? 1.28 : 1;
+  const baseIncidentMult = traitMods ? traitMods.incidentRiskMult : traitMeta.incidentRiskMult;
+  const baseVarianceMult = traitMods ? traitMods.varianceMult : traitMeta.varianceMult;
+  const baseTyreWearMult = traitMods ? traitMods.tyreWearMult : traitMeta.tyreWearMult;
 
   return {
     effectiveSkill,
     effectiveConsistency,
     effectiveWetSkill,
     effectiveTyreManagement: clamp(
-      Math.round(norm.tyreManagement + (traitMeta.tyreWearMult < 1 ? 3 : 0)),
-      45,
+      Math.round(attributes.tireManagement + (baseTyreWearMult < 1 ? 3 : 0)),
+      40,
       99
     ),
-    varianceMult: Number((traitMeta.varianceMult * (norm.fatigue > 65 ? 1.1 : 1)).toFixed(2)),
+    varianceMult: Number((baseVarianceMult * (norm.fatigue > 65 ? 1.1 : 1)).toFixed(2)),
     incidentRiskMult: Number(
-      (traitMeta.incidentRiskMult * fatigueIncidentMult * pressureIncidentMult).toFixed(2)
+      (baseIncidentMult * fatigueIncidentMult * pressureIncidentMult).toFixed(2)
     ),
-    tyreWearMult: traitMeta.tyreWearMult,
+    tyreWearMult: baseTyreWearMult,
+    overtakeBonus: traitMods ? traitMods.overtakeBonus : 0,
+    defendBonus: traitMods ? traitMods.defendBonus : 0,
+    conditionPenaltyMult: traitMods ? traitMods.conditionPenaltyMult : 1,
     breakdown: {
       baseSkill,
       formDelta,
@@ -625,12 +662,23 @@ export function evaluatePostRaceDriverDynamics({
     events.push({ type: 'age_decline', driverId: norm.id, driverName: norm.name, newSkill: nextSkill });
   }
 
-  // 5. Trait / Character Evolution
+  // 5. Trait Discovery (when using new multi-trait system) or legacy trait evolution fallback
+  const hasMultiTraits = Array.isArray(norm.traits) && norm.traits.length > 0;
+  let nextTraits = norm.traits;
+  let nextDiscoveryStats = norm.academyStatus?.discoveryStats;
   let nextTrait = norm.trait || 'Calm';
   let traitProgress = { ...(norm.traitProgress || { targetTrait: null, points: 0 }) };
 
-  // Negative shift if morale is critically low or repeated team-order frustration
-  if (nextMorale < 38 && nextTrait !== 'Frustrated' && nextTrait !== 'Hothead' && rng() < 0.35) {
+  if (hasMultiTraits) {
+    const disc = evaluateTraitDiscovery(norm, {
+      sessionsCompleted: 1,
+      cleanRaces: dnf ? 0 : 1,
+      overtakes: gridPosition > racePosition ? Math.max(0, gridPosition - racePosition) : 0,
+      incidents: dnf ? 1 : 0,
+    });
+    nextTraits = disc.updatedTraits;
+    nextDiscoveryStats = disc.discoveryStats;
+  } else if (nextMorale < 38 && nextTrait !== 'Frustrated' && nextTrait !== 'Hothead' && rng() < 0.35) {
     const oldTrait = nextTrait;
     nextTrait = 'Frustrated';
     traitProgress = { targetTrait: null, points: 0 };
@@ -646,7 +694,6 @@ export function evaluatePostRaceDriverDynamics({
     const desiredTrait = academyCfg ? academyCfg.targetTrait : program.targetTrait;
     if (desiredTrait && desiredTrait !== nextTrait) {
       let progressGain = academyCfg ? 32 : 22;
-      // Mentoring boost from Veteran or Calm teammate
       if (norm.age <= 23 && (teammateTrait === 'Veteran' || teammateTrait === 'Calm') && desiredTrait === 'Calm') {
         progressGain += 12;
       }
@@ -697,6 +744,10 @@ export function evaluatePostRaceDriverDynamics({
       morale: nextMorale,
       adaptationPenalty: nextAdaptationPenalty,
       trait: nextTrait,
+      ...(nextTraits ? { traits: nextTraits } : {}),
+      ...(nextDiscoveryStats && norm.academyStatus
+        ? { academyStatus: { ...norm.academyStatus, discoveryStats: nextDiscoveryStats } }
+        : {}),
       traitProgress,
       xpPool,
       trackAffinities: nextAffinities,

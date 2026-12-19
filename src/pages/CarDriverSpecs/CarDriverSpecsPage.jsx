@@ -4,6 +4,8 @@ import { useShallow } from 'zustand/react/shallow';
 import { useRaceManagerStore } from '../../store/useRaceManagerStore.js';
 import Icon from '../../components/common/Icon.jsx';
 import TeamLogo from '../../components/common/TeamLogo.jsx';
+import DriverPeekTrigger from '../../components/common/DriverPeekTrigger.jsx';
+import DriverDetailModal from '../../components/common/DriverDetailModal.jsx';
 import OptionCardGroup from '../../components/common/OptionCardGroup.jsx';
 import { evaluateRegulationTelemetry } from '../../engine/regulationModifiers.js';
 import '../../styles/regulations.css';
@@ -96,6 +98,7 @@ export default function CarDriverSpecsPage() {
   const [gridFilter, setGridFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState('skill');
+  const [selectedDriver, setSelectedDriver] = useState(null);
 
   const FIXED_SAFETY_STANDARD = 'FIA Grade 1 Halo & Titanium Cell';
 
@@ -462,7 +465,12 @@ export default function CarDriverSpecsPage() {
           {filteredDrivers.map((driver) => {
             const synergy = getDriverSynergy(driver, regulations);
             return (
-              <div key={driver.id} className="rm-driver-card">
+              <DriverPeekTrigger
+                key={driver.id}
+                driver={driver}
+                onOpenDetail={setSelectedDriver}
+                className="rm-driver-card"
+              >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
                   <div>
                     <div style={{ fontWeight: 700, fontSize: '14px', color: 'var(--clr-heading)', fontFamily: 'var(--font-heading)' }}>
@@ -507,11 +515,17 @@ export default function CarDriverSpecsPage() {
                     ${(driver.salary / 1_000_000).toFixed(1)}M / musim
                   </span>
                 </div>
-              </div>
+              </DriverPeekTrigger>
             );
           })}
         </div>
       </div>
+
+      <DriverDetailModal
+        isOpen={Boolean(selectedDriver)}
+        driver={selectedDriver}
+        onClose={() => setSelectedDriver(null)}
+      />
     </div>
   );
 }

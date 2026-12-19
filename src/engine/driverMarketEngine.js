@@ -3,6 +3,8 @@
  * Guarantees every active racing team fields 2 drivers while reserve/market teams hold 0.
  */
 
+import { evaluateAiDriverInterest } from './academyEngine.js';
+
 function sortDriversByMarketValue(drivers = [], rng = Math.random, addJitter = false) {
   return [...drivers].sort((a, b) => {
     const scoreA = (a.skill || 75) + (addJitter ? (rng() * 4 - 2) : 0);
@@ -233,11 +235,22 @@ export function runOffSeasonDriverMarket({
       if (marketPool.length === 0) break;
 
       // Prefer a driver who wasn't just released by this same team (Civil War or performance sack)
+      // and score candidates with multi-criteria AI interest (not just highest OVR)
       const isForbiddenRehire = (d) =>
         d.releasedByTeamId === team.id &&
         (d.releaseReason === 'Perang Saudara (Civil War)' ||
           d.releaseReason === 'Diputus Kontrak (Performa)');
-      let pickIdx = marketPool.findIndex((d) => !isForbiddenRehire(d));
+      const ctorRank = ctorPosMap.get(team.id) ?? 99;
+      let pickIdx = -1;
+      let bestScore = -Infinity;
+      marketPool.forEach((cand, idx) => {
+        if (isForbiddenRehire(cand)) return;
+        const score = evaluateAiDriverInterest(team, cand, { ctorRank, rng });
+        if (score > bestScore) {
+          bestScore = score;
+          pickIdx = idx;
+        }
+      });
       if (pickIdx === -1) pickIdx = 0;
 
       const [picked] = marketPool.splice(pickIdx, 1);

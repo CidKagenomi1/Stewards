@@ -71,6 +71,8 @@ export default function Navbar({ isTpScrolled = false }) {
     lastRaceSummary && (teamScope?.lastPressRound || 0) < lastRaceSummary.round
   );
   const teamHqTabs = buildTeamHqTabs({
+    academyDriverCount: (managedTeam?.academy?.drivers || []).length,
+    academyMaxSlots: managedTeam?.academy?.maxSlots || 3,
     teamSponsorCount,
     maxSponsors: MAX_ACTIVE_TEAM_SPONSORS,
     rdQueueCount,
