@@ -38,6 +38,13 @@ import {
   ACADEMY_FOCUSES,
   normalizeDriverDynamics,
 } from '../../engine/driverDynamicsEngine.js';
+import {
+  ACADEMY_TRAINING_FOCUSES,
+  buildPromotedProDriver,
+  ensureTeamAcademy,
+  generateAcademyProspect,
+  trainAcademyDriver,
+} from '../../engine/academyEngine.js';
 import { ensureTeamHasTwoDrivers } from '../../engine/driverMarketEngine.js';
 import {
   ensureTeamCarDesign,
@@ -2043,5 +2050,280 @@ export const createTeamPrincipalSlice = (set, get) => ({
       ),
     });
     return { ok: true, focus };
+  },
+
+  setAcademyDriverFocus: (driverId, focusId) => {
+    const focus = ACADEMY_TRAINING_FOCUSES[focusId];
+    if (!focus) return { ok: false, reason: 'Program latihan akademi tidak ditemukan.' };
+    const state = get();
+    const team = (state.teams || []).find(
+      (t) => t.id === state.managedTeamId && t.isOwnedByPlayer
+    );
+    if (!team) return { ok: false, reason: 'Tidak ada tim milik Anda yang aktif dikelola.' };
+    const ensured = ensureTeamAcademy(team, { season: state.season || 1 });
+    const target = (ensured.academy?.drivers || []).find((d) => d.id === driverId);
+    if (!target) return { ok: false, reason: 'Pembalap akademi tidak ditemukan.' };
+
+    const updatedAcademyDrivers = ensured.academy.drivers.map((d) =>
+      d.id === driverId
+        ? { ...d, academyStatus: { ...d.academyStatus, trainingFocus: focusId } }
+        : d
+    );
+
+    set({
+      teams: (state.teams || []).map((t) =>
+        t.id === team.id
+          ? { ...ensured, academy: { ...ensured.academy, drivers: updatedAcademyDrivers } }
+          : t
+      ),
+    });
+    return { ok: true, focus };
+  },
+
+  trainTeamAcademyDriver: (driverId, focusId = null) => {
+    const state = get();
+    const team = (state.teams || []).find(
+      (t) => t.id === state.managedTeamId && t.isOwnedByPlayer
+    );
+    if (!team) return { ok: false, reason: 'Tidak ada tim milik Anda yang aktif dikelola.' };
+    const ensured = ensureTeamAcademy(team, { season: state.season || 1 });
+    const target = (ensured.academy?.drivers || []).find((d) => d.id === driverId);
+    if (!target) return { ok: false, reason: 'Pembalap akademi tidak ditemukan.' };
+
+    const chosenFocus = ACADEMY_TRAINING_FOCUSES[focusId || target.academyStatus?.trainingFocus || 'pace_sprint'];
+    const cost = chosenFocus?.cost ?? 180_000;
+    if ((team.budget || 0) < cost) {
+      return { ok: false, reason: `Kas tim tidak cukup untuk sesi latihan ($${(cost / 1_000_000).toFixed(2)}M).` };
+    }
+
+    const res = trainAcademyDriver(target, chosenFocus?.id, {
+      facilityLevel: ensured.academy?.facilityLevel || 1,
+      season: state.season || 1,
+    });
+    if (!res.ok) return res;
+
+    const week = (state.racesCompleted || 0) + 1;
+    const tp = state.teamPrincipalState || INITIAL_TEAM_PRINCIPAL_STATE;
+    const nextTp = appendTeamTransaction(tp, team.id, {
+      id: `tx_acad_train_${Date.now()}`,
+      label: `Latihan Akademi: ${target.name} (${chosenFocus.label})`,
+      amount: cost,
+      type: 'expense',
+      week,
+    });
+
+    const updatedAcademyDrivers = ensured.academy.drivers.map((d) =>
+      d.id === driverId ? res.updatedDriver : d
+    );
+
+    set({
+      teams: (state.teams || []).map((t) =>
+        t.id === team.id
+          ? {
+              ...ensured,
+              budget: (team.budget || 0) - cost,
+              academy: { ...ensured.academy, drivers: updatedAcademyDrivers },
+            }
+          : t
+      ),
+      teamPrincipalState: nextTp,
+    });
+
+    return res;
+  },
+
+  promoteAcademyDriver: (
+    driverId,
+    seatIndex = 0,
+    { offeredSalary = null, seasons = 2, roleStatus = 'equal' } = {}
+  ) => {
+    const state = get();
+    const team = (state.teams || []).find(
+      (t) => t.id === state.managedTeamId && t.isOwnedByPlayer
+    );
+    if (!team) return { ok: false, reason: 'Tidak ada tim milik Anda yang aktif dikelola.' };
+    if (seatIndex !== 0 && seatIndex !== 1) {
+      return { ok: false, reason: 'Kursi pembalap harus #1 atau #2.' };
+    }
+
+    const ensured = ensureTeamAcademy(team, { season: state.season || 1 });
+    const candidate = (ensured.academy?.drivers || []).find((d) => d.id === driverId);
+    if (!candidate) return { ok: false, reason: 'Pembalap akademi tidak ditemukan.' };
+
+    const minDriverAge = state.characteristics?.minDriverAge ?? 18;
+    const promo = buildPromotedProDriver(candidate, {
+      offeredSalary,
+      seasons,
+      roleStatus,
+      minDriverAge,
+    });
+    if (!promo.ok) return promo;
+
+    const outgoing = (team.drivers || [])[seatIndex] || null;
+    const severance = outgoing ? getDriverSeveranceCost(outgoing) : 0;
+    if ((team.budget || 0) < severance) {
+      return {
+        ok: false,
+        reason: `Kas tim tidak cukup untuk membayar pesangon pemutusan kontrak ($${(
+          severance / 1_000_000
+        ).toFixed(1)}M).`,
+      };
+    }
+
+    const nextDrivers = [...(team.drivers || [])];
+    if (nextDrivers.length > seatIndex) nextDrivers[seatIndex] = promo.driver;
+    else nextDrivers.push(promo.driver);
+
+    const remainingAgents = state.freeAgents || [];
+    const nextFreeAgents = outgoing
+      ? [
+          ...remainingAgents.filter((d) => d.id !== outgoing.id),
+          { ...outgoing, contractSeasonsLeft: 0, formerTeamName: team.name },
+        ].sort((a, b) => (b.ovr ?? b.skill ?? 75) - (a.ovr ?? a.skill ?? 75))
+      : remainingAgents;
+
+    const remainingAcademy = ensured.academy.drivers.filter((d) => d.id !== driverId);
+    const week = (state.racesCompleted || 0) + 1;
+    let nextTp = state.teamPrincipalState || INITIAL_TEAM_PRINCIPAL_STATE;
+    if (severance > 0) {
+      nextTp = appendTeamTransaction(nextTp, team.id, {
+        id: `tx_acad_sev_${Date.now()}`,
+        label: `Pesangon Kontrak ${outgoing.name} (Promosi Akademi)`,
+        amount: severance,
+        type: 'expense',
+        week,
+      });
+    }
+
+    const newsItem = {
+      id: `news_acad_promo_${Date.now()}`,
+      week,
+      headline: `PROMOSI AKADEMI: ${promo.driver.name.toUpperCase()} RESMI NAIK KE KURSI UTAMA ${team.name.toUpperCase()}!`,
+      category: 'Teams',
+      content: `Lulusan akademi ${promo.driver.name} (${promo.driver.age} thn, OVR ${promo.driver.ovr}) dipromosikan ke Kursi #${
+        seatIndex + 1
+      }${outgoing ? ` menggantikan ${outgoing.name}` : ''}.`,
+    };
+
+    set({
+      teams: (state.teams || []).map((t) =>
+        t.id === team.id
+          ? {
+              ...ensured,
+              budget: (team.budget || 0) - severance,
+              drivers: nextDrivers,
+              academy: { ...ensured.academy, drivers: remainingAcademy },
+            }
+          : t
+      ),
+      freeAgents: nextFreeAgents,
+      teamPrincipalState: nextTp,
+      newsFeed: [newsItem, ...(state.newsFeed || [])],
+    });
+
+    return { ok: true, driver: promo.driver, severance };
+  },
+
+  releaseAcademyDriver: (driverId) => {
+    const state = get();
+    const team = (state.teams || []).find(
+      (t) => t.id === state.managedTeamId && t.isOwnedByPlayer
+    );
+    if (!team) return { ok: false, reason: 'Tidak ada tim milik Anda yang aktif dikelola.' };
+    const ensured = ensureTeamAcademy(team, { season: state.season || 1 });
+    const target = (ensured.academy?.drivers || []).find((d) => d.id === driverId);
+    if (!target) return { ok: false, reason: 'Pembalap akademi tidak ditemukan.' };
+
+    const marketDriver = {
+      ...target,
+      isAcademyDriver: false,
+      isAcademyGraduate: true,
+      contractSeasonsLeft: 0,
+      formerTeamName: `${team.name} Academy`,
+      originAcademyTeamId: team.id,
+    };
+
+    const nextFreeAgents = [
+      ...(state.freeAgents || []).filter((d) => d.id !== target.id),
+      marketDriver,
+    ].sort((a, b) => (b.ovr ?? b.skill ?? 75) - (a.ovr ?? a.skill ?? 75));
+
+    set({
+      teams: (state.teams || []).map((t) =>
+        t.id === team.id
+          ? {
+              ...ensured,
+              academy: {
+                ...ensured.academy,
+                drivers: ensured.academy.drivers.filter((d) => d.id !== driverId),
+              },
+            }
+          : t
+      ),
+      freeAgents: nextFreeAgents,
+    });
+
+    return { ok: true, released: marketDriver };
+  },
+
+  recruitAcademyProspect: () => {
+    const state = get();
+    const team = (state.teams || []).find(
+      (t) => t.id === state.managedTeamId && t.isOwnedByPlayer
+    );
+    if (!team) return { ok: false, reason: 'Tidak ada tim milik Anda yang aktif dikelola.' };
+    const ensured = ensureTeamAcademy(team, { season: state.season || 1 });
+    const currentList = ensured.academy?.drivers || [];
+    const maxSlots = ensured.academy?.maxSlots || 3;
+    if (currentList.length >= maxSlots) {
+      return { ok: false, reason: `Slot akademi sudah penuh (${currentList.length}/${maxSlots}).` };
+    }
+
+    const SCOUT_FEE = 1_500_000;
+    if ((team.budget || 0) < SCOUT_FEE) {
+      return { ok: false, reason: 'Kas tim tidak cukup untuk biaya scouting prospek ($1.5M).' };
+    }
+
+    const usedNames = new Set();
+    (state.teams || []).forEach((t) => {
+      (t.drivers || []).forEach((d) => d?.name && usedNames.add(d.name.toLowerCase()));
+      (t.academy?.drivers || []).forEach((d) => d?.name && usedNames.add(d.name.toLowerCase()));
+    });
+    (state.freeAgents || []).forEach((d) => d?.name && usedNames.add(d.name.toLowerCase()));
+
+    const prospect = generateAcademyProspect({
+      teamId: team.id,
+      teamTier: team.tier,
+      season: state.season || 1,
+      usedNames,
+    });
+
+    const week = (state.racesCompleted || 0) + 1;
+    const tp = state.teamPrincipalState || INITIAL_TEAM_PRINCIPAL_STATE;
+    const nextTp = appendTeamTransaction(tp, team.id, {
+      id: `tx_acad_scout_${Date.now()}`,
+      label: `Rekrut Prospek Akademi: ${prospect.name}`,
+      amount: SCOUT_FEE,
+      type: 'expense',
+      week,
+    });
+
+    set({
+      teams: (state.teams || []).map((t) =>
+        t.id === team.id
+          ? {
+              ...ensured,
+              budget: (team.budget || 0) - SCOUT_FEE,
+              academy: {
+                ...ensured.academy,
+                drivers: [...currentList, prospect],
+              },
+            }
+          : t
+      ),
+      teamPrincipalState: nextTp,
+    });
+
+    return { ok: true, prospect };
   },
 });

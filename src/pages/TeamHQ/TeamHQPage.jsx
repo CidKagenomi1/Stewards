@@ -7,6 +7,7 @@ import TeamLogo from '../../components/common/TeamLogo.jsx';
 import ConfirmModal from '../../components/common/ConfirmModal.jsx';
 import CarPerformanceSpiderChart from '../../components/common/CarPerformanceSpiderChart.jsx';
 import DriversContractTab from './components/DriversContractTab.jsx';
+import TeamAcademyTab from './components/TeamAcademyTab.jsx';
 import TeamSponsorsTab from './components/TeamSponsorsTab.jsx';
 import PoliticsGreyAreaTab from './components/PoliticsGreyAreaTab.jsx';
 import RdWorkbenchTab from './components/RdWorkbenchTab.jsx';
@@ -61,6 +62,7 @@ export default function TeamHQPage() {
     seasonFinished,
     constructorStandings,
     teamPrincipalState,
+    characteristics,
     circuits,
     calendar,
     currentRoundIndex,
@@ -74,6 +76,11 @@ export default function TeamHQPage() {
     setDriverRoleStatus,
     setDriverTrainingProgram,
     setDriverAcademyFocus,
+    setAcademyDriverFocus,
+    trainTeamAcademyDriver,
+    promoteAcademyDriver,
+    releaseAcademyDriver,
+    recruitAcademyProspect,
     renewDriverContract,
     signFreeAgentToSeat,
     poachRivalDriver,
@@ -100,6 +107,7 @@ export default function TeamHQPage() {
       seasonFinished: Boolean(state.seasonFinished),
       constructorStandings: state.constructorStandings || [],
       teamPrincipalState: state.teamPrincipalState || {},
+      characteristics: state.characteristics || {},
       circuits: state.circuits || [],
       calendar: state.calendar || [],
       currentRoundIndex: state.currentRoundIndex ?? 0,
@@ -113,6 +121,11 @@ export default function TeamHQPage() {
       setDriverRoleStatus: state.setDriverRoleStatus,
       setDriverTrainingProgram: state.setDriverTrainingProgram,
       setDriverAcademyFocus: state.setDriverAcademyFocus,
+      setAcademyDriverFocus: state.setAcademyDriverFocus,
+      trainTeamAcademyDriver: state.trainTeamAcademyDriver,
+      promoteAcademyDriver: state.promoteAcademyDriver,
+      releaseAcademyDriver: state.releaseAcademyDriver,
+      recruitAcademyProspect: state.recruitAcademyProspect,
       renewDriverContract: state.renewDriverContract,
       signFreeAgentToSeat: state.signFreeAgentToSeat,
       poachRivalDriver: state.poachRivalDriver,
@@ -395,6 +408,13 @@ export default function TeamHQPage() {
             label: 'Pembalap & Kontrak',
             shortLabel: 'Pembalap',
             badge: null,
+          },
+          {
+            id: 'academy',
+            icon: 'user',
+            label: 'Akademi Tim',
+            shortLabel: 'Akademi',
+            badge: `${(activeTeam.academy?.drivers || []).length}/${activeTeam.academy?.maxSlots || 3}`,
           },
           {
             id: 'sponsors',
@@ -1015,6 +1035,20 @@ export default function TeamHQPage() {
           signFreeAgentToSeat={signFreeAgentToSeat}
           poachRivalDriver={poachRivalDriver}
           transferDriverBetweenOwnedTeams={transferDriverBetweenOwnedTeams}
+          onFeedback={setFeedback}
+        />
+      )}
+
+      {/* TAB 2B: AKADEMI TIM */}
+      {activeTab === 'academy' && (
+        <TeamAcademyTab
+          activeTeam={activeTeam}
+          minDriverAge={characteristics?.minDriverAge ?? 18}
+          setAcademyDriverFocus={setAcademyDriverFocus}
+          trainTeamAcademyDriver={trainTeamAcademyDriver}
+          promoteAcademyDriver={promoteAcademyDriver}
+          releaseAcademyDriver={releaseAcademyDriver}
+          recruitAcademyProspect={recruitAcademyProspect}
           onFeedback={setFeedback}
         />
       )}

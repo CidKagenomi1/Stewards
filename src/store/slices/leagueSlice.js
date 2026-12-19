@@ -28,6 +28,7 @@ import {
   releaseTeamDriversToMarket,
   runOffSeasonDriverMarket,
 } from '../../engine/driverMarketEngine.js';
+import { processEndOfSeasonAcademies } from '../../engine/academyEngine.js';
 import { useRaceTimerStore } from '../useRaceTimerStore.js';
 import {
   clampPoliticalCapital,
@@ -1133,9 +1134,16 @@ export const createLeagueSlice = (set, get) => ({
 
     useRaceTimerStore.getState().resetLapElapsed();
 
-    const marketResult = runOffSeasonDriverMarket({
+    const academyResult = processEndOfSeasonAcademies({
       teams: state.teams,
       freeAgents: state.freeAgents || [],
+      season: state.season,
+      minDriverAge: state.characteristics?.minDriverAge ?? 18,
+    });
+
+    const marketResult = runOffSeasonDriverMarket({
+      teams: academyResult.teams,
+      freeAgents: academyResult.freeAgents,
       driverStandings: state.driverStandings,
       constructorStandings: state.constructorStandings,
       seasonCivilWars: state.seasonCivilWars || {},
@@ -1282,6 +1290,7 @@ export const createLeagueSlice = (set, get) => ({
         },
         ...fiaRegNews,
         ...contractNews,
+        ...academyResult.newsItems,
         ...marketResult.newsItems,
         ...state.newsFeed,
       ],

@@ -32,6 +32,20 @@ import {
   ensureTeamCarDesign,
 } from '../engine/rdDesignEngine.js';
 import { TEAM_SPONSOR_CATALOG } from '../engine/teamPrincipalEngine.js';
+import { ensureDriverAttributes, syncDriverWithAttributes } from '../engine/driverAttributesEngine.js';
+import { ensureDriverTraits } from '../engine/driverTraitsCatalog.js';
+import { ensureDriverPersonalities } from '../engine/driverPersonalityEngine.js';
+import { ensureTeamAcademy } from '../engine/academyEngine.js';
+
+function hydratePersistedDriver(driver) {
+  if (!driver) return driver;
+  const { attributes } = ensureDriverAttributes(driver);
+  return {
+    ...syncDriverWithAttributes(driver, attributes),
+    traits: ensureDriverTraits(driver),
+    personalities: ensureDriverPersonalities(driver),
+  };
+}
 
 export const useRaceManagerStore = create(
   persist(
@@ -42,7 +56,7 @@ export const useRaceManagerStore = create(
     }),
     {
       name: 'race_manager_save',
-      version: 29,
+      version: 30,
       partialize: (state) => {
         const { circuits: _circuits, ...rest } = state;
         return rest;
@@ -897,6 +911,31 @@ export const useRaceManagerStore = create(
           };
         }
 
+        if (version < 30) {
+          const usedNames = new Set();
+          (nextState.teams || []).forEach((t) => {
+            (t?.drivers || []).forEach((d) => d?.name && usedNames.add(d.name.toLowerCase()));
+            (t?.academy?.drivers || []).forEach((d) => d?.name && usedNames.add(d.name.toLowerCase()));
+          });
+          (nextState.freeAgents || []).forEach((d) => d?.name && usedNames.add(d.name.toLowerCase()));
+
+          nextState = {
+            ...nextState,
+            teams: (nextState.teams || []).map((team) => {
+              if (!team) return team;
+              const hydratedTeam = {
+                ...team,
+                drivers: (team.drivers || []).map(hydratePersistedDriver),
+              };
+              return ensureTeamAcademy(hydratedTeam, {
+                season: nextState.season || 1,
+                usedNames,
+              });
+            }),
+            freeAgents: (nextState.freeAgents || []).map(hydratePersistedDriver),
+          };
+        }
+
         return nextState;
       },
       merge: (persistedState, currentState) => {
@@ -934,7 +973,16 @@ export const useRaceManagerStore = create(
           : currentState.teams;
         const hydratedTeams = Array.isArray(rawTeams)
           ? rawTeams.map((team) =>
-              team ? { ...team, carDesign: ensureTeamCarDesign(team) } : team
+              team
+                ? ensureTeamAcademy(
+                    {
+                      ...team,
+                      drivers: (team.drivers || []).map(hydratePersistedDriver),
+                      carDesign: ensureTeamCarDesign(team),
+                    },
+                    { season: persistedState?.season || 1 }
+                  )
+                : team
             )
           : rawTeams;
 

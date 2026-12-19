@@ -3,6 +3,21 @@ import {
   MAX_DESIGN_LEVEL,
   createCarDesignFromPerformance,
 } from '../engine/rdDesignEngine.js';
+import { ensureDriverAttributes, syncDriverWithAttributes } from '../engine/driverAttributesEngine.js';
+import { ensureDriverTraits } from '../engine/driverTraitsCatalog.js';
+import { ensureDriverPersonalities } from '../engine/driverPersonalityEngine.js';
+import { ensureTeamAcademy } from '../engine/academyEngine.js';
+
+function hydrateInitialDriver(driver) {
+  const { attributes } = ensureDriverAttributes(driver);
+  const synced = syncDriverWithAttributes(driver, attributes);
+  return {
+    ...synced,
+    age: typeof driver.age === 'number' ? driver.age : 25,
+    traits: ensureDriverTraits(driver),
+    personalities: ensureDriverPersonalities(driver),
+  };
+}
 
 export const FACTORY_DESIGN_PROFILES = {
   team_apex: {
@@ -969,12 +984,22 @@ const RAW_INITIAL_TEAMS = [
   }
 ];
 
-export const INITIAL_TEAMS = RAW_INITIAL_TEAMS.map((team) => ({
-  ...team,
-  carDesign: buildTeamInitialCarDesign(team),
-}));
+const _usedInitialNames = new Set(
+  RAW_INITIAL_TEAMS.flatMap((t) => (t.drivers || []).map((d) => String(d.name || '').toLowerCase()))
+);
 
-export const INITIAL_FREE_AGENTS = [
+export const INITIAL_TEAMS = RAW_INITIAL_TEAMS.map((team) =>
+  ensureTeamAcademy(
+    {
+      ...team,
+      drivers: (team.drivers || []).map(hydrateInitialDriver),
+      carDesign: buildTeamInitialCarDesign(team),
+    },
+    { season: 1, usedNames: _usedInitialNames }
+  )
+);
+
+const RAW_INITIAL_FREE_AGENTS = [
   {
     id: 'd21',
     name: 'Arya Pratama',
@@ -1116,6 +1141,8 @@ export const INITIAL_FREE_AGENTS = [
     formerTeamName: null
   }
 ];
+
+export const INITIAL_FREE_AGENTS = RAW_INITIAL_FREE_AGENTS.map(hydrateInitialDriver);
 
 export const INITIAL_ISSUES = [
   {

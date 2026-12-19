@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import TeamLogo from '../../../components/common/TeamLogo.jsx';
+import DriverPeekTrigger from '../../../components/common/DriverPeekTrigger.jsx';
+import DriverDetailModal from '../../../components/common/DriverDetailModal.jsx';
 import { formatCompactCurrency } from '../../../utils/formatters.js';
 import {
   getDriverBuyoutCost,
@@ -38,6 +40,7 @@ export default function DriversContractTab({
   const [offerSalary, setOfferSalary] = useState(0);
   const [offerSeasons, setOfferSeasons] = useState(2);
   const [offerRole, setOfferRole] = useState('equal');
+  const [selectedDriver, setSelectedDriver] = useState(null);
 
   const teamDrivers = activeTeam.drivers || [];
   const outgoingDriver = teamDrivers[targetSeat] || null;
@@ -188,17 +191,21 @@ export default function DriversContractTab({
                     gap: '10px',
                   }}
                 >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
+                  <DriverPeekTrigger
+                    driver={d}
+                    onOpenDetail={setSelectedDriver}
+                    style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}
+                  >
                     <div>
                       <div style={{ fontSize: '14px', fontWeight: 700, color: 'var(--clr-heading)' }}>
                         Kursi #{idx + 1} — {d.name} ({d.nationality})
                       </div>
                       <div style={{ fontSize: '11px', color: 'var(--clr-text-secondary)', marginTop: '2px' }}>
-                        Base Skill <strong>{d.skill}</strong> (Efektif{' '}
+                        OVR <strong>{d.ovr ?? d.skill}</strong> (Efektif{' '}
                         <strong style={{ color: eff.effectiveSkill >= d.skill ? 'var(--clr-status-green)' : 'var(--clr-status-yellow)' }}>
                           {eff.effectiveSkill}
                         </strong>
-                        ) • Karakter <strong>{d.trait || 'Calm'}</strong> • Usia <strong>{d.age}</strong>
+                        ) • Usia <strong>{d.age}</strong> • Klik untuk 10 Atribut &amp; Trait
                       </div>
                       <div style={{ fontSize: '11px', color: 'var(--clr-text-secondary)', marginTop: '2px' }}>
                         Gaji <strong>{formatCompactCurrency(d.salary ?? 0)}</strong>/musim • Sisa{' '}
@@ -206,7 +213,7 @@ export default function DriversContractTab({
                       </div>
                     </div>
                     <span className="rm-tag rm-tag-purple">{ROLE_LABELS[roleStatus]}</span>
-                  </div>
+                  </DriverPeekTrigger>
 
                   {/* Trait Pros & Cons */}
                   <div
@@ -648,6 +655,12 @@ export default function DriversContractTab({
           </div>
         </div>
       </div>
+
+      <DriverDetailModal
+        isOpen={Boolean(selectedDriver)}
+        driver={selectedDriver}
+        onClose={() => setSelectedDriver(null)}
+      />
     </div>
   );
 }

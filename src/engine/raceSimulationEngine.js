@@ -571,11 +571,17 @@ export function simulateRaceLap({
     const isLateRace = totalLaps > 0 && lap >= Math.ceil(totalLaps * 0.72);
     const isHighPressure =
       isLateRace && (d.position <= 5 || (typeof d.intervalSeconds === 'number' && d.intervalSeconds > 0 && d.intervalSeconds < 1.5));
+    const isInDuel =
+      typeof d.intervalSeconds === 'number' && d.intervalSeconds > 0 && d.intervalSeconds < 1.2;
+    const isBehindTarget = (d.position || 10) > (d.gridPosition || 10) + 2;
     const effStats = computeEffectiveDriverStats(d, {
       sessionType: 'race',
       trackCondition,
       isHighPressure,
       isLateRace,
+      isFirstLap: lap === 1,
+      isInDuel,
+      isBehindTarget,
     });
     const engMap = d.designModifiers?.systemTelemetry?.engineMap;
     const mapKey = paceMode === 'conserve' ? 'save' : paceMode === 'push' ? 'push' : 'balanced';
@@ -735,12 +741,16 @@ export function simulateRaceLap({
       : trackCondition === 'Damp'
       ? 38
       : 0;
-    const conditionPenalty = hasExplicitWetness
+    const rawConditionPenalty = hasExplicitWetness
       ? (effectiveWetness / 100) * 5.2 + (effectiveWetness >= 80 ? 1.4 : 0)
       : trackCondition === 'Wet'
       ? 4.5
       : trackCondition === 'Damp'
       ? 2.0
+      : 0;
+    const conditionPenalty = rawConditionPenalty * (effStats.conditionPenaltyMult ?? 1);
+    const duelTraitDeltaSec = isInDuel
+      ? -((effStats.overtakeBonus || 0) + (effStats.defendBonus || 0)) * 0.9
       : 0;
     const wetSkillOffset =
       trackCondition === 'Wet' || trackCondition === 'Damp'
@@ -802,6 +812,7 @@ export function simulateRaceLap({
       conditionPenalty +
       cliffPenalty +
       paceDeltaSec +
+      duelTraitDeltaSec +
       ersDeltaSec +
       p2pDeltaSec +
       microIncidentSec +

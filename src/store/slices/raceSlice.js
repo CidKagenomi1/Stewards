@@ -1346,7 +1346,22 @@ function buildRaceFinishUpdate(state, updatedDrivers, { isRedFlag = false, wkOve
       : state.issues;
 
   let finalIssues = combinedIssues;
-  let finalTeams = updatedTeams;
+  let finalTeams = (updatedTeams || []).map((t) => {
+    if (!t?.academy?.drivers) return t;
+    return {
+      ...t,
+      academy: {
+        ...t.academy,
+        drivers: t.academy.drivers.map((d) => ({
+          ...d,
+          academyStatus: {
+            ...(d.academyStatus || {}),
+            trainedThisRound: false,
+          },
+        })),
+      },
+    };
+  });
   let finalConstructorStandings = standingsUpdate.constructorStandings;
   let finalFunds = state.funds + totalReward + loanRepaidTotal;
   let finalReputation = Math.max(10, Math.min(100, nextReputation + integrityRepDelta));
