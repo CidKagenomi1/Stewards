@@ -1,26 +1,8 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import worldCircuitsData from '../data/worldCircuits.json';
-import {
-  INITIAL_TEAMS,
-  INITIAL_FREE_AGENTS,
-  INITIAL_REGULATIONS,
-  INITIAL_RACE_SETUP,
-  INITIAL_WEEKEND_STATE,
-  MAX_ACTIVE_GRID_TEAMS,
-  FACTORY_DESIGN_PROFILES,
-} from './initialState.js';
-import {
-  DEFAULT_SEASON_ROUNDS,
-  buildSeasonCalendar,
-  getRealisticLapCount,
-  createInitialDriverStandings,
-  createInitialConstructorStandings,
-  sortDriverStandings,
-  sortConstructorStandings,
-} from '../engine/championshipEngine.js';
 import { createLeagueSlice } from './slices/leagueSlice.js';
 import { createRaceSlice } from './slices/raceSlice.js';
+import { createTeamPrincipalSlice } from './slices/teamPrincipalSlice.js';
 import {
   createTeamPrincipalSlice,
   INITIAL_TEAM_PRINCIPAL_STATE,
@@ -46,6 +28,10 @@ function hydratePersistedDriver(driver) {
     personalities: ensureDriverPersonalities(driver),
   };
 }
+  SAVE_VERSION,
+  migratePersistedState,
+  mergePersistedState,
+} from '../infrastructure/persistence/saveMigration.js';
 
 export const useRaceManagerStore = create(
   persist(
@@ -57,6 +43,7 @@ export const useRaceManagerStore = create(
     {
       name: 'race_manager_save',
       version: 30,
+      version: SAVE_VERSION,
       partialize: (state) => {
         const { circuits: _circuits, ...rest } = state;
         return rest;
@@ -998,6 +985,8 @@ export const useRaceManagerStore = create(
           circuits: mergedCircuits,
         };
       },
+      migrate: migratePersistedState,
+      merge: mergePersistedState,
     }
   )
 );

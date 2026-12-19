@@ -2174,9 +2174,116 @@ export function evaluateCarDesign(carDesign, regulations = {}) {
   const mNorm = clampNumber((engineMapping - 80) / 20, -1.5, 1.25);
   const eNorm = ersEnabled ? clampNumber((energyMapping - 80) / 20, -1.5, 1.25) : 0;
 
+  const kwToHp = (kw) => Math.round(kw * 1.34102);
+  const ersRuleStr = String(regulations.ersHybridSystem || '');
+  const isUnlimitedErs = isElectric || ersRuleStr.includes('Unlimited') || ersRuleStr.includes('350');
+  const regCapKw = !ersEnabled ? 0 : isElectric ? 460 : isUnlimitedErs ? 350 : 160;
+
+  const peakDeployKw = !ersEnabled
+    ? 0
+    : isUnlimitedErs
+    ? Math.round(
+        clampNumber(
+          (isElectric ? 460 : 365) +
+            eNorm * 45 +
+            (motorPart.id === 'deploy_winding' ? 18 : -8) +
+            (batteryPart.id === 'sprint_cell' ? 16 : 0),
+          260,
+          560
+        )
+      )
+    : Math.round(
+        clampNumber(
+          146 +
+            eNorm * 12 +
+            (motorPart.id === 'deploy_winding' ? 4 : -2) +
+            (batteryPart.id === 'sprint_cell' ? 4 : 0),
+          115,
+          168
+        )
+      );
+
+  const tractionBoost = (batteryPart.id === 'sprint_cell' ? 0.05 : 0) + clampNumber(eNorm * 0.05, -0.05, 0.07);
+  const taperResist = (motorPart.id === 'deploy_winding' ? 0.08 : -0.05) + clampNumber(eNorm * 0.06, -0.06, 0.08);
+  const balRatio = clampNumber(0.56 + eNorm * 0.04, 0.45, 0.68);
+  const ersSpeedFactors = [
+    { speedKmh: 60, factor: clampNumber(0.52 + tractionBoost, 0.35, 0.72) },
+    { speedKmh: 100, factor: clampNumber(0.84 + tractionBoost * 0.7, 0.68, 0.96) },
+    { speedKmh: 140, factor: 1.0 },
+    { speedKmh: 180, factor: 1.0 },
+    { speedKmh: 220, factor: 1.0 },
+    { speedKmh: 260, factor: 1.0 },
+    { speedKmh: 300, factor: clampNumber(0.95 + taperResist * 0.5, 0.76, 1.0) },
+    { speedKmh: 330, factor: clampNumber(0.74 + taperResist, 0.44, 0.96) },
+    { speedKmh: 360, factor: clampNumber(0.42 + taperResist * 1.2, 0.16, 0.82) },
+  ];
+
+  const ersDeploymentProfile = {
+    regCapKw,
+    peakKw: peakDeployKw,
+    peakHp: kwToHp(peakDeployKw),
+    points: ersSpeedFactors.map(({ speedKmh, factor }) => {
+      const deployKw = Math.round(peakDeployKw * factor);
+      const balancedKw = Math.round(deployKw * balRatio);
+      return {
+        speedKmh,
+        deployKw,
+        deployHp: kwToHp(deployKw),
+        balancedKw,
+        balancedHp: kwToHp(balancedKw),
+      };
+    }),
+  };
+
+  const maxHarvestKw = !ersEnabled
+    ? 0
+    : isUnlimitedErs
+    ? Math.round(
+        clampNumber(
+          (isElectric ? 410 : 330) +
+            eNorm * 40 +
+            (motorPart.id === 'harvest_winding' ? 28 : 0) +
+            (batteryPart.id === 'endurance_pack' ? 14 : -6),
+          230,
+          490
+        )
+      )
+    : Math.round(
+        clampNumber(
+          142 +
+            eNorm * 14 +
+            (motorPart.id === 'harvest_winding' ? 12 : 0) +
+            (batteryPart.id === 'endurance_pack' ? 6 : -3),
+          105,
+          168
+        )
+      );
+
+  const pushHarvestKw = !ersEnabled
+    ? 0
+    : Math.round(maxHarvestKw * clampNumber(0.28 + eNorm * 0.04, 0.18, 0.38));
+  const balanceHarvestKw = !ersEnabled
+    ? 0
+    : Math.round(
+        maxHarvestKw *
+          clampNumber(0.62 + eNorm * 0.05 + (motorPart.id === 'harvest_winding' ? 0.04 : 0), 0.48, 0.76)
+      );
+
+  const mgukHarvestProfile = {
+    regCapKw,
+    maxHarvestKw,
+    modes: [
+      { mode: 'push', label: 'Push', subLabel: 'Deploy', kw: pushHarvestKw, hp: kwToHp(pushHarvestKw) },
+      { mode: 'balance', label: 'Balance', subLabel: 'Balance', kw: balanceHarvestKw, hp: kwToHp(balanceHarvestKw) },
+      { mode: 'save', label: 'Save', subLabel: 'Harvest', kw: maxHarvestKw, hp: kwToHp(maxHarvestKw) },
+    ],
+  };
+
   const systemTelemetry = {
     ersEnabled,
     systemRating,
+    ersDeploymentProfile,
+    mgukHarvestProfile,
     parts: {
       batteryType: batteryPart.id,
       motorType: motorPart.id,

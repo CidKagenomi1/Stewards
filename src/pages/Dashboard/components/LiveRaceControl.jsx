@@ -2,68 +2,20 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useRaceTimerStore } from '../../../store/useRaceTimerStore.js';
 import { useAudioStore } from '../../../store/useAudioStore.js';
 import Icon from '../../../components/common/Icon.jsx';
-import TeamLogo from '../../../components/common/TeamLogo.jsx';
 import ConfirmModal from '../../../components/common/ConfirmModal.jsx';
 import PitWallPanel from './PitWallPanel.jsx';
 import RaceCircuitVisual from '../../../components/common/RaceCircuitVisual.jsx';
+import LiveTimingTower from './liveRace/LiveTimingTower.jsx';
+import LiveRaceFeedPanel from './liveRace/LiveRaceFeedPanel.jsx';
+import SegmentedGauge from './liveRace/SegmentedGauge.jsx';
+import {
+  getLiveSectorState,
+  getDriverTrackPosition,
+  getDriverShortCode,
+} from './liveRace/liveRaceHelpers.js';
 import { formatLapTime, formatPreciseLapTime, formatTimeGap } from '../../../utils/formatters.js';
 import { getRedFlagFinishRule } from '../../../engine/raceSimulationEngine.js';
 import { buildIncidentBriefing } from '../../../engine/raceAssistantEngine.js';
-
-function getTyreCode(tyre) {
-  if (tyre === 'Soft') return { letter: 'S', modifier: 'soft' };
-  if (tyre === 'Medium') return { letter: 'M', modifier: 'medium' };
-  if (tyre === 'Wet') return { letter: 'W', modifier: 'wet' };
-  return { letter: 'H', modifier: 'hard' };
-}
-
-function getWearLevel(wear) {
-  if (wear > 60) return 'good';
-  if (wear > 35) return 'warn';
-  return 'crit';
-}
-
-function getLiveSectorState(sectorNum, flagStatus) {
-  if (flagStatus === 'Red Flag' || flagStatus === 'Safety Car') {
-    return { cls: 'red', label: flagStatus === 'Red Flag' ? 'RED' : 'SC' };
-  }
-  if (flagStatus === 'Virtual Safety Car') {
-    return { cls: 'yellow', label: 'VSC' };
-  }
-  if (typeof flagStatus === 'string' && flagStatus.includes(`Sector ${sectorNum}`)) {
-    return { cls: 'yellow', label: flagStatus.startsWith('Double') ? 'DBL YEL' : 'YELLOW' };
-  }
-  return { cls: 'green', label: 'CLEAR' };
-}
-
-function getDriverTrackPosition(lap, progressPct, gapToLeader, lapDuration) {
-  const safeDur = Math.max(20, lapDuration || 72);
-  const continuousLap = (lap - 1) + progressPct / 100 - (gapToLeader || 0) / safeDur;
-  const lapBucket = Math.floor(continuousLap);
-  const trackPct = Math.min(100, Math.max(0, (continuousLap - lapBucket) * 100));
-  return { trackPct, lapBucket };
-}
-
-function getDriverShortCode(name) {
-  const parts = String(name || 'DRV').trim().split(/\s+/);
-  const last = parts[parts.length - 1] || 'DRV';
-  return last.replace(/[^a-zA-Z]/g, '').slice(0, 3).toUpperCase() || 'DRV';
-}
-
-function SegmentedGauge({ value = 0, variant = 'green', segments = 12 }) {
-  const clamped = Math.max(0, Math.min(100, Number(value) || 0));
-  const activeCount = Math.round((clamped / 100) * segments);
-  return (
-    <div className="rm-seg-bar" aria-hidden="true">
-      {Array.from({ length: segments }).map((_, idx) => (
-        <span
-          key={idx}
-          className={`rm-seg-tick ${idx < activeCount ? `is-active rm-seg-tick--${variant}` : ''}`.trim()}
-        />
-      ))}
-    </div>
-  );
-}
 
 export default function LiveRaceControl({
   liveRace,
@@ -89,7 +41,6 @@ export default function LiveRaceControl({
   triggerDriverPushToPass,
   requestDriverPitStop,
   issueTeamOrder,
-  resolvePendingFlagProposal,
   dismissFlagProposalNotice,
   raceControlSuspendedRaces = 0,
 }) {
@@ -144,23 +95,7 @@ export default function LiveRaceControl({
     };
   }, [actionsMenuOpen]);
 
-  useEffect(() => {
-    if (!liveRace.pendingFlagProposal || !resolvePendingFlagProposal) return undefined;
-    const timer = window.setTimeout(() => {
-      resolvePendingFlagProposal();
-    }, 1800);
-    return () => window.clearTimeout(timer);
-  }, [liveRace.pendingFlagProposal, resolvePendingFlagProposal]);
-
   const activeIncident = liveRace.incidentsQueue[0];
-
-  useEffect(() => {
-    if (!isTeamPrincipal || !activeIncident || !resolveLiveIncident) return undefined;
-    const timer = window.setTimeout(() => {
-      resolveLiveIncident(activeIncident.id, 'delegate_assistant');
-    }, 600);
-    return () => window.clearTimeout(timer);
-  }, [isTeamPrincipal, activeIncident, resolveLiveIncident]);
   const radioFeed = liveRace.radioFeed || [];
   const timeRemainingSec = Math.max(0, Math.round((liveRace.lapDuration || 72) - (lapElapsed || 0)));
   const progressPct = Math.min(100, Math.max(0, ((lapElapsed || 0) / (liveRace.lapDuration || 72)) * 100));
@@ -652,174 +587,12 @@ export default function LiveRaceControl({
         }`.trim()}
       >
         {/* Column 1: Timing Tower */}
-        <div className="rm-lr-col-timing">
-          <div className="rm-table-wrapper rm-live-timing-col">
-            <div className="rm-timing-header">
-              <div className="rm-timing-title">
-                TELEMETRI GRID ({liveRace.drivers.length})
-              </div>
-              <div className="rm-timing-view-switch" role="tablist" aria-label="Mode kolom live timing">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={timingView === 'time'}
-                  onClick={() => setTimingView('time')}
-                  className={`rm-timing-view-btn ${timingView === 'time' ? 'active' : ''}`}
-                >
-                  Time
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={timingView === 'tyre'}
-                  onClick={() => setTimingView('tyre')}
-                  className={`rm-timing-view-btn ${timingView === 'tyre' ? 'active' : ''}`}
-                >
-                  Ban
-                </button>
-              </div>
-            </div>
-
-            <div className="rm-table-scroll">
-              <table className="rm-table rm-table--compact-timing">
-                <thead>
-                  <tr>
-                    <th className="rm-timing-col-pos">Pos</th>
-                    <th className="rm-timing-col-drv">Pembalap</th>
-                    {timingView === 'time' ? (
-                      <>
-                        <th className="rm-timing-col-num">Last</th>
-                        <th className="rm-timing-col-gap">Gap</th>
-                      </>
-                    ) : (
-                      <>
-                        <th className="rm-timing-col-tyre">Ban</th>
-                        <th className="rm-timing-col-wear">Kondisi</th>
-                        <th className="rm-timing-col-pit">Pit</th>
-                      </>
-                    )}
-                  </tr>
-                </thead>
-                <tbody>
-                  {liveRace.drivers.map((d) => {
-                    const tyre = getTyreCode(d.tyre);
-                    const wearLevel = getWearLevel(d.tyreWear);
-                    const posModifier =
-                      d.position === 1
-                        ? 'rm-pos-badge--p1'
-                        : d.position === 2
-                        ? 'rm-pos-badge--p2'
-                        : d.position === 3
-                        ? 'rm-pos-badge--p3'
-                        : '';
-
-                    const isManagedRow = managedTeam && d.teamId === managedTeam.id;
-                    const driverTooltip = `${d.name} • ${d.teamName}${d.trait ? ` • ${d.trait}` : ''}`;
-
-                    return (
-                      <tr
-                        key={d.id}
-                        className={`${d.dnf ? 'rm-dnf-row' : ''} ${!d.dnf && d.position === 1 ? 'rm-leader-row' : ''} ${!d.dnf && d.position === 10 ? 'rm-points-cutoff-row' : ''}`.trim()}
-                        style={
-                          isManagedRow
-                            ? {
-                                boxShadow: `inset 3px 0 0 ${managedTeam.color || 'var(--rm-red)'}`,
-                                background: 'rgba(225, 6, 0, 0.06)',
-                              }
-                            : undefined
-                        }
-                      >
-                        <td className="rm-timing-col-pos">
-                          <div className="rm-pos-cell-wrap">
-                            <span className={`rm-pos-badge ${!d.dnf ? posModifier : ''}`}>
-                              {d.dnf ? 'OUT' : `P${d.position}`}
-                            </span>
-                            {!d.dnf && (d.positionDelta || 0) !== 0 && (
-                              <span
-                                className={`rm-pos-delta ${
-                                  d.positionDelta > 0 ? 'rm-pos-delta--up' : 'rm-pos-delta--down'
-                                }`}
-                                title={
-                                  d.positionDelta > 0
-                                    ? `Naik ${d.positionDelta} posisi di lap ini`
-                                    : `Turun ${Math.abs(d.positionDelta)} posisi di lap ini`
-                                }
-                              >
-                                {d.positionDelta > 0 ? `▲${d.positionDelta}` : `▼${Math.abs(d.positionDelta)}`}
-                              </span>
-                            )}
-                          </div>
-                        </td>
-                        <td className="rm-timing-col-drv">
-                          <div className="rm-driver-cell" title={driverTooltip}>
-                            <TeamLogo teamId={d.teamId} teamName={d.teamName} color={d.teamColor} size={18} />
-                            <div className="rm-driver-name">{d.name}</div>
-                          </div>
-                        </td>
-                        {timingView === 'time' ? (
-                          <>
-                            <td className="rm-lap-time-cell rm-timing-col-num">
-                              {d.dnf ? '-' : formatPreciseLapTime(d.lastLapTimeSec)}
-                            </td>
-                            <td className="rm-gap-cell rm-timing-col-gap">
-                              {d.dnf ? (
-                                <span className="rm-tag rm-tag-danger" title={d.dnfReason || 'Retired'}>
-                                  DNF
-                                </span>
-                              ) : d.position === 1 ? (
-                                <span className="rm-gap-leader">LEADER</span>
-                              ) : (
-                                <span>{formatTimeGap(d.gapToLeader)}</span>
-                              )}
-                              {d.penaltySeconds > 0 && (
-                                <span className="rm-pen-mini" title={`Penalti waktu +${d.penaltySeconds}s`}>
-                                  +{d.penaltySeconds}s
-                                </span>
-                              )}
-                            </td>
-                          </>
-                        ) : (
-                          <>
-                            <td className="rm-timing-col-tyre">
-                              <span
-                                className={`rm-tyre-pill rm-tyre-pill--compact rm-tyre-pill--${tyre.modifier}`}
-                                title={d.tyre}
-                              >
-                                <span className="rm-tyre-ring">{tyre.letter}</span>
-                              </span>
-                            </td>
-                            <td className="rm-timing-col-wear">
-                              <div className="rm-tyre-wear-wrap">
-                                <div className="rm-tyre-wear-bar">
-                                  <div
-                                    className={`rm-tyre-wear-fill rm-tyre-wear-fill--${wearLevel}`}
-                                    style={{ width: `${d.tyreWear}%` }}
-                                  />
-                                </div>
-                                <span className={`rm-tyre-wear-pct rm-tyre-wear-pct--${wearLevel}`}>
-                                  {d.tyreWear}%
-                                </span>
-                              </div>
-                            </td>
-                            <td className="rm-timing-col-pit">
-                              {d.justPitted ? (
-                                <span className="rm-pit-pill rm-pit-pill--live">PIT</span>
-                              ) : (d.pitStops || 0) > 0 ? (
-                                <span className="rm-pit-pill">{d.pitStops}x</span>
-                              ) : (
-                                <span className="rm-muted-dash">-</span>
-                              )}
-                            </td>
-                          </>
-                        )}
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
+        <LiveTimingTower
+          drivers={liveRace.drivers}
+          timingView={timingView}
+          setTimingView={setTimingView}
+          managedTeam={managedTeam}
+        />
 
         {/* Column 2: Hero Track Stage & Bottom Telemetry Dock */}
         <div className="rm-lr-col-stage">
@@ -1308,118 +1081,13 @@ export default function LiveRaceControl({
             )}
 
             {/* Compact Tabbed Feed: Live Radio & Duel / Aktivitas Pit / Log Stewards */}
-            <div className="rm-card rm-live-feed-card">
-              <div className="rm-right-tabs" role="tablist" aria-label="Panel log race control">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={rightLogTab === 'radio'}
-                  onClick={() => setRightLogTab('radio')}
-                  className={`rm-right-tab-btn ${rightLogTab === 'radio' ? 'active' : ''}`}
-                >
-                  Live Radio &amp; Duel ({radioFeed.length})
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={rightLogTab === 'pit'}
-                  onClick={() => setRightLogTab('pit')}
-                  className={`rm-right-tab-btn ${rightLogTab === 'pit' ? 'active' : ''}`}
-                >
-                  Pit Lane ({pitStopHistory.length})
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={rightLogTab === 'stewards'}
-                  onClick={() => setRightLogTab('stewards')}
-                  className={`rm-right-tab-btn ${rightLogTab === 'stewards' ? 'active' : ''}`}
-                >
-                  Stewards ({liveRace.incidentHistory.length})
-                </button>
-              </div>
-
-              {rightLogTab === 'radio' && (
-                radioFeed.length === 0 ? (
-                  <div className="rm-track-clear-sub">Menunggu transmisi radio lintasan…</div>
-                ) : (
-                  <div className="rm-radio-feed">
-                    {radioFeed.slice(0, 16).map((entry) => {
-                      const itemMod =
-                        entry.category === 'DRAMA'
-                          ? 'rm-radio-item--drama'
-                          : entry.category === 'CRASH'
-                          ? 'rm-radio-item--crash'
-                          : entry.category === 'MECHANICAL'
-                          ? 'rm-radio-item--mech'
-                          : '';
-                      const tagCls =
-                        entry.category === 'OVERTAKE'
-                          ? 'rm-tag-success'
-                          : entry.category === 'CUACA' || entry.category === 'TEAM RADIO'
-                          ? 'rm-tag-info'
-                          : entry.category === 'SAFETY' || entry.category === 'CRASH'
-                          ? 'rm-tag-danger'
-                          : entry.category === 'DRAMA'
-                          ? 'rm-tag-purple'
-                          : 'rm-tag-warning';
-
-                      return (
-                        <div key={entry.id} className={`rm-radio-item ${itemMod}`.trim()}>
-                          <div className="rm-radio-item-head">
-                            <span className={`rm-tag ${tagCls}`}>{entry.category}</span>
-                            <span className="rm-news-week">Lap {entry.lap}</span>
-                          </div>
-                          <div className="rm-radio-item-text">{entry.text}</div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )
-              )}
-
-              {rightLogTab === 'pit' && (
-                pitStopHistory.length === 0 ? (
-                  <div className="rm-track-clear-sub">Belum ada mobil yang masuk pit stop.</div>
-                ) : (
-                  <div className="rm-pit-log">
-                    {pitStopHistory.slice(0, 12).map((pit) => (
-                      <div key={pit.id} className="rm-pit-log-row">
-                        <div className="rm-pit-log-left">
-                          <span className="rm-livery-bar" style={{ background: pit.teamColor }} />
-                          <div>
-                            <div className="rm-pit-log-driver">
-                              Lap {pit.lap}: {pit.driverName}
-                            </div>
-                            <div className="rm-pit-log-meta">
-                              {pit.fromTyre} → <strong>{pit.toTyre}</strong> • {pit.reason}
-                            </div>
-                          </div>
-                        </div>
-                        <span className="rm-pit-pill">+{pit.pitLossSec}s</span>
-                      </div>
-                    ))}
-                  </div>
-                )
-              )}
-
-              {rightLogTab === 'stewards' && (
-                liveRace.incidentHistory.length === 0 ? (
-                  <div className="rm-track-clear-sub">Belum ada putusan insiden di seri ini.</div>
-                ) : (
-                  <div className="rm-log-list">
-                    {liveRace.incidentHistory.map((item, idx) => (
-                      <div key={idx} className="rm-log-item">
-                        <div className="rm-log-item-title">
-                          Lap {item.lap}: {item.title}
-                        </div>
-                        <div className="rm-log-item-desc">{item.decisionLog}</div>
-                      </div>
-                    ))}
-                  </div>
-                )
-              )}
-            </div>
+            <LiveRaceFeedPanel
+              rightLogTab={rightLogTab}
+              setRightLogTab={setRightLogTab}
+              radioFeed={radioFeed}
+              pitStopHistory={pitStopHistory}
+              incidentHistory={liveRace.incidentHistory}
+            />
           </div>
         </div>
       </div>

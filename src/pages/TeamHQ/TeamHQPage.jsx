@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useShallow } from 'zustand/react/shallow';
 import { useRaceManagerStore } from '../../store/useRaceManagerStore.js';
 import Icon from '../../components/common/Icon.jsx';
@@ -13,8 +13,9 @@ import PoliticsGreyAreaTab from './components/PoliticsGreyAreaTab.jsx';
 import RdWorkbenchTab from './components/RdWorkbenchTab.jsx';
 import CarSetupCard from './components/CarSetupCard.jsx';
 import { formatCurrency, formatCompactCurrency } from '../../utils/formatters.js';
-import { getTeamPrincipalTeamState } from '../../store/slices/teamPrincipalSlice.js';
+import { getTeamPrincipalTeamState } from '../../domain/teamPrincipalState.js';
 import { downloadUpgradePoster } from '../../utils/upgradePosterGenerator.js';
+import { buildTeamHqTabs, normalizeTeamHqTab } from '../../components/layout/teamHqTabs.js';
 import {
   getTeamRdAllocationStatus,
   MAX_ACTIVE_TEAM_SPONSORS,
@@ -142,7 +143,14 @@ export default function TeamHQPage() {
     }))
   );
 
-  const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'rd' | 'finance'
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeTab = normalizeTeamHqTab(searchParams.get('tab'));
+  const setActiveTab = (tabId) => {
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.set('hq', 'team');
+    nextParams.set('tab', normalizeTeamHqTab(tabId));
+    setSearchParams(nextParams, { replace: true });
+  };
   const [feedback, setFeedback] = useState(null); // { ok, text }
   const [bailoutConfirmOpen, setBailoutConfirmOpen] = useState(false);
 
@@ -445,6 +453,14 @@ export default function TeamHQPage() {
             badge: null,
           },
         ].map((tab) => {
+      <div id="rm-thq-tabs-anchor" className="rm-thq-tabs" role="tablist" aria-label="Menu Markas Team Principal">
+        {buildTeamHqTabs({
+          teamSponsorCount,
+          maxSponsors: MAX_ACTIVE_TEAM_SPONSORS,
+          rdQueueCount: rdQueue.length,
+          rdMaxSlots: rdAlloc.maxConcurrentSlots,
+          pressPending,
+        }).map((tab) => {
           const isActive = activeTab === tab.id;
           return (
             <button

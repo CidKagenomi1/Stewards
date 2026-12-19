@@ -1286,7 +1286,7 @@ export function isOffSeasonRdWindow({
   currentRoundIndex = 0,
   calendar = [],
 } = {}) {
-  if (Boolean(seasonFinished)) return true;
+  if (seasonFinished) return true;
   const roundIdx = Number(currentRoundIndex ?? 0);
   const firstRoundCompleted = Boolean(calendar?.[0]?.completed);
   return roundIdx <= 0 && !firstRoundCompleted;

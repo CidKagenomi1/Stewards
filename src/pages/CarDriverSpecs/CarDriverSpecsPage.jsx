@@ -7,6 +7,7 @@ import TeamLogo from '../../components/common/TeamLogo.jsx';
 import DriverPeekTrigger from '../../components/common/DriverPeekTrigger.jsx';
 import DriverDetailModal from '../../components/common/DriverDetailModal.jsx';
 import OptionCardGroup from '../Regulations/components/OptionCardGroup.jsx';
+import OptionCardGroup from '../../components/common/OptionCardGroup.jsx';
 import { evaluateRegulationTelemetry } from '../../engine/regulationModifiers.js';
 import '../../styles/regulations.css';
 

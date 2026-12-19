@@ -1362,3 +1362,5 @@ export const INITIAL_NEWS_FEED = [
     content: 'Race Control HQ bersiap menyambut seri Grand Prix di Autodromo Nazionale Monza.'
   }
 ];
+// Compatibility re-export: domain seed data now lives in src/domain/seeds/initialWorldData.js
+export * from '../domain/seeds/initialWorldData.js';

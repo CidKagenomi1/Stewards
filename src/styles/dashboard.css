@@ -6307,8 +6307,8 @@
 /* ── R&D Workbench & Supply Market (UI Taste Polish) ── */
 .rm-rd-dept-strip {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 168px), 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
 }
 
 .rm-rd-dept-tab {
@@ -6317,12 +6317,19 @@
   border: 1px solid var(--clr-border-subtle);
   border-top: 2px solid var(--clr-border-subtle);
   border-radius: var(--rm-radius-sharp);
-  padding: 12px 13px;
+  padding: 10px 11px;
   cursor: pointer;
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 6px;
+  min-width: 0;
   transition: border-color 0.15s var(--ease-out), background-color 0.15s var(--ease-out), transform 0.15s var(--ease-out);
+}
+
+@media (max-width: 760px) {
+  .rm-rd-dept-strip {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+  }
 }
 
 .rm-rd-dept-tab:hover {
@@ -6534,6 +6541,86 @@
   border-top-color: var(--rm-red);
 }
 
+/* ── Two-Column Sticky R&D Workspace (Workbench Left, Telemetry/Stats Right) ── */
+.rm-rd-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 390px;
+  gap: 16px;
+  align-items: start;
+}
+
+.rm-rd-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.rm-rd-sidebar {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+@media (min-width: 1181px) {
+  .rm-rd-sidebar {
+    position: sticky;
+    top: 84px;
+    align-self: start;
+  }
+
+  .rm-rd-sidebar .rm-rd-apply-dock {
+    position: static;
+    margin-top: 0;
+  }
+}
+
+@media (max-width: 1180px) {
+  .rm-rd-workspace {
+    grid-template-columns: 1fr;
+  }
+}
+
+.rm-rd-phys-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.rm-rd-phys-grid .rm-rd-telemetry-cell:last-child {
+  grid-column: 1 / -1;
+}
+
+.rm-rd-pillar-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
+  gap: 6px;
+}
+
+.rm-rd-pillar-item {
+  background: var(--clr-bg-elevated);
+  border: 1px solid var(--clr-border-subtle);
+  border-radius: var(--rm-radius-sharp);
+  padding: 6px 9px;
+  font-size: 11px;
+  font-feature-settings: 'tnum' 1;
+}
+
+.rm-rd-pillar-label {
+  color: var(--clr-text-muted);
+  font-weight: 700;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.rm-rd-pillar-val {
+  font-weight: 800;
+  color: var(--clr-heading);
+  margin-top: 2px;
+}
+
 .rm-rd-market-sub-btn {
   text-align: left;
   background: var(--clr-bg-primary);
@@ -6574,6 +6661,216 @@
 .rm-rd-market-offer:hover {
   border-color: var(--clr-border-strong);
   border-top-color: rgba(225, 6, 0, 0.5);
+}
+
+/* ── R&D System Workbench & SECU Telemetry ── */
+.rm-rd-sys-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.rm-rd-sys-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+}
+
+@media (max-width: 640px) {
+  .rm-rd-sys-kpi-strip {
+    grid-template-columns: 1fr;
+  }
+}
+
+.rm-rd-sys-group {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 13px 14px;
+  background: rgba(15, 23, 42, 0.32);
+  border: 1px solid var(--clr-border-subtle);
+  border-radius: var(--rm-radius-sharp);
+}
+
+.rm-rd-sys-sliders {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rm-rd-sys-telemetry-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--clr-border-subtle);
+}
+
+.rm-rd-sys-group-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--clr-border-subtle);
+}
+
+.rm-rd-sys-group-title {
+  font-family: var(--font-heading);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--clr-heading);
+}
+
+.rm-rd-sys-group-sub {
+  font-size: 11px;
+  color: var(--clr-text-muted);
+}
+
+.rm-rd-sys-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 10px;
+}
+
+.rm-rd-sys-card {
+  background: var(--clr-bg-elevated);
+  border: 1px solid var(--clr-border-subtle);
+  border-radius: var(--rm-radius-sharp);
+  padding: 11px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.rm-rd-sys-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.rm-rd-sys-card-title {
+  font-family: var(--font-heading);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--clr-text-muted);
+}
+
+.rm-rd-sys-card-kpi {
+  font-size: 11px;
+  color: var(--clr-text-secondary);
+  font-feature-settings: 'tnum' 1;
+  margin-top: 2px;
+}
+
+.rm-rd-sys-mode-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rm-rd-sys-mode-row {
+  display: grid;
+  grid-template-columns: minmax(82px, auto) 1fr;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 9px;
+  background: var(--rm-carbon-deep);
+  border: 1px solid var(--clr-border-subtle);
+  border-left: 3px solid var(--clr-border-strong);
+  border-radius: var(--rm-radius-sharp);
+  font-size: 11px;
+  font-feature-settings: 'tnum' 1;
+}
+
+.rm-rd-sys-mode-row.is-push {
+  border-left-color: #ef4444;
+}
+
+.rm-rd-sys-mode-row.is-deploy {
+  border-left-color: #facc15;
+}
+
+.rm-rd-sys-mode-row.is-balance {
+  border-left-color: #38bdf8;
+}
+
+.rm-rd-sys-mode-row.is-save {
+  border-left-color: #4ade80;
+}
+
+.rm-rd-sys-mode-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px 12px;
+  color: var(--clr-text-secondary);
+}
+
+.rm-rd-sys-unit-tabs {
+  display: inline-flex;
+  border: 1px solid var(--clr-border-subtle);
+  border-radius: var(--rm-radius-sharp);
+  overflow: hidden;
+  background: var(--rm-carbon-deep);
+}
+
+.rm-rd-sys-unit-btn {
+  font-family: var(--font-heading);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 3px 8px;
+  border: none;
+  border-right: 1px solid var(--clr-border-subtle);
+  background: transparent;
+  color: var(--clr-text-muted);
+  cursor: pointer;
+  transition: background-color 0.15s var(--ease-out), color 0.15s var(--ease-out);
+}
+
+.rm-rd-sys-unit-btn:last-child {
+  border-right: none;
+}
+
+.rm-rd-sys-unit-btn:hover {
+  color: var(--clr-heading);
+}
+
+.rm-rd-sys-unit-btn:focus-visible {
+  outline: 2px solid var(--rm-red);
+  outline-offset: -2px;
+}
+
+.rm-rd-sys-unit-btn.is-active {
+  background: rgba(250, 204, 21, 0.16);
+  color: #facc15;
+}
+
+.rm-rd-sys-chart-legend {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  padding-top: 6px;
+  border-top: 1px solid var(--clr-border-subtle);
+  font-size: 10px;
+  color: var(--clr-text-muted);
+}
+
+.rm-rd-sys-legend-items {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
 }
 
 /* ── Aero POV Car Stage & Floating Front/Rear Wing Angle HUDs ── */

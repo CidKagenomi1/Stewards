@@ -15,7 +15,7 @@ import {
   RD_DETUNE_COST_PER_COMPONENT,
   RD_DETUNE_MAX_COST,
 } from '../../../engine/rdDesignEngine.js';
-import { getTeamPrincipalTeamState } from '../../../store/slices/teamPrincipalSlice.js';
+import { getTeamPrincipalTeamState } from '../../../domain/teamPrincipalState.js';
 import {
   TELEMETRY_SCOUT_COST,
   PROTEST_FOCUS_AREAS,
