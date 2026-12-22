@@ -44,6 +44,7 @@ import {
   hasPlayerWonConstructorChampionship,
   isRegulationPackageSafe,
   buildCustomTeam,
+  createNewGameCustomTeamEntry,
   applyPendingNextSeasonDesigns,
 } from '../../engine/teamPrincipalEngine.js';
 import {
@@ -1345,15 +1346,66 @@ export const createLeagueSlice = (set, get) => ({
 
   markCareerStarted: () => set({ hasStartedCareer: true }),
 
-  startNewGame: ({ role = 'race_control', teamId = null } = {}) => {
+  startNewGame: ({ role = 'race_control', teamId = null, customTeam = null } = {}) => {
     useRaceTimerStore.getState().resetLapElapsed();
 
     const baseTeams = structuredClone(INITIAL_TEAMS);
+    let freshFreeAgents = structuredClone(INITIAL_FREE_AGENTS);
+    let freshNewsFeed = structuredClone(INITIAL_NEWS_FEED);
+    let nextTeamPrincipalState = structuredClone(INITIAL_TEAM_PRINCIPAL_STATE);
     const activeCandidates = baseTeams.filter((t) => t.licenseActive);
     let nextManagedTeamId = null;
     let freshTeams = baseTeams;
 
-    if (role === 'team_principal') {
+    if (role === 'team_principal' && customTeam) {
+      const entry = createNewGameCustomTeamEntry({
+        baseTeams,
+        baseFreeAgents: freshFreeAgents,
+        customTeam,
+        ownerName: 'Commissioner Alif',
+        maxActiveGridTeams: MAX_ACTIVE_GRID_TEAMS,
+      });
+      if (!entry.ok) {
+        return { ok: false, reason: entry.reason };
+      }
+
+      nextManagedTeamId = entry.team.id;
+      freshTeams = [...baseTeams.map((t) => ({ ...t, isOwnedByPlayer: false })), entry.team];
+      freshFreeAgents = entry.remainingFreeAgents;
+
+      const teamCapitalTx = {
+        id: `tx_tp_capital_${Date.now()}`,
+        label: `Modal Awal Pendirian Tim (${entry.team.name})`,
+        amount: entry.initialBudget,
+        type: 'income',
+        week: 1,
+      };
+      nextTeamPrincipalState = appendTeamTransaction(
+        patchTeamPrincipalTeamState(nextTeamPrincipalState, entry.team.id, {
+          ...INITIAL_TEAM_SCOPE_STATE,
+        }),
+        entry.team.id,
+        teamCapitalTx
+      );
+
+      const driverSummary =
+        entry.activatedOnGrid && (entry.team.drivers || []).length > 0
+          ? ` Lineup perdana: ${entry.team.drivers.map((d) => d.name).join(' & ')}.`
+          : ' Tim masuk daftar cadangan karena grid penuh.';
+
+      freshNewsFeed = [
+        {
+          id: `news_found_team_${Date.now()}`,
+          week: 1,
+          headline: `TIM BARU RESMI BERDIRI: ${entry.team.name.toUpperCase()} MASUK PADDOCK (PRIVATEER)!`,
+          category: 'Teams',
+          content: `Commissioner Alif mendirikan tim baru ${entry.team.name} (${entry.team.country}) berstatus Privateer dengan modal operasional $${(
+            entry.initialBudget / 1_000_000
+          ).toFixed(0)}M.${driverSummary}`,
+        },
+        ...freshNewsFeed,
+      ];
+    } else if (role === 'team_principal') {
       const selectedTeam =
         activeCandidates.find((t) => t.id === teamId) ||
         baseTeams.find((t) => t.id === teamId) ||
@@ -1406,17 +1458,17 @@ export const createLeagueSlice = (set, get) => ({
       circuits: worldCircuitsData,
       characteristics: structuredClone(INITIAL_CHARACTERISTICS),
       teams: freshTeams,
-      freeAgents: structuredClone(INITIAL_FREE_AGENTS),
+      freeAgents: freshFreeAgents,
       transferHistory: [],
       seasonCivilWars: {},
       issues: structuredClone(INITIAL_ISSUES),
-      newsFeed: structuredClone(INITIAL_NEWS_FEED),
+      newsFeed: freshNewsFeed,
       selectedCircuitId: firstCircuitId,
       raceSetup: freshRaceSetup,
       liveRace: structuredClone(INITIAL_LIVE_RACE),
       weekendState: structuredClone(INITIAL_WEEKEND_STATE),
       managedTeamId: nextManagedTeamId,
-      teamPrincipalState: structuredClone(INITIAL_TEAM_PRINCIPAL_STATE),
+      teamPrincipalState: nextTeamPrincipalState,
     });
 
     return { ok: true, role, managedTeamId: nextManagedTeamId };

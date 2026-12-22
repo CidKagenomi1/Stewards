@@ -1,6 +1,7 @@
 import { evaluateRegulationTelemetry } from './regulationModifiers.js';
 import { clampSuspicion, getIntegrityModifiers } from './governanceEngine.js';
 import { getPersonalityEffects } from './driverPersonalityEngine.js';
+import { ensureTeamHasTwoDrivers } from './driverMarketEngine.js';
 import {
   GREY_AREA_HARDWARE_CATALOG,
   GREY_AREA_DETECTION_LAYERS,
@@ -341,6 +342,63 @@ export function buildCustomTeam({
     initialBudget,
     totalCost,
     budgetTier: tierCfg.id,
+  };
+}
+
+/**
+ * Create a new player-owned Privateer team entry for New Game career start.
+ * Validates uniqueness, builds the team with existing custom team rules,
+ * and signs two starting drivers from the free agent pool when grid slots allow.
+ */
+export function createNewGameCustomTeamEntry({
+  baseTeams = [],
+  baseFreeAgents = [],
+  customTeam = null,
+  ownerName = 'Commissioner Alif',
+  maxActiveGridTeams = 12,
+} = {}) {
+  const cleanName = typeof customTeam?.name === 'string' ? customTeam.name.trim() : '';
+  if (!cleanName) {
+    return { ok: false, reason: 'Nama tim harus 2–36 karakter.' };
+  }
+
+  const duplicate = (baseTeams || []).some(
+    (t) => t && String(t.name || '').trim().toLowerCase() === cleanName.toLowerCase()
+  );
+  if (duplicate) {
+    return { ok: false, reason: `Nama tim "${cleanName}" sudah terdaftar di liga.` };
+  }
+
+  const activeCount = (baseTeams || []).filter((t) => t && t.licenseActive).length;
+  const canActivate = activeCount < maxActiveGridTeams;
+
+  const built = buildCustomTeam({
+    name: cleanName,
+    country: customTeam?.country,
+    color: customTeam?.color,
+    budgetTier: customTeam?.budgetTier,
+    ownerName,
+    licenseActive: canActivate,
+    currentRace: 0,
+  });
+  if (!built.ok) return built;
+
+  let finalTeam = built.team;
+  let remainingFreeAgents = Array.isArray(baseFreeAgents) ? baseFreeAgents : [];
+
+  if (canActivate) {
+    const signedRes = ensureTeamHasTwoDrivers(finalTeam, remainingFreeAgents);
+    finalTeam = signedRes.updatedTeam;
+    remainingFreeAgents = signedRes.remainingFreeAgents;
+  }
+
+  return {
+    ok: true,
+    team: finalTeam,
+    remainingFreeAgents,
+    initialBudget: built.initialBudget,
+    budgetTier: built.budgetTier,
+    activatedOnGrid: canActivate,
   };
 }
 

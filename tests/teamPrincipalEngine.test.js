@@ -39,6 +39,7 @@ import {
   CUSTOM_TEAM_FOUNDING_FEE,
   CUSTOM_TEAM_BUDGET_TIERS,
   buildCustomTeam,
+  createNewGameCustomTeamEntry,
   FACTORY_UPGRADE_COST,
   FACTORY_UPGRADE_VALUATION_BONUS,
   evaluateFactoryUpgradeEligibility,
@@ -49,7 +50,16 @@ import {
   getManufacturerPartOffer,
   getCustomerPartsCatalog,
 } from '../src/engine/teamPrincipalEngine.js';
-import { INITIAL_TEAMS, INITIAL_REGULATIONS, INITIAL_CHARACTERISTICS } from '../src/store/initialState.js';
+import {
+  CUSTOM_TEAM_NAME_POOL,
+  pickRandomUnusedTeamName,
+} from '../src/domain/customTeamPresets.js';
+import {
+  INITIAL_TEAMS,
+  INITIAL_FREE_AGENTS,
+  INITIAL_REGULATIONS,
+  INITIAL_CHARACTERISTICS,
+} from '../src/store/initialState.js';
 
 const mockTeam = {
   id: 'team_test',
@@ -1034,6 +1044,62 @@ describe('teamPrincipalEngine', () => {
         ],
       }),
       true
+    );
+  });
+
+  it('pickRandomUnusedTeamName avoids existing team names and current name', () => {
+    const existingTeams = CUSTOM_TEAM_NAME_POOL.slice(0, CUSTOM_TEAM_NAME_POOL.length - 1).map(
+      (name, idx) => ({ id: `t_${idx}`, name })
+    );
+    const remainingName = CUSTOM_TEAM_NAME_POOL[CUSTOM_TEAM_NAME_POOL.length - 1];
+    assert.equal(pickRandomUnusedTeamName(existingTeams), remainingName);
+
+    const fallback = pickRandomUnusedTeamName(existingTeams, remainingName);
+    assert.ok(fallback.startsWith('Motorsport Entry '));
+    assert.notEqual(fallback, remainingName);
+  });
+
+  it('createNewGameCustomTeamEntry validates duplicates and signs 2 free agents for a new active Privateer team', () => {
+    const baseTeams = structuredClone(INITIAL_TEAMS);
+    const baseFreeAgents = structuredClone(INITIAL_FREE_AGENTS);
+
+    const dup = createNewGameCustomTeamEntry({
+      baseTeams,
+      baseFreeAgents,
+      customTeam: { name: baseTeams[0].name.toLowerCase(), country: 'Indonesia' },
+    });
+    assert.equal(dup.ok, false);
+
+    const res = createNewGameCustomTeamEntry({
+      baseTeams,
+      baseFreeAgents,
+      customTeam: {
+        name: 'Nusantara GP',
+        country: 'Indonesia',
+        color: '#10b981',
+        budgetTier: 'ambitious',
+      },
+      ownerName: 'Commissioner Alif',
+      maxActiveGridTeams: 12,
+    });
+
+    assert.equal(res.ok, true);
+    assert.equal(res.activatedOnGrid, true);
+    assert.equal(res.team.name, 'Nusantara GP');
+    assert.equal(res.team.tier, 'Privateer');
+    assert.equal(res.team.color, '#10B981');
+    assert.equal(res.team.isOwnedByPlayer, true);
+    assert.equal(res.team.isCustomTeam, true);
+    assert.equal(res.team.licenseActive, true);
+    assert.ok(res.team.carDesign && typeof res.team.carDesign === 'object');
+    assert.equal(res.team.budget, CUSTOM_TEAM_BUDGET_TIERS.ambitious.initialBudget);
+    assert.equal(res.team.drivers.length, 2);
+    assert.equal(res.remainingFreeAgents.length, baseFreeAgents.length - 2);
+
+    const signedIds = new Set(res.team.drivers.map((d) => d.id));
+    assert.equal(
+      res.remainingFreeAgents.some((fa) => signedIds.has(fa.id)),
+      false
     );
   });
 });
