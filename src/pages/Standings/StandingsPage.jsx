@@ -13,7 +13,7 @@ const TABS = [
   { id: 'calendar', label: 'Kalender & Riwayat Musim', icon: 'calendar' },
 ];
 
-export default function StandingsPage() {
+export default function StandingsPage({ embedded = false } = {}) {
   const {
     leagueName,
     season,
@@ -136,8 +136,10 @@ export default function StandingsPage() {
   return (
     <div className="animate-fadeIn">
       {/* Page Header */}
-      <div className="rm-page-header">
+      {!embedded && (
+        <div className="rm-page-header">
         <div>
+          <div className="rm-page-eyebrow">Race Control · Klasemen</div>
           <h1 className="rm-page-title">
             <Icon name="trophy" size={22} className="rm-text-yellow" />
             <span>KLASEMEN &amp; KALENDER MUSIM {season}</span>
@@ -152,12 +154,13 @@ export default function StandingsPage() {
               ? `Musim ${season} Selesai (${completedRounds}/${totalRounds})`
               : `Seri ${completedRounds}/${totalRounds} Selesai`}
           </span>
-          <Link to="/" className="rm-btn rm-btn-outline">
+          <Link to="/hq?hq=race" className="rm-btn rm-btn-outline">
             <Icon name="race-control" size={14} />
             <span>Ke Race Control HQ</span>
           </Link>
         </div>
       </div>
+      )}
 
       {/* Season Progress Bar */}
       <div className="rm-card rm-season-progress-card">
@@ -750,7 +753,7 @@ export default function StandingsPage() {
                       <div className="rm-calendar-upcoming-foot">
                         <span>{isCurrent ? 'Siap digelar dari Race Control HQ' : 'Menunggu seri sebelumnya'}</span>
                         {isCurrent && (
-                          <Link to="/" className="rm-inline-link">
+                          <Link to="/hq" className="rm-inline-link">
                             <span>Buka HQ</span>
                             <Icon name="arrow-right" size={12} />
                           </Link>

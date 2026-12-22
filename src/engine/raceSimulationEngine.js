@@ -8,6 +8,7 @@ import {
   computeEffectiveDriverStats,
   rollDriverMicroIncident,
 } from './driverDynamicsEngine.js';
+import { computeTeamGreyAreaRaceProfile } from './greyAreaEngine.js';
 
 export const MIN_TEAM_HOLD_RACES = 3;
 
@@ -401,6 +402,7 @@ export function simulateRaceLap({
   sessionMode = 'season',
   managedTeamId = null,
   teamOrder = 'free',
+  circuit = null,
   rng = Math.random,
 }) {
   const pitWallCaps = getRegulationPitWallCapabilities(regulations);
@@ -542,7 +544,10 @@ export function simulateRaceLap({
 
   const pitEvents = [];
   const mechanicalDnfs = [];
+  const heavyCrashes = [];
   const punctureEvents = [];
+  const deployUsageByTeam = {};
+  const lowRpmExposureByTeam = {};
   const mechReasons = [
     'Engine Blowout',
     'Hydraulics Failure',
@@ -607,20 +612,89 @@ export function simulateRaceLap({
       ? 0.85
       : 1.0;
 
+    const gaTeamSnap = d.designModifiers?.greyArea?.teamSnapshot || null;
+    const deployActiveThisLap =
+      (d.ersMode === 'deploy' && (d.ersCharge ?? 80) >= 10) ||
+      paceMode === 'push' ||
+      Boolean(d.p2pActive);
+    const gaProfile = gaTeamSnap
+      ? computeTeamGreyAreaRaceProfile(gaTeamSnap, {
+          circuit,
+          circuitProfile: d.designModifiers?.greyArea?.circuitProfile,
+          trackCondition,
+          tyreWear: d.tyreWear,
+          isLap1: lap === 1,
+          deployActive: deployActiveThisLap,
+          paceMode,
+          safetyCarActive: isNeutralized,
+          driverSkill: effStats.effectiveSkill,
+        })
+      : null;
+
+    if (gaProfile && d.teamId) {
+      if (deployActiveThisLap && isGreen && gaProfile.engagedParts.some((p) => p.id === 'ga_super_capacitor')) {
+        deployUsageByTeam[d.teamId] = (deployUsageByTeam[d.teamId] || 0) + 1;
+      }
+      if (gaProfile.lowRpmSignatureExposed) {
+        lowRpmExposureByTeam[d.teamId] = (lowRpmExposureByTeam[d.teamId] || 0) + 1;
+      }
+    }
+
+    const lengthScale = totalLaps > 20 ? Math.min(1, 20 / Math.max(15, totalLaps)) : 1;
+    const modeScale = sessionMode === 'test' ? 0.6 : 1;
+
+    if (isGreen && gaProfile && gaProfile.heavyCrashProbDelta > 0 && runningCount > minRunningForHazard) {
+      const gaCrashProb = gaProfile.heavyCrashProbDelta * lengthScale * modeScale;
+      if (rng() < gaCrashProb) {
+        runningCount -= 1;
+        const primaryCrash =
+          gaProfile.crashReasons.reduce(
+            (best, cur) => (!best || cur.weight > best.weight ? cur : best),
+            null
+          )?.reason || 'Grey Area Heavy Crash';
+        heavyCrashes.push({
+          driverId: d.id,
+          driverName: d.name,
+          teamId: d.teamId,
+          teamName: d.teamName,
+          teamColor: d.teamColor,
+          position: d.position,
+          reason: primaryCrash,
+          lap,
+        });
+        nextDebrisPct = clamp(nextDebrisPct + 35, 0, 100);
+        nextHazardLevel = debrisPctToHazardLevel(nextDebrisPct);
+        return {
+          ...d,
+          dnf: true,
+          dnfReason: primaryCrash,
+          dnfLap: lap,
+          justPitted: false,
+        };
+      }
+    }
+
     if (runningCount > minRunningForMechDnf && safetyCar !== 'Safety Car') {
-      const lengthScale = totalLaps > 20 ? Math.min(1, 20 / Math.max(15, totalLaps)) : 1;
-      const modeScale = sessionMode === 'test' ? 0.6 : 1;
-      const dnfProb =
+      const baseDnfProb =
         (mods.mechanicalDnfChance ?? 0.008) *
         (1 - (d.reliability || 85) / 115) *
         lengthScale *
         modeScale *
         paceMechMult *
         (d.designModifiers?.mechDnfMult ?? 1);
+      const gaMechBonus = gaProfile ? gaProfile.mechDnfProbDelta * lengthScale * modeScale : 0;
+      const dnfProb = baseDnfProb + gaMechBonus;
       const mechRoll = rng();
       if (mechRoll < dnfProb) {
         runningCount -= 1;
-        const reason = mechReasons[Math.floor(rng() * mechReasons.length)] || 'Mechanical Failure';
+        const gaTopDnf =
+          gaProfile && gaProfile.dnfReasons.length > 0 && mechRoll >= baseDnfProb
+            ? gaProfile.dnfReasons.reduce(
+                (best, cur) => (!best || cur.weight > best.weight ? cur : best),
+                null
+              )?.reason
+            : null;
+        const reason = gaTopDnf || mechReasons[Math.floor(rng() * mechReasons.length)] || 'Mechanical Failure';
         mechanicalDnfs.push({
           driverId: d.id,
           driverName: d.name,
@@ -694,7 +768,8 @@ export function simulateRaceLap({
         (mods.tyreWearMultiplier ?? 1) *
         traitWearMult *
         paceWearMult *
-        (d.designModifiers?.tyreWearMult ?? 1);
+        (d.designModifiers?.tyreWearMult ?? 1) *
+        (gaProfile?.tyreWearMult ?? 1);
       newWear = Math.max(12, Math.round(d.tyreWear - wearLoss));
 
       // Sudden puncture risk if running critically worn tyres or heavy track debris in green conditions
@@ -804,6 +879,10 @@ export function simulateRaceLap({
     const p2pDeltaSec =
       pitWallCaps.pushToPassEnabled && d.p2pActive && isGreen ? -0.65 : 0;
 
+    const gaPaceDeltaSec = gaProfile
+      ? gaProfile.lapTimeDeltaSec + (lap === 1 ? gaProfile.lap1StartPenaltySec : 0)
+      : 0;
+
     const rawGreenLap =
       (baseLapDuration || 74) * (mods.lapPaceMultiplier ?? 1) +
       skillCarOffset +
@@ -815,6 +894,7 @@ export function simulateRaceLap({
       duelTraitDeltaSec +
       ersDeltaSec +
       p2pDeltaSec +
+      gaPaceDeltaSec +
       microIncidentSec +
       varianceSec;
 
@@ -969,6 +1049,7 @@ export function simulateRaceLap({
     drivers: [...rankedRunning, ...dnfs],
     pitEvents,
     mechanicalDnfs,
+    heavyCrashes,
     punctureEvents,
     hazardEvent,
     nextHazardLevel,
@@ -980,6 +1061,11 @@ export function simulateRaceLap({
     integrityDelta,
     overtakeCount,
     swappedDrivers,
+    greyAreaLapTelemetry: {
+      deployUsageByTeam,
+      lowRpmExposureByTeam,
+      safetyCarLap: isNeutralized ? 1 : 0,
+    },
   };
 }
 
@@ -1176,13 +1262,22 @@ export function simulateQualifyingSession({
     const carScore = rawCar + (avgCarScore - rawCar) * (effectiveMods.bopCompression ?? 0);
 
     (team.drivers || []).forEach((driver) => {
+      const gaQualiDelta =
+        Array.isArray(team.installedGreyAreaParts) && team.installedGreyAreaParts.length > 0
+          ? computeTeamGreyAreaRaceProfile(team, {
+              circuit,
+              trackCondition,
+              isQuali: true,
+              driverSkill: driver.skill ?? 80,
+            }).qualiDeltaSec
+          : 0;
       const { timeSec, paceScore } = computeQualifyingLapSec({
         driver,
         carScore,
         mods: effectiveMods,
         trackCondition,
         baseLapSec,
-        segmentOffset: 0.45,
+        segmentOffset: 0.45 + gaQualiDelta,
       });
       q1Entries.push({
         driverId: driver.id,
@@ -1194,6 +1289,7 @@ export function simulateQualifyingSession({
         teamColor: team.color,
         carScore,
         paceScore,
+        gaQualiDelta,
         q1TimeSec: timeSec,
         q2TimeSec: null,
         q3TimeSec: null,
@@ -1219,7 +1315,7 @@ export function simulateQualifyingSession({
       mods: effectiveMods,
       trackCondition,
       baseLapSec,
-      segmentOffset: 0.15,
+      segmentOffset: 0.15 + (entry.gaQualiDelta || 0),
     });
     return {
       ...entry,
@@ -1241,7 +1337,7 @@ export function simulateQualifyingSession({
       mods: effectiveMods,
       trackCondition,
       baseLapSec,
-      segmentOffset: -0.2,
+      segmentOffset: -0.2 + (entry.gaQualiDelta || 0),
     });
     return {
       ...entry,

@@ -1,15 +1,21 @@
 export const TEAM_HQ_TAB_IDS = [
   'overview',
-  'drivers',
+  'contracts',
+  'laboratory',
   'academy',
-  'sponsors',
-  'rd',
   'politics',
   'finance',
 ];
 
 export function normalizeTeamHqTab(tabId) {
+  if (tabId === 'drivers' || tabId === 'sponsors') return 'contracts';
+  if (tabId === 'rd') return 'laboratory';
   return TEAM_HQ_TAB_IDS.includes(tabId) ? tabId : 'overview';
+}
+
+export function normalizeContractsSubTab(subTab, rawTab) {
+  if (subTab === 'sponsors' || rawTab === 'sponsors') return 'sponsors';
+  return 'drivers';
 }
 
 export function buildTeamHqTabs({
@@ -25,51 +31,58 @@ export function buildTeamHqTabs({
     {
       id: 'overview',
       icon: 'shield',
-      label: 'Overview & Integritas',
+      label: 'Overview',
       shortLabel: 'Overview',
       badge: null,
+      to: '/hq?hq=team&tab=overview',
     },
     {
-      id: 'drivers',
-      icon: 'teams',
-      label: 'Pembalap & Kontrak',
-      shortLabel: 'Pembalap',
+      id: 'standings-specs',
+      icon: 'trophy',
+      label: 'Klasemen & Spek',
+      shortLabel: 'Klasemen & Spek',
       badge: null,
+      to: '/tp/standings-specs',
+    },
+    {
+      id: 'contracts',
+      icon: 'teams',
+      label: 'Kontrak & Sponsor',
+      shortLabel: 'Kontrak',
+      badge: `${teamSponsorCount}/${maxSponsors}`,
+      to: '/hq?hq=team&tab=contracts',
+    },
+    {
+      id: 'laboratory',
+      icon: 'car',
+      label: 'Laboratory',
+      shortLabel: 'Laboratory',
+      badge: `${rdQueueCount}/${rdMaxSlots}`,
+      to: '/hq?hq=team&tab=laboratory',
     },
     {
       id: 'academy',
       icon: 'user',
-      label: 'Akademi Tim',
-      shortLabel: 'Akademi',
+      label: 'Academy',
+      shortLabel: 'Academy',
       badge: `${academyDriverCount}/${academyMaxSlots}`,
-    },
-    {
-      id: 'sponsors',
-      icon: 'dollar',
-      label: 'Sponsor Tim',
-      shortLabel: 'Sponsor',
-      badge: `${teamSponsorCount}/${maxSponsors}`,
-    },
-    {
-      id: 'rd',
-      icon: 'car',
-      label: 'Pengembangan R&D',
-      shortLabel: 'R&D',
-      badge: `${rdQueueCount}/${rdMaxSlots}`,
+      to: '/hq?hq=team&tab=academy',
     },
     {
       id: 'politics',
       icon: 'scrutineering',
-      label: 'Politik & Kepatuhan',
+      label: 'Politik',
       shortLabel: 'Politik',
       badge: pressPending ? '!' : null,
+      to: '/hq?hq=team&tab=politics',
     },
     {
       id: 'finance',
       icon: 'finance',
-      label: 'Kas & Mutasi Tim',
-      shortLabel: 'Kas Tim',
+      label: 'Finance',
+      shortLabel: 'Finance',
       badge: null,
+      to: '/hq?hq=team&tab=finance',
     },
   ];
 }

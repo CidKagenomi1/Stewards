@@ -1,37 +1,29 @@
-import React, { useEffect, useState } from 'react';
-import { NavLink, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Link, NavLink, useLocation, useSearchParams } from 'react-router-dom';
 import { useShallow } from 'zustand/react/shallow';
 import { useRaceManagerStore } from '../../store/useRaceManagerStore.js';
 import RMLogo from '../common/RMLogo.jsx';
 import Icon from '../common/Icon.jsx';
+import TeamLogo from '../common/TeamLogo.jsx';
 import { formatCurrency, formatCompactCurrency } from '../../utils/formatters.js';
 import { getTeamPrincipalTeamState } from '../../domain/teamPrincipalState.js';
 import {
+  ALL_RD_DEPARTMENTS,
+  MAX_PERFORMANCE_STAT,
   getTeamRdAllocationStatus,
   MAX_ACTIVE_TEAM_SPONSORS,
 } from '../../engine/teamPrincipalEngine.js';
+import {
+  ensureTeamCarDesign,
+  evaluateCarDesign,
+  isEngineRdAllowedByRegulations,
+} from '../../engine/rdDesignEngine.js';
 import { buildTeamHqTabs, normalizeTeamHqTab } from './teamHqTabs.js';
 
-export default function Navbar({ isTpScrolled = false }) {
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+function useNavData() {
   const location = useLocation();
-  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const {
-    funds,
-    reputation,
-    issues,
-    isRacing,
-    lap,
-    totalLaps,
-    teams,
-    regulations,
-    season,
-    teamPrincipalState,
-    managedTeam,
-    boardConfidence,
-    rdQueueCount,
-  } = useRaceManagerStore(
+  const store = useRaceManagerStore(
     useShallow((state) => ({
       funds: state.funds,
       reputation: state.reputation,
@@ -43,6 +35,8 @@ export default function Navbar({ isTpScrolled = false }) {
       regulations: state.regulations || {},
       season: state.season || 1,
       teamPrincipalState: state.teamPrincipalState || {},
+      constructorStandings: state.constructorStandings || [],
+      setManagedTeam: state.setManagedTeam,
       managedTeam:
         (state.teams || []).find(
           (t) => t.id === state.managedTeamId && t.isOwnedByPlayer
@@ -56,67 +50,379 @@ export default function Navbar({ isTpScrolled = false }) {
     }))
   );
 
-  const isTeamPrincipal = Boolean(managedTeam);
+  const isTeamPrincipal = Boolean(store.managedTeam);
   const teamScope = isTeamPrincipal
-    ? getTeamPrincipalTeamState(teamPrincipalState, managedTeam.id)
+    ? getTeamPrincipalTeamState(store.teamPrincipalState, store.managedTeam.id)
     : null;
   const rdAlloc = isTeamPrincipal
-    ? getTeamRdAllocationStatus(managedTeam, regulations, teams, season, teamScope)
+    ? getTeamRdAllocationStatus(store.managedTeam, store.regulations, store.teams, store.season, teamScope)
     : { maxConcurrentSlots: 1 };
   const teamSponsorCount = isTeamPrincipal
-    ? (teamPrincipalState.activeSponsors || []).filter((s) => s.teamId === managedTeam.id).length
+    ? (store.teamPrincipalState.activeSponsors || []).filter((s) => s.teamId === store.managedTeam.id).length
     : 0;
   const lastRaceSummary = teamScope?.lastRaceSummary || null;
   const pressPending = Boolean(
     lastRaceSummary && (teamScope?.lastPressRound || 0) < lastRaceSummary.round
   );
-  const teamHqTabs = buildTeamHqTabs({
-    academyDriverCount: (managedTeam?.academy?.drivers || []).length,
-    academyMaxSlots: managedTeam?.academy?.maxSlots || 3,
+  const activeIssuesCount = store.issues.filter((i) => i.status === 'investigating').length;
+  const activeTeamHqTab = normalizeTeamHqTab(searchParams.get('tab'));
+  const ownedTeams = store.teams.filter((t) => t.isOwnedByPlayer);
+  const standingIdx = isTeamPrincipal
+    ? store.constructorStandings.findIndex((c) => c.teamId === store.managedTeam.id)
+    : -1;
+  const standingEntry = standingIdx >= 0 ? store.constructorStandings[standingIdx] : null;
+  const standingLabel =
+    standingIdx >= 0 ? `P${standingIdx + 1} (${standingEntry?.points ?? 0} pts)` : 'Cadangan';
+  const suspendedRaces = store.teamPrincipalState?.raceControlSuspendedRaces ?? 0;
+
+  const tpItems = buildTeamHqTabs({
+    academyDriverCount: (store.managedTeam?.academy?.drivers || []).length,
+    academyMaxSlots: store.managedTeam?.academy?.maxSlots || 3,
     teamSponsorCount,
     maxSponsors: MAX_ACTIVE_TEAM_SPONSORS,
-    rdQueueCount,
+    rdQueueCount: store.rdQueueCount,
     rdMaxSlots: rdAlloc.maxConcurrentSlots,
     pressPending,
-  });
-  const hqParam = searchParams.get('hq');
-  const isOnTeamHq =
-    location.pathname === '/' &&
-    (hqParam === 'team' || (hqParam !== 'race' && isTeamPrincipal));
-  const activeTeamHqTab = normalizeTeamHqTab(searchParams.get('tab'));
+  }).map((tab) => ({
+    key: tab.id,
+    to: tab.to,
+    label: tab.label,
+    shortLabel: tab.shortLabel,
+    iconName: tab.icon,
+    badge: tab.badge,
+    tier: ['overview', 'standings-specs', 'contracts', 'laboratory'].includes(tab.id)
+      ? 'primary'
+      : 'secondary',
+    isActive:
+      tab.id === 'standings-specs'
+        ? location.pathname === '/tp/standings-specs'
+        : location.pathname === '/hq' && activeTeamHqTab === tab.id,
+  }));
 
-  const handleSelectTeamHqTab = (tabId) => {
-    const normalized = normalizeTeamHqTab(tabId);
-    if (isOnTeamHq) {
-      const nextParams = new URLSearchParams(searchParams);
-      nextParams.set('hq', 'team');
-      nextParams.set('tab', normalized);
-      setSearchParams(nextParams, { replace: true });
-      const anchor = document.getElementById('rm-thq-tabs-anchor');
-      if (anchor) {
-        const topOffset = anchor.getBoundingClientRect().top + window.scrollY - 88;
-        if (window.scrollY > topOffset + 40) {
-          window.scrollTo({ top: Math.max(130, topOffset), behavior: 'smooth' });
-        }
-      }
-      return;
-    }
-    navigate(`/?hq=team&tab=${normalized}`);
+  const rcItems = [
+    {
+      key: 'race-week',
+      to: '/hq?hq=race',
+      label: 'Race Week',
+      shortLabel: store.isRacing ? 'Live GP' : 'Race Week',
+      iconName: 'race-control',
+      badge: null,
+      tier: 'primary',
+      isActive: location.pathname === '/hq',
+    },
+    {
+      key: 'standings',
+      to: '/standings',
+      label: 'Klasemen',
+      shortLabel: 'Klasemen',
+      iconName: 'trophy',
+      badge: null,
+      tier: 'primary',
+      isActive: location.pathname === '/standings',
+    },
+    {
+      key: 'circuits',
+      to: '/circuits',
+      label: 'Sirkuit',
+      shortLabel: 'Sirkuit',
+      iconName: 'globe',
+      badge: null,
+      tier: 'primary',
+      isActive: location.pathname === '/circuits',
+    },
+    {
+      key: 'regulations',
+      to: '/regulations',
+      label: 'Regulasi',
+      shortLabel: 'Regulasi',
+      iconName: 'book',
+      badge: null,
+      tier: 'primary',
+      isActive: location.pathname === '/regulations',
+    },
+    {
+      key: 'specs',
+      to: '/car-driver-specs',
+      label: 'Spek',
+      shortLabel: 'Spek',
+      iconName: 'car',
+      badge: null,
+      tier: 'primary',
+      isActive: location.pathname === '/car-driver-specs',
+    },
+    {
+      key: 'teams',
+      to: '/teams',
+      label: 'Tim & Bursa',
+      shortLabel: 'Tim',
+      iconName: 'teams',
+      badge: null,
+      tier: 'secondary',
+      isActive: location.pathname === '/teams',
+    },
+    {
+      key: 'investigations',
+      to: '/investigations',
+      label: 'Scrutineering',
+      shortLabel: 'Sidang',
+      iconName: 'scrutineering',
+      badge: activeIssuesCount > 0 ? activeIssuesCount : null,
+      tier: 'secondary',
+      isActive: location.pathname === '/investigations',
+    },
+    {
+      key: 'finance',
+      to: '/finance',
+      label: 'Finansial',
+      shortLabel: 'Finansial',
+      iconName: 'finance',
+      badge: null,
+      tier: 'secondary',
+      isActive: location.pathname === '/finance',
+    },
+  ];
+
+  const navItems = isTeamPrincipal ? tpItems : rcItems;
+  const primaryItems = navItems.filter((item) => item.tier === 'primary');
+  const secondaryItems = navItems.filter((item) => item.tier === 'secondary');
+
+  return {
+    ...store,
+    location,
+    searchParams,
+    setSearchParams,
+    activeTeamHqTab,
+    isTeamPrincipal,
+    ownedTeams,
+    standingLabel,
+    suspendedRaces,
+    activeIssuesCount,
+    navItems,
+    primaryItems,
+    secondaryItems,
   };
+}
+
+/**
+ * Stacked vertical broadcast menu (matching Main Menu hierarchy) rendered beside page content on desktop.
+ */
+export function SidebarMenu() {
+  const {
+    location,
+    isTeamPrincipal,
+    managedTeam,
+    ownedTeams,
+    standingLabel,
+    suspendedRaces,
+    setManagedTeam,
+    primaryItems,
+    secondaryItems,
+  } = useNavData();
+
+  return (
+    <aside
+      className="rm-side-menu"
+      aria-label={isTeamPrincipal ? 'Menu Team Principal' : 'Menu Race Control'}
+    >
+      <div className="rm-side-menu-top">
+        {isTeamPrincipal && managedTeam ? (
+          <div
+            className="rm-side-team-crest"
+            style={{ '--side-team-accent': managedTeam.color || 'var(--rm-red)' }}
+          >
+            <div className="rm-side-team-row">
+              <TeamLogo
+                teamId={managedTeam.id}
+                teamName={managedTeam.name}
+                color={managedTeam.color}
+                size={34}
+              />
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <div className="rm-side-team-name">{managedTeam.name}</div>
+                <div className="rm-side-team-sub">
+                  Tier {managedTeam.tier} · {standingLabel}
+                </div>
+              </div>
+            </div>
+            {suspendedRaces > 0 && (
+              <span className="rm-side-team-alert">
+                RC dibekukan ({suspendedRaces} seri)
+              </span>
+            )}
+            {ownedTeams.length > 1 && (
+              <select
+                className="rm-input rm-side-team-select"
+                aria-label="Pilih tim yang dikelola"
+                value={managedTeam.id}
+                onChange={(e) => setManagedTeam(e.target.value)}
+              >
+                {ownedTeams.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+        ) : (
+          <div className="rm-side-menu-eyebrow">Race Control</div>
+        )}
+
+        <nav className="rm-side-menu-group" aria-label="Menu Utama">
+          {primaryItems.map((item) => (
+            <Link
+              key={item.key}
+              to={item.to}
+              className={`rm-side-item-primary ${item.isActive ? 'active' : ''}`}
+              title={item.label}
+            >
+              <span className="rm-side-item-dot" aria-hidden="true" />
+              <span className="rm-side-item-label">{item.label}</span>
+              {item.badge !== null && <span className="rm-side-item-badge">{item.badge}</span>}
+            </Link>
+          ))}
+        </nav>
+
+        <div className="rm-side-menu-divider" aria-hidden="true" />
+
+        <nav className="rm-side-menu-group rm-side-menu-group--secondary" aria-label="Menu Sekunder">
+          {secondaryItems.map((item) => (
+            <Link
+              key={item.key}
+              to={item.to}
+              className={`rm-side-item-secondary ${item.isActive ? 'active' : ''}`}
+              title={item.label}
+            >
+              <span className="rm-side-item-dot" aria-hidden="true" />
+              <span className="rm-side-item-label">{item.label}</span>
+              {item.badge !== null && <span className="rm-side-item-badge">{item.badge}</span>}
+            </Link>
+          ))}
+        </nav>
+      </div>
+
+      <div className="rm-side-menu-footer" aria-label="Utilitas">
+        <Link
+          to="/settings"
+          className={`rm-side-item-secondary ${location.pathname === '/settings' ? 'active' : ''}`}
+        >
+          <span className="rm-side-item-dot" aria-hidden="true" />
+          <Icon name="settings" size={14} />
+          <span className="rm-side-item-label">Setting</span>
+        </Link>
+        <Link to="/" className="rm-side-item-secondary">
+          <span className="rm-side-item-dot" aria-hidden="true" />
+          <Icon name="home" size={14} />
+          <span className="rm-side-item-label">Main Menu</span>
+        </Link>
+      </div>
+    </aside>
+  );
+}
+
+/**
+ * Slim top bar (brand + season badge on left, status chips on right) + mobile drawer & bottom tab bar.
+ */
+export default function Navbar() {
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const {
+    funds,
+    reputation,
+    isRacing,
+    lap,
+    totalLaps,
+    season,
+    managedTeam,
+    boardConfidence,
+    standingLabel,
+    location,
+    searchParams,
+    setSearchParams,
+    activeTeamHqTab,
+    regulations,
+    teamPrincipalState,
+    isTeamPrincipal,
+    activeIssuesCount,
+    navItems,
+    primaryItems,
+    secondaryItems,
+  } = useNavData();
+
+  const isOnLaboratory =
+    isTeamPrincipal &&
+    Boolean(managedTeam) &&
+    location.pathname === '/hq' &&
+    activeTeamHqTab === 'laboratory';
+
+  const labDeptPills = useMemo(() => {
+    if (!isOnLaboratory || !managedTeam) return [];
+    const committedEval = evaluateCarDesign(ensureTeamCarDesign(managedTeam), regulations);
+    const engineAllowed = isEngineRdAllowedByRegulations(regulations);
+    const keys = engineAllowed
+      ? ['aero', 'engine', 'reliability', 'system']
+      : ['aero', 'reliability', 'system'];
+    const activeLabView = searchParams.get('view');
+    const isWorkbenchView = !activeLabView || activeLabView === 'workbench';
+    const rawDept = searchParams.get('dept');
+    const activeKey =
+      rawDept === 'chassis'
+        ? 'aero'
+        : keys.includes(rawDept)
+        ? rawDept
+        : 'aero';
+    const queue = (teamPrincipalState?.rdQueue || []).filter(
+      (p) => p.teamId === managedTeam.id
+    );
+
+    return keys.map((deptId) => {
+      const isAeroCombo = deptId === 'aero';
+      const meta = ALL_RD_DEPARTMENTS.find((d) => d.id === deptId);
+      const stat = isAeroCombo
+        ? `${committedEval.dominantStats.aero ?? 0}/${committedEval.dominantStats.chassis ?? 0}`
+        : deptId === 'system'
+        ? `${committedEval.systemTelemetry.systemRating}/${MAX_PERFORMANCE_STAT}`
+        : `${committedEval.dominantStats[deptId] ?? 0}/${MAX_PERFORMANCE_STAT}`;
+      const busy = isAeroCombo
+        ? queue.some((p) => p.department === 'aero' || p.department === 'chassis')
+        : queue.some((p) => p.department === deptId);
+      const hasGrey = isAeroCombo
+        ? committedEval.greyAreaViolations.some(
+            (v) => v.department === 'aero' || v.department === 'chassis'
+          )
+        : committedEval.greyAreaViolations.some((v) => v.department === deptId);
+
+      return {
+        id: deptId,
+        label: isAeroCombo ? 'Aero & Sasis' : meta?.shortLabel || deptId,
+        stat,
+        busy,
+        hasGrey,
+        active: isWorkbenchView && activeKey === deptId,
+      };
+    });
+  }, [isOnLaboratory, managedTeam, regulations, searchParams, teamPrincipalState?.rdQueue]);
+
+  const handleSelectLabDept = (deptId) => {
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.set('hq', 'team');
+    nextParams.set('tab', 'laboratory');
+    nextParams.set('dept', deptId);
+    nextParams.set('view', 'workbench');
+    setSearchParams(nextParams, { replace: true });
+  };
+
   const topCashLabel = isTeamPrincipal ? 'Kas Tim' : 'Kas Asosiasi';
   const topCashValue = isTeamPrincipal ? managedTeam.budget ?? 0 : funds;
   const topTrustLabel = isTeamPrincipal ? 'Dewan Tim' : 'Integritas';
   const topTrustValue = isTeamPrincipal ? boardConfidence : reputation;
   const topTrustHealthy = isTeamPrincipal ? boardConfidence >= 70 : reputation >= 75;
 
-  const activeIssuesCount = issues.filter(i => i.status === 'investigating').length;
-
   useEffect(() => {
     setMobileMenuOpen(false);
-  }, [location.pathname]);
+  }, [location.pathname, location.search]);
 
   useEffect(() => {
-    if (!mobileMenuOpen) return;
+    if (!mobileMenuOpen) return undefined;
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') setMobileMenuOpen(false);
     };
@@ -124,88 +430,55 @@ export default function Navbar({ isTpScrolled = false }) {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [mobileMenuOpen]);
 
-  const navLinks = [
-    {
-      to: '/',
-      label: 'Markas HQ',
-      shortLabel: isRacing ? 'Live GP' : 'Markas HQ',
-      iconName: isTeamPrincipal ? 'sliders' : 'race-control',
-      badge: isTeamPrincipal && rdQueueCount > 0 ? rdQueueCount : null,
-    },
-    { to: '/standings', label: 'Klasemen', shortLabel: 'Klasemen', iconName: 'trophy' },
-    { to: '/circuits', label: 'Lokasi Sirkuit', shortLabel: 'Sirkuit', iconName: 'globe' },
-    { to: '/regulations', label: 'Buku Regulasi', shortLabel: 'Regulasi', iconName: 'book' },
-    { to: '/car-driver-specs', label: 'Karakteristik & Spek', shortLabel: 'Spek', iconName: 'car' },
-    { to: '/teams', label: 'Grid Tim & Bursa', shortLabel: 'Tim', iconName: 'teams' },
-    { to: '/investigations', label: 'Scrutineering', shortLabel: 'Sidang', iconName: 'scrutineering', badge: activeIssuesCount > 0 ? activeIssuesCount : null },
-    { to: '/finance', label: isTeamPrincipal ? 'Finansial Tim' : 'Finansial Liga', shortLabel: 'Finansial', iconName: 'finance' },
-    { to: '/settings', label: 'Pengaturan', shortLabel: 'Setelan', iconName: 'settings' },
-  ];
-
-  const primaryBottomRoutes = ['/', '/standings', '/regulations', '/teams'];
-  const bottomNavItems = primaryBottomRoutes
-    .map((route) => navLinks.find((n) => n.to === route))
+  const primaryBottomKeys = isTeamPrincipal
+    ? ['overview', 'standings-specs', 'laboratory', 'finance']
+    : ['race-week', 'standings', 'regulations', 'teams'];
+  const bottomNavItems = primaryBottomKeys
+    .map((key) => navItems.find((n) => n.key === key))
     .filter(Boolean);
-  const secondaryRoutesActive = ['/circuits', '/car-driver-specs', '/investigations', '/finance', '/settings'].includes(
-    location.pathname
-  );
+  const secondaryDrawerActive =
+    secondaryItems.some((item) => item.isActive) || location.pathname === '/settings';
 
   return (
     <>
       <header className="rm-header-topbar">
         <div className="rm-topbar-inner">
-          {/* Logo & Brand (STEWARD Race Manager) */}
-          <NavLink to="/" className="rm-topbar-brand" aria-label="STEWARD Race Manager — Beranda">
-            <RMLogo size={42} variant="emblem" tone="racing" />
+          <NavLink to="/hq" className="rm-topbar-brand" aria-label="STEWARD Race Manager — Markas HQ">
+            <RMLogo size={40} variant="emblem" tone="racing" />
             <div className="rm-brand-text-block">
-              <RMLogo size={30} variant="wordmark" tone="chrome" />
+              <RMLogo size={28} variant="wordmark" tone="chrome" />
             </div>
+            <span className="rm-season-badge">{`S${String(season).padStart(2, '0')}`}</span>
           </NavLink>
 
-          {/* Horizontal Navigation Menu (morphs into Team HQ tabs when scrolled in Team Principal mode) */}
-          {isTpScrolled ? (
-            <nav className="rm-top-nav rm-top-nav--teamhq" aria-label="Navigasi Team HQ">
-              <span className="rm-top-nav-hq-tag">TEAM HQ</span>
-              {teamHqTabs.map((tab) => {
-                const isActive = isOnTeamHq && activeTeamHqTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => handleSelectTeamHqTab(tab.id)}
-                    className={`rm-top-navlink ${isActive ? 'active' : ''}`}
-                    title={tab.label}
-                  >
-                    <span className="rm-nav-icon-wrap">
-                      <Icon name={tab.icon} size={15} />
-                    </span>
-                    <span className="rm-nav-label">{tab.shortLabel}</span>
-                    {tab.badge !== null && <span className="rm-nav-badge">{tab.badge}</span>}
-                  </button>
-                );
-              })}
-            </nav>
-          ) : (
-            <nav className="rm-top-nav" aria-label="Navigasi utama">
-              {navLinks.map((item) => (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  end={item.to === '/'}
-                  className={({ isActive }) => `rm-top-navlink ${isActive ? 'active' : ''}`}
-                  title={item.label}
+          {isOnLaboratory && labDeptPills.length > 0 && (
+            <nav className="rm-topbar-lab-nav" aria-label="Departemen Laboratory">
+              {labDeptPills.map((dept) => (
+                <button
+                  key={dept.id}
+                  type="button"
+                  aria-pressed={dept.active}
+                  onClick={() => handleSelectLabDept(dept.id)}
+                  className={`rm-topbar-lab-pill${dept.active ? ' is-active' : ''}`}
+                  title={`${dept.label} (${dept.stat})${dept.busy ? ' — Riset aktif' : ''}${dept.hasGrey ? ' — Grey Area' : ' — Legal'}`}
                 >
-                  <span className="rm-nav-icon-wrap">
-                    <Icon name={item.iconName} size={15} />
-                  </span>
-                  <span className="rm-nav-label">{item.shortLabel}</span>
-                  {item.badge && <span className="rm-nav-badge">{item.badge}</span>}
-                </NavLink>
+                  <span
+                    className={`rm-topbar-lab-pip ${
+                      dept.hasGrey
+                        ? 'rm-topbar-lab-pip--grey'
+                        : dept.busy
+                        ? 'rm-topbar-lab-pip--busy'
+                        : 'rm-topbar-lab-pip--legal'
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <span>{dept.label}</span>
+                  <span className="rm-topbar-lab-stat">{dept.stat}</span>
+                </button>
               ))}
             </nav>
           )}
 
-          {/* Right League Metrics & Live Status */}
           <div className="rm-topbar-stats">
             {isRacing && (
               <div className="rm-live-badge">
@@ -216,30 +489,40 @@ export default function Navbar({ isTpScrolled = false }) {
               </div>
             )}
 
-            {/* Kas Asosiasi / Kas Tim */}
             <div className="rm-stat-chip">
               <Icon name="dollar" size={15} style={{ color: 'var(--clr-status-green)' }} />
               <div>
                 <div className="rm-stat-chip-label">{topCashLabel}</div>
-                <div className="rm-stat-chip-val" style={{ color: 'var(--clr-status-green)' }}>
+                <div
+                  className="rm-stat-chip-val"
+                  style={{ color: 'var(--clr-status-green)', fontVariantNumeric: 'tabular-nums' }}
+                >
                   <span className="rm-hide-mobile">{formatCurrency(topCashValue)}</span>
                   <span className="rm-show-mobile">{formatCompactCurrency(topCashValue)}</span>
                 </div>
               </div>
             </div>
 
-            {/* Integritas / Dewan Tim */}
             <div className="rm-stat-chip">
-              <Icon name="shield" size={15} style={{ color: topTrustHealthy ? 'var(--clr-status-blue)' : 'var(--clr-status-red)' }} />
+              <Icon
+                name="shield"
+                size={15}
+                style={{ color: topTrustHealthy ? 'var(--clr-status-blue)' : 'var(--clr-status-red)' }}
+              />
               <div>
                 <div className="rm-stat-chip-label">{topTrustLabel}</div>
-                <div className="rm-stat-chip-val" style={{ color: topTrustHealthy ? 'var(--clr-status-blue)' : 'var(--clr-status-red)' }}>
+                <div
+                  className="rm-stat-chip-val"
+                  style={{
+                    color: topTrustHealthy ? 'var(--clr-status-blue)' : 'var(--clr-status-red)',
+                    fontVariantNumeric: 'tabular-nums',
+                  }}
+                >
                   {topTrustValue}%
                 </div>
               </div>
             </div>
 
-            {/* Mobile Drawer Toggle (tablet 769px–960px; hidden <=768px where bottom nav Menu lives) */}
             <button
               type="button"
               className="rm-mobile-menu-btn"
@@ -253,33 +536,6 @@ export default function Navbar({ isTpScrolled = false }) {
         </div>
       </header>
 
-      {/* Left Navigation Rail (Team Principal mode when scrolled on desktop) */}
-      {isTpScrolled && (
-        <aside className="rm-left-nav-rail" aria-label="Navigasi utama kiri">
-          <div className="rm-left-nav-list">
-            {navLinks.map((item) => (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                end={item.to === '/'}
-                className={({ isActive }) => `rm-left-navlink ${isActive ? 'active' : ''}`}
-                aria-label={item.label}
-              >
-                <span className="rm-left-nav-icon">
-                  <Icon name={item.iconName} size={16} />
-                  {item.badge && <span className="rm-left-nav-dot" />}
-                </span>
-                <span className="rm-left-nav-flyout" aria-hidden="true">
-                  <span className="rm-left-nav-label">{item.shortLabel}</span>
-                  {item.badge && <span className="rm-nav-badge">{item.badge}</span>}
-                </span>
-              </NavLink>
-            ))}
-          </div>
-        </aside>
-      )}
-
-      {/* Backdrop behind mobile drawer (outside header so backdrop-filter does not trap fixed positioning) */}
       {mobileMenuOpen && (
         <div
           className="rm-mobile-drawer-backdrop"
@@ -288,13 +544,29 @@ export default function Navbar({ isTpScrolled = false }) {
         />
       )}
 
-      {/* Collapsible Mobile Navigation Drawer */}
       <nav
         className={`rm-mobile-nav-drawer ${mobileMenuOpen ? 'open' : ''}`}
         aria-label="Menu navigasi mobile"
       >
         <div className="rm-mobile-drawer-header">
-          <span className="rm-mobile-drawer-title">Menu Navigasi</span>
+          {isTeamPrincipal && managedTeam ? (
+            <div className="rm-side-team-row" style={{ flex: 1 }}>
+              <TeamLogo
+                teamId={managedTeam.id}
+                teamName={managedTeam.name}
+                color={managedTeam.color}
+                size={28}
+              />
+              <div style={{ minWidth: 0 }}>
+                <div className="rm-side-team-name">{managedTeam.name}</div>
+                <div className="rm-side-team-sub">
+                  Tier {managedTeam.tier} · {standingLabel}
+                </div>
+              </div>
+            </div>
+          ) : (
+            <span className="rm-mobile-drawer-title">Race Control</span>
+          )}
           <button
             type="button"
             className="rm-mobile-drawer-close"
@@ -305,68 +577,86 @@ export default function Navbar({ isTpScrolled = false }) {
           </button>
         </div>
 
-        <div className="rm-mobile-drawer-section-label">Menu Lainnya</div>
-        {navLinks
-          .filter((item) => !primaryBottomRoutes.includes(item.to))
-          .map((item) => (
-            <NavLink
-              key={item.to}
+        <div className="rm-side-menu-group">
+          {primaryItems.map((item) => (
+            <Link
+              key={item.key}
               to={item.to}
               onClick={() => setMobileMenuOpen(false)}
-              className={({ isActive }) => `rm-mobile-navlink ${isActive ? 'active' : ''}`}
+              className={`rm-side-item-primary ${item.isActive ? 'active' : ''}`}
             >
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '10px' }}>
-                <Icon name={item.iconName} size={16} />
-                <span>{item.label}</span>
-              </span>
-              {item.badge && <span className="rm-nav-badge">{item.badge}</span>}
-            </NavLink>
+              <span className="rm-side-item-dot" aria-hidden="true" />
+              <span className="rm-side-item-label">{item.label}</span>
+              {item.badge !== null && <span className="rm-side-item-badge">{item.badge}</span>}
+            </Link>
+          ))}
+        </div>
+
+        <div className="rm-side-menu-divider" aria-hidden="true" />
+
+        <div className="rm-side-menu-group rm-side-menu-group--secondary">
+          {secondaryItems.map((item) => (
+            <Link
+              key={item.key}
+              to={item.to}
+              onClick={() => setMobileMenuOpen(false)}
+              className={`rm-side-item-secondary ${item.isActive ? 'active' : ''}`}
+            >
+              <span className="rm-side-item-dot" aria-hidden="true" />
+              <span className="rm-side-item-label">{item.label}</span>
+              {item.badge !== null && <span className="rm-side-item-badge">{item.badge}</span>}
+            </Link>
           ))}
 
-        <div className="rm-mobile-drawer-section-label">Navigasi Utama</div>
-        <div className="rm-mobile-drawer-primary-grid">
-          {bottomNavItems.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.to === '/'}
-              onClick={() => setMobileMenuOpen(false)}
-              className={({ isActive }) => `rm-mobile-navlink-chip ${isActive ? 'active' : ''}`}
-            >
-              <Icon name={item.iconName} size={15} />
-              <span>{item.shortLabel}</span>
-            </NavLink>
-          ))}
+          <Link
+            to="/settings"
+            onClick={() => setMobileMenuOpen(false)}
+            className={`rm-side-item-secondary ${location.pathname === '/settings' ? 'active' : ''}`}
+          >
+            <span className="rm-side-item-dot" aria-hidden="true" />
+            <Icon name="settings" size={14} />
+            <span className="rm-side-item-label">Setting</span>
+          </Link>
+
+          <Link
+            to="/"
+            onClick={() => setMobileMenuOpen(false)}
+            className="rm-side-item-secondary"
+          >
+            <span className="rm-side-item-dot" aria-hidden="true" />
+            <Icon name="home" size={14} />
+            <span className="rm-side-item-label">Main Menu</span>
+          </Link>
         </div>
       </nav>
 
-      {/* Thumb-Friendly Fixed Bottom Tab Bar (Mobile <= 768px) */}
       <nav className="rm-mobile-bottom-nav" aria-label="Navigasi cepat mobile">
         {bottomNavItems.map((item) => (
-          <NavLink
-            key={item.to}
+          <Link
+            key={item.key}
             to={item.to}
-            end={item.to === '/'}
-            className={({ isActive }) => `rm-bottom-nav-item ${isActive ? 'active' : ''}`}
+            className={`rm-bottom-nav-item ${item.isActive ? 'active' : ''}`}
           >
             <span className="rm-bottom-nav-icon">
               <Icon name={item.iconName} size={18} />
-              {item.to === '/' && isRacing && <span className="rm-bottom-live-pip" />}
+              {(item.key === 'race-week' || item.key === 'overview') && isRacing && (
+                <span className="rm-bottom-live-pip" />
+              )}
             </span>
             <span className="rm-bottom-nav-label">{item.shortLabel}</span>
-          </NavLink>
+          </Link>
         ))}
 
         <button
           type="button"
           onClick={() => setMobileMenuOpen((prev) => !prev)}
-          className={`rm-bottom-nav-item ${mobileMenuOpen || secondaryRoutesActive ? 'active' : ''}`}
+          className={`rm-bottom-nav-item ${mobileMenuOpen || secondaryDrawerActive ? 'active' : ''}`}
           aria-expanded={mobileMenuOpen}
           aria-label="Menu lainnya"
         >
           <span className="rm-bottom-nav-icon">
             <Icon name={mobileMenuOpen ? 'x' : 'menu'} size={18} />
-            {activeIssuesCount > 0 && (
+            {!isTeamPrincipal && activeIssuesCount > 0 && (
               <span className="rm-bottom-nav-badge">{activeIssuesCount}</span>
             )}
           </span>

@@ -1,0 +1,1079 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Race Manager — Entity Relationship Diagram (ERD)</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    :root {
+      --background: #15151E;
+      --content: #2A2A38;
+      --card: #1F1F2B;
+      --sidebar: #1A1A24;
+      --border: #38383F;
+      --card-border: #38383F;
+      --foreground: #F3F3F6;
+      --muted-foreground: #B4B4C0;
+      --placeholder: #8B8B99;
+      --primary: #E10600;
+      --primary-foreground: #FFFFFF;
+      --warning: #FFD100;
+      --link: #0090FF;
+      --chart-1: #E10600;
+      --chart-2: #0090FF;
+      --chart-3: #00D26A;
+      --chart-4: #FFD100;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 0; }
+    .erd-grid-bg {
+      background-image: radial-gradient(circle, var(--border) 1px, transparent 1px);
+      background-size: 20px 20px;
+    }
+    .node-card {
+      user-select: none;
+      transition: box-shadow 0.15s ease, opacity 0.15s ease, border-color 0.15s ease;
+    }
+    .rel-path {
+      transition: stroke-opacity 0.15s ease, stroke-width 0.15s ease;
+    }
+    /* Custom thin scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0 flex flex-col">
+
+  <!-- Top Header & Controls -->
+  <header class="bg-[var(--card)] border-b border-[var(--border)] px-3 sm:px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <div class="w-2.5 h-6 rounded-sm bg-[var(--primary)] shrink-0"></div>
+      <div class="min-w-0">
+        <h1 class="text-sm font-semibold tracking-tight truncate">Race Manager — Data &amp; State ERD</h1>
+        <p class="text-xs text-[var(--muted-foreground)] truncate">Zustand Store (<span class="font-mono">race_manager_save</span> v29) • Clean Architecture</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2 flex-wrap">
+      <!-- Search -->
+      <div class="relative">
+        <input
+          id="searchInput"
+          type="text"
+          placeholder="Cari entitas / field..."
+          class="text-xs bg-[var(--content)] text-[var(--foreground)] placeholder-[var(--placeholder)] border border-[var(--border)] rounded px-2.5 py-1.5 w-40 sm:w-48 focus:outline-none focus:border-[var(--primary)]"
+        />
+      </div>
+
+      <!-- Layout Switcher (Bunga / Akar) -->
+      <div class="inline-flex rounded border border-[var(--border)] bg-[var(--content)] p-0.5 text-xs">
+        <button id="btnLayoutFlower" class="px-2 py-1 rounded font-medium bg-[var(--primary)] text-[var(--primary-foreground)]">Bunga</button>
+        <button id="btnLayoutTree" class="px-2 py-1 rounded font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)]">Akar</button>
+      </div>
+
+      <!-- View Switcher -->
+      <div class="inline-flex rounded border border-[var(--border)] bg-[var(--content)] p-0.5 text-xs">
+        <button id="btnViewDiagram" class="px-2.5 py-1 rounded font-medium bg-[var(--primary)] text-[var(--primary-foreground)]">Diagram</button>
+        <button id="btnViewMatrix" class="px-2.5 py-1 rounded font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)]">Relasi</button>
+      </div>
+
+      <!-- Mobile Filter Toggle -->
+      <button id="btnToggleFilters" class="sm:hidden text-xs px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--content)] text-[var(--foreground)]">
+        Filter
+      </button>
+    </div>
+  </header>
+
+  <!-- Domain Filter Bar -->
+  <div id="filterBar" class="hidden sm:flex flex-wrap items-center justify-between gap-2 bg-[var(--sidebar)] border-b border-[var(--border)] px-3 sm:px-4 py-2 text-xs shrink-0">
+    <div class="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap pb-0.5 sm:pb-0" id="domainPills"></div>
+    <div class="flex items-center gap-2 shrink-0">
+      <span id="statsLabel" class="text-[var(--muted-foreground)] tabular-nums">15 entitas • 19 relasi</span>
+      <button id="btnResetLayout" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] text-[var(--foreground)]">
+        Reset Posisi
+      </button>
+    </div>
+  </div>
+
+  <!-- Main Workspace -->
+  <main class="flex flex-col lg:flex-row relative">
+
+    <!-- Diagram Viewport -->
+    <section id="diagramSection" class="flex-1 relative overflow-hidden erd-grid-bg h-[360px] sm:h-[520px]">
+      <!-- Zoom Controls -->
+      <div class="absolute top-3 left-3 z-20 flex items-center gap-1 bg-[var(--card)] border border-[var(--border)] rounded p-1 text-xs shadow-sm">
+        <button id="btnZoomOut" class="w-7 h-7 flex items-center justify-center rounded hover:bg-[var(--content)] font-mono" title="Zoom Out">−</button>
+        <span id="zoomLabel" class="px-1.5 font-mono tabular-nums text-[var(--muted-foreground)]">100%</span>
+        <button id="btnZoomIn" class="w-7 h-7 flex items-center justify-center rounded hover:bg-[var(--content)] font-mono" title="Zoom In">+</button>
+        <div class="w-px h-4 bg-[var(--border)] mx-0.5"></div>
+        <button id="btnFit" class="px-2 h-7 flex items-center justify-center rounded hover:bg-[var(--content)]" title="Fit to Screen">Fit</button>
+      </div>
+
+      <!-- Legend -->
+      <div class="hidden md:flex absolute bottom-3 left-3 z-20 items-center gap-3 bg-[var(--card)] border border-[var(--border)] rounded px-3 py-1.5 text-xs text-[var(--muted-foreground)]">
+        <span class="flex items-center gap-1"><span class="px-1 rounded bg-[var(--warning)]/20 text-[var(--warning)] font-mono font-semibold">PK</span> Primary Key</span>
+        <span class="flex items-center gap-1"><span class="px-1 rounded bg-[var(--link)]/20 text-[var(--link)] font-mono font-semibold">FK</span> Foreign Key</span>
+        <span>Drag node untuk geser • Klik entitas untuk detail</span>
+      </div>
+
+      <!-- Pan/Zoom Canvas -->
+      <div id="canvasContainer" class="w-full h-[360px] sm:h-[520px] cursor-grab active:cursor-grabbing relative overflow-hidden">
+        <div id="world" class="absolute top-0 left-0 origin-top-left" style="width: 1850px; height: 1320px;">
+          <svg id="edgesSvg" width="1850" height="1320" class="absolute inset-0 pointer-events-none overflow-visible">
+            <defs>
+              <marker id="arrowOne" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+                <path d="M 8 1 L 8 11 M 4 1 L 4 11" stroke="currentColor" stroke-width="1.6" fill="none" />
+              </marker>
+              <marker id="crowMany" viewBox="0 0 14 14" refX="12" refY="7" markerWidth="10" markerHeight="10" orient="auto-start-reverse">
+                <path d="M 1 7 L 12 2 M 1 7 L 12 7 M 1 7 L 12 12 M 2 2 L 2 12" stroke="currentColor" stroke-width="1.5" fill="none" />
+              </marker>
+            </defs>
+            <g id="backdropGroup"></g>
+            <g id="edgesGroup"></g>
+          </svg>
+          <div id="nodesLayer" class="absolute inset-0"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Matrix / Relations Table View -->
+    <section id="matrixSection" class="hidden flex-1 overflow-auto p-3 sm:p-4 bg-[var(--background)]">
+      <div class="max-w-5xl mx-auto space-y-3">
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded overflow-hidden">
+          <div class="px-4 py-2.5 border-b border-[var(--border)] flex items-center justify-between">
+            <h2 class="text-xs font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">Daftar Relasi Antar Entitas</h2>
+            <span id="matrixCount" class="text-xs text-[var(--muted-foreground)] tabular-nums"></span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr class="border-b border-[var(--border)] bg-[var(--content)] text-[var(--muted-foreground)]">
+                  <th class="py-2 px-3 font-medium">Sumber</th>
+                  <th class="py-2 px-3 font-medium">Kardinalitas</th>
+                  <th class="py-2 px-3 font-medium">Target</th>
+                  <th class="py-2 px-3 font-medium">Kunci / Penghubung</th>
+                  <th class="py-2 px-3 font-medium">Keterangan</th>
+                </tr>
+              </thead>
+              <tbody id="matrixBody" class="divide-y divide-[var(--border)]"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Inspector Panel (Desktop side panel, Mobile bottom/full sheet) -->
+    <aside
+      id="inspectorPanel"
+      class="hidden lg:flex flex-col w-full lg:w-80 xl:w-96 bg-[var(--card)] border-t lg:border-t-0 lg:border-l border-[var(--border)] shrink-0 max-h-[55vh] lg:max-h-none overflow-hidden z-30"
+    >
+      <div class="px-4 py-3 border-b border-[var(--border)] flex items-center justify-between gap-2 shrink-0">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <span id="inspBadge" class="w-2.5 h-2.5 rounded-full shrink-0"></span>
+            <h2 id="inspTitle" class="text-sm font-semibold truncate">Pilih Entitas</h2>
+          </div>
+          <p id="inspSubtitle" class="text-xs text-[var(--muted-foreground)] truncate mt-0.5">Klik node pada diagram untuk melihat detail skema</p>
+        </div>
+        <button id="btnCloseInspector" class="lg:hidden text-xs px-2 py-1 rounded border border-[var(--border)] hover:bg-[var(--content)]">Tutup</button>
+      </div>
+
+      <div id="inspBody" class="flex-1 overflow-y-auto p-4 space-y-4 text-xs">
+        <div class="text-[var(--muted-foreground)] leading-relaxed">
+          Diagram ini memetakan entitas data pada <span class="font-mono text-[var(--foreground)]">useRaceManagerStore</span> (Zustand), layer <span class="font-mono text-[var(--foreground)]">src/domain/</span> &amp; <span class="font-mono text-[var(--foreground)]">src/application/</span>, serta migrasi di <span class="font-mono text-[var(--foreground)]">saveMigration.js</span>.
+        </div>
+        <div class="space-y-2">
+          <div class="font-semibold text-[var(--foreground)]">Domain Arsitektur:</div>
+          <div id="domainSummaryList" class="space-y-1.5"></div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    const DOMAINS = {
+      league: { label: 'League & Governance', colorVar: '--chart-1' },
+      team: { label: 'Teams & Engineering', colorVar: '--chart-2' },
+      championship: { label: 'Championship & Track', colorVar: '--chart-3' },
+      race: { label: 'Race Weekend & Live', colorVar: '--chart-4' },
+    };
+
+    const ENTITIES = [
+      {
+        id: 'League',
+        domain: 'league',
+        source: 'src/store/slices/leagueSlice.js',
+        x: 60, y: 50,
+        desc: 'Root state kejuaraan yang menyimpan profil liga, dana, reputasi, musim aktif, dan referensi tim yang dikelola (Mode Team Principal).',
+        fields: [
+          { name: 'leagueName', type: 'string', key: '' },
+          { name: 'commissionerName', type: 'string', key: '' },
+          { name: 'funds', type: 'number', key: '' },
+          { name: 'reputation', type: 'number', key: '' },
+          { name: 'fans', type: 'number', key: '' },
+          { name: 'season', type: 'number', key: '' },
+          { name: 'currentRoundIndex', type: 'number', key: '' },
+          { name: 'seasonFinished', type: 'boolean', key: '' },
+          { name: 'managedTeamId', type: 'string | null', key: 'FK' },
+        ],
+      },
+      {
+        id: 'Regulation',
+        domain: 'league',
+        source: 'src/domain/seeds/initialWorldData.js',
+        x: 60, y: 360,
+        desc: 'Paket regulasi teknis, aerodinamika, powertrain, cost cap, dan aturan sporting yang memengaruhi simulasi balapan & scrutineering.',
+        fields: [
+          { name: 'engineFormula', type: 'string', key: '' },
+          { name: 'fuelFlowLimitKgH', type: 'number', key: '' },
+          { name: 'aeroConcept', type: 'string', key: '' },
+          { name: 'flexiWingToleranceMm', type: 'number', key: '' },
+          { name: 'budgetCapMillions', type: 'number', key: '' },
+          { name: 'pointsSystem', type: 'string', key: '' },
+          { name: 'mandatoryPitStops', type: 'number', key: '' },
+          { name: 'scrutineeringStrictness', type: 'string', key: '' },
+        ],
+      },
+      {
+        id: 'LeagueFinance',
+        domain: 'league',
+        source: 'src/domain/seeds/initialWorldData.js',
+        x: 60, y: 650,
+        desc: 'Ringkasan pemasukan/pengeluaran penyelenggara liga beserta buku besar recentTransactions.',
+        fields: [
+          { name: 'tvBroadcastDeal', type: 'number', key: '' },
+          { name: 'titleSponsorDeal', type: 'number', key: '' },
+          { name: 'hostSanctionFees', type: 'number', key: '' },
+          { name: 'teamFranchiseTax', type: 'number', key: '' },
+          { name: 'stewardsOperatingCost', type: 'number', key: '' },
+          { name: 'recentTransactions', type: 'Transaction[]', key: '' },
+        ],
+      },
+      {
+        id: 'Issue',
+        domain: 'league',
+        source: 'src/domain/seeds/initialWorldData.js',
+        x: 370, y: 50,
+        desc: 'Kasus investigasi FIA / scrutineering terhadap tim terkait celah regulasi, kecurangan teknis, atau pelanggaran budget cap.',
+        fields: [
+          { name: 'id', type: 'string', key: 'PK' },
+          { name: 'teamId', type: 'string', key: 'FK' },
+          { name: 'teamName', type: 'string', key: '' },
+          { name: 'title', type: 'string', key: '' },
+          { name: 'category', type: 'string', key: '' },
+          { name: 'severity', type: 'enum', key: '' },
+          { name: 'status', type: 'investigating | resolved', key: '' },
+          { name: 'fineAmount', type: 'number', key: '' },
+        ],
+      },
+      {
+        id: 'Team',
+        domain: 'team',
+        source: 'src/domain/seeds/initialWorldData.js',
+        x: 370, y: 330,
+        desc: 'Entitas konstruktor/tim balap. Menyimpan status lisensi, kepemilikan pemain, anggaran, performa dasar, serta daftar pembalap aktif.',
+        fields: [
+          { name: 'id', type: 'string', key: 'PK' },
+          { name: 'name', type: 'string', key: '' },
+          { name: 'country', type: 'string', key: '' },
+          { name: 'tier', type: 'Factory | Customer', key: '' },
+          { name: 'budget', type: 'number', key: '' },
+          { name: 'valuation', type: 'number', key: '' },
+          { name: 'performance', type: '{engine,aero,rel,chas}', key: '' },
+          { name: 'complianceRating', type: 'number', key: '' },
+          { name: 'isOwnedByPlayer', type: 'boolean', key: '' },
+          { name: 'licenseActive', type: 'boolean', key: '' },
+        ],
+      },
+      {
+        id: 'CarDesign',
+        domain: 'team',
+        source: 'src/engine/rdDesignEngine.js',
+        x: 370, y: 670,
+        desc: 'Konfigurasi teknis mobil (1:1 milik Team) meliputi aero, engine, chassis, ers, serta status legalitas terhadap regulasi.',
+        fields: [
+          { name: 'aero', type: 'AeroSpec', key: '' },
+          { name: 'engine', type: 'EngineSpec', key: '' },
+          { name: 'chassis', type: 'ChassisSpec', key: '' },
+          { name: 'ers', type: 'ErsSpec', key: '' },
+          { name: 'legality', type: 'LegalityReport', key: '' },
+        ],
+      },
+      {
+        id: 'Driver',
+        domain: 'team',
+        source: 'src/domain/seeds/initialWorldData.js',
+        x: 700, y: 50,
+        desc: 'Pembalap aktif di dalam Team.drivers[] atau di bursa freeAgents[]. Memiliki relasi rivalitas (rivalId) antar pembalap.',
+        fields: [
+          { name: 'id', type: 'string', key: 'PK' },
+          { name: 'teamId', type: 'string | null', key: 'FK' },
+          { name: 'name', type: 'string', key: '' },
+          { name: 'nationality', type: 'string', key: '' },
+          { name: 'skill', type: 'number', key: '' },
+          { name: 'salary', type: 'number', key: '' },
+          { name: 'trait', type: 'string', key: '' },
+          { name: 'rivalId', type: 'string | null', key: 'FK' },
+          { name: 'contractSeasonsLeft', type: 'number', key: '' },
+        ],
+      },
+      {
+        id: 'TeamPrincipalState',
+        domain: 'team',
+        source: 'src/domain/teamPrincipalState.js',
+        x: 700, y: 360,
+        desc: 'State operasional per tim (teamStates[teamId]) untuk mode Team Principal: R&D queue, sponsor aktif, utang, politik rival, dan kepercayaan dewan.',
+        fields: [
+          { name: 'teamId', type: 'string', key: 'FK' },
+          { name: 'integritySuspicion', type: 'number', key: '' },
+          { name: 'boardConfidence', type: 'number', key: '' },
+          { name: 'rdQueue', type: 'RdProject[]', key: '' },
+          { name: 'rdHistory', type: 'RdProject[]', key: '' },
+          { name: 'activeSponsors', type: 'Sponsor[]', key: '' },
+          { name: 'teamTransactions', type: 'Transaction[]', key: '' },
+          { name: 'loanBalance', type: 'number', key: '' },
+          { name: 'rivalHostility', type: 'Record<teamId,num>', key: '' },
+          { name: 'scoutedRivals', type: 'Record<teamId,obj>', key: '' },
+          { name: 'pendingRegulationChanges', type: 'RegChange[]', key: '' },
+        ],
+      },
+      {
+        id: 'Circuit',
+        domain: 'championship',
+        source: 'src/data/worldCircuits.json',
+        x: 700, y: 680,
+        desc: 'Master data sirkuit dunia dan sirkuit ekspansi (unlockedCircuits[]) beserta pilihan layout dan rekor lap.',
+        fields: [
+          { name: 'id', type: 'string', key: 'PK' },
+          { name: 'name', type: 'string', key: '' },
+          { name: 'country', type: 'string', key: '' },
+          { name: 'lengthKm', type: 'number', key: '' },
+          { name: 'turns', type: 'number', key: '' },
+          { name: 'grade', type: 'string', key: '' },
+          { name: 'layouts', type: 'Layout[]', key: '' },
+        ],
+      },
+      {
+        id: 'CalendarRound',
+        domain: 'championship',
+        source: 'src/engine/championshipEngine.js',
+        x: 1030, y: 660,
+        desc: 'Jadwal seri balapan dalam 1 musim. Menghubungkan nomor ronde ke Circuit serta mencatat pemenang setelah selesai.',
+        fields: [
+          { name: 'round', type: 'number', key: 'PK' },
+          { name: 'circuitId', type: 'string', key: 'FK' },
+          { name: 'circuitName', type: 'string', key: '' },
+          { name: 'defaultLayoutName', type: 'string', key: '' },
+          { name: 'status', type: 'upcoming | completed', key: '' },
+          { name: 'winnerDriverId', type: 'string | null', key: 'FK' },
+          { name: 'winnerTeam', type: 'string | null', key: '' },
+        ],
+      },
+      {
+        id: 'DriverStanding',
+        domain: 'championship',
+        source: 'src/engine/championshipEngine.js',
+        x: 1030, y: 50,
+        desc: 'Klasemen kejuaraan pembalap (WDC) musim berjalan.',
+        fields: [
+          { name: 'driverId', type: 'string', key: 'FK' },
+          { name: 'teamId', type: 'string', key: 'FK' },
+          { name: 'points', type: 'number', key: '' },
+          { name: 'wins', type: 'number', key: '' },
+          { name: 'podiums', type: 'number', key: '' },
+          { name: 'fastestLaps', type: 'number', key: '' },
+          { name: 'dnfs', type: 'number', key: '' },
+        ],
+      },
+      {
+        id: 'ConstructorStanding',
+        domain: 'championship',
+        source: 'src/engine/championshipEngine.js',
+        x: 1030, y: 310,
+        desc: 'Klasemen kejuaraan konstruktor (WCC) musim berjalan.',
+        fields: [
+          { name: 'teamId', type: 'string', key: 'FK' },
+          { name: 'teamName', type: 'string', key: '' },
+          { name: 'points', type: 'number', key: '' },
+          { name: 'wins', type: 'number', key: '' },
+          { name: 'podiums', type: 'number', key: '' },
+          { name: 'dnfs', type: 'number', key: '' },
+        ],
+      },
+      {
+        id: 'RaceSetup',
+        domain: 'race',
+        source: 'src/domain/seeds/initialWorldData.js',
+        x: 1350, y: 660,
+        desc: 'Konfigurasi sesi balapan sebelum dimulai (mode musim/single/test, jarak %, sirkuit, cuaca, sprint).',
+        fields: [
+          { name: 'sessionMode', type: 'season | single | test', key: '' },
+          { name: 'circuitId', type: 'string', key: 'FK' },
+          { name: 'layoutName', type: 'string', key: '' },
+          { name: 'raceDistancePct', type: 'number', key: '' },
+          { name: 'weather', type: 'Dry | Wet | Dynamic', key: '' },
+          { name: 'totalLaps', type: 'number', key: '' },
+          { name: 'sprintRace', type: 'boolean', key: '' },
+        ],
+      },
+      {
+        id: 'WeekendState',
+        domain: 'race',
+        source: 'src/domain/seeds/initialWorldData.js',
+        x: 1350, y: 360,
+        desc: 'Progres sesi akhir pekan GP (Qualifying, Sprint, GP Grid, dan hasil tiap sesi).',
+        fields: [
+          { name: 'roundKey', type: 'string | null', key: '' },
+          { name: 'sprintWeekend', type: 'boolean', key: '' },
+          { name: 'sessions', type: 'string[]', key: '' },
+          { name: 'sprintGrid', type: 'GridEntry[] | null', key: '' },
+          { name: 'gpGrid', type: 'GridEntry[] | null', key: '' },
+          { name: 'qualifyingResult', type: 'object | null', key: '' },
+        ],
+      },
+      {
+        id: 'LiveRace',
+        domain: 'race',
+        source: 'src/domain/seeds/initialWorldData.js',
+        x: 1350, y: 30,
+        desc: 'State telemetri balapan langsung: lap, cuaca, Safety Car, antrean insiden, pit stop, radio feed, dan klasifikasi akhir.',
+        fields: [
+          { name: 'isRacing', type: 'boolean', key: '' },
+          { name: 'lap', type: 'number', key: '' },
+          { name: 'totalLaps', type: 'number', key: '' },
+          { name: 'safetyCar', type: 'string', key: '' },
+          { name: 'weatherMode', type: 'string', key: '' },
+          { name: 'circuit', type: 'Circuit | null', key: 'FK' },
+          { name: 'drivers', type: 'LiveDriver[]', key: '' },
+          { name: 'incidentsQueue', type: 'Incident[]', key: '' },
+          { name: 'pitStopHistory', type: 'PitStop[]', key: '' },
+          { name: 'raceClassification', type: 'Result[]', key: '' },
+        ],
+      },
+    ];
+
+    const RELATIONS = [
+      { from: 'League', to: 'Team', card: '0..1 : 1', fk: 'managedTeamId → Team.id', label: 'mengelola (TP mode)' },
+      { from: 'League', to: 'Regulation', card: '1 : 1', fk: 'state.regulations', label: 'menerapkan' },
+      { from: 'League', to: 'LeagueFinance', card: '1 : 1', fk: 'state.finances', label: 'mencatat' },
+      { from: 'League', to: 'CalendarRound', card: '1 : N', fk: 'state.calendar[]', label: 'menjadwalkan' },
+      { from: 'Team', to: 'Issue', card: '1 : N', fk: 'Issue.teamId → Team.id', label: 'diinvestigasi' },
+      { from: 'Team', to: 'CarDesign', card: '1 : 1', fk: 'Team.carDesign', label: 'memiliki' },
+      { from: 'Team', to: 'Driver', card: '1 : N', fk: 'Team.drivers[]', label: 'mengontrak' },
+      { from: 'Driver', to: 'Driver', card: '0..1 : 0..1', fk: 'Driver.rivalId → Driver.id', label: 'rivalitas' },
+      { from: 'Team', to: 'TeamPrincipalState', card: '1 : 1', fk: 'teamStates[teamId]', label: 'state operasional' },
+      { from: 'Driver', to: 'DriverStanding', card: '1 : 1', fk: 'driverId → Driver.id', label: 'poin WDC' },
+      { from: 'Team', to: 'DriverStanding', card: '1 : N', fk: 'teamId → Team.id', label: 'membela' },
+      { from: 'Team', to: 'ConstructorStanding', card: '1 : 1', fk: 'teamId → Team.id', label: 'poin WCC' },
+      { from: 'Circuit', to: 'CalendarRound', card: '1 : N', fk: 'circuitId → Circuit.id', label: 'tuan rumah' },
+      { from: 'Driver', to: 'CalendarRound', card: '1 : N', fk: 'winnerDriverId → Driver.id', label: 'memenangkan' },
+      { from: 'Circuit', to: 'RaceSetup', card: '1 : N', fk: 'circuitId → Circuit.id', label: 'dipilih di' },
+      { from: 'RaceSetup', to: 'WeekendState', card: '1 : 1', fk: 'session setup', label: 'menginisiasi' },
+      { from: 'WeekendState', to: 'LiveRace', card: '1 : 1', fk: 'gpGrid / sprintGrid', label: 'memulai grid' },
+      { from: 'Circuit', to: 'LiveRace', card: '1 : N', fk: 'liveRace.circuit.id', label: 'lokasi balap' },
+      { from: 'Regulation', to: 'LiveRace', card: '1 : N', fk: 'getSimulationModifiers()', label: 'mengatur fisika' },
+    ];
+
+    const LAYOUT_PRESETS = {
+      flower: {
+        League: { x: 770, y: 530 },
+        Regulation: { x: 400, y: 240 },
+        LeagueFinance: { x: 390, y: 540 },
+        Issue: { x: 70, y: 110 },
+        Driver: { x: 1120, y: 40 },
+        Team: { x: 1120, y: 315 },
+        CarDesign: { x: 1470, y: 110 },
+        TeamPrincipalState: { x: 1470, y: 360 },
+        CalendarRound: { x: 400, y: 840 },
+        Circuit: { x: 70, y: 970 },
+        DriverStanding: { x: 770, y: 930 },
+        ConstructorStanding: { x: 1120, y: 740 },
+        LiveRace: { x: 1470, y: 650 },
+        WeekendState: { x: 1470, y: 965 },
+        RaceSetup: { x: 1120, y: 1010 },
+      },
+      tree: {
+        League: { x: 770, y: 30 },
+        Regulation: { x: 50, y: 340 },
+        LeagueFinance: { x: 340, y: 340 },
+        Team: { x: 660, y: 340 },
+        CalendarRound: { x: 1100, y: 340 },
+        RaceSetup: { x: 1480, y: 340 },
+        Issue: { x: 340, y: 650 },
+        CarDesign: { x: 640, y: 680 },
+        TeamPrincipalState: { x: 930, y: 680 },
+        ConstructorStanding: { x: 1220, y: 680 },
+        WeekendState: { x: 1480, y: 680 },
+        Driver: { x: 640, y: 980 },
+        DriverStanding: { x: 930, y: 980 },
+        Circuit: { x: 1220, y: 980 },
+        LiveRace: { x: 1480, y: 980 },
+      },
+    };
+
+    let currentLayout = 'flower';
+    ENTITIES.forEach(e => {
+      const p = LAYOUT_PRESETS.flower[e.id];
+      if (p) { e.x = p.x; e.y = p.y; }
+    });
+
+    let activeDomain = 'all';
+    let selectedEntityId = null;
+    let searchQuery = '';
+    let scale = 0.55;
+    let panX = 20;
+    let panY = 20;
+
+    const worldEl = document.getElementById('world');
+    const nodesLayer = document.getElementById('nodesLayer');
+    const edgesGroup = document.getElementById('edgesGroup');
+    const backdropGroup = document.getElementById('backdropGroup');
+    const canvasContainer = document.getElementById('canvasContainer');
+    const zoomLabel = document.getElementById('zoomLabel');
+
+    function getEntityDimensions(id) {
+      const el = document.querySelector(`[data-entity-id="${id}"]`);
+      if (!el) return { w: 250, h: 220 };
+      return { w: el.offsetWidth, h: el.offsetHeight };
+    }
+
+    function applyTransform() {
+      worldEl.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`;
+      zoomLabel.textContent = `${Math.round(scale * 100)}%`;
+    }
+
+    function isEntityVisible(entity) {
+      const domainMatch = activeDomain === 'all' || entity.domain === activeDomain;
+      if (!domainMatch) return false;
+      if (!searchQuery) return true;
+      const q = searchQuery.toLowerCase();
+      if (entity.id.toLowerCase().includes(q) || entity.desc.toLowerCase().includes(q)) return true;
+      return entity.fields.some(f => f.name.toLowerCase().includes(q) || f.type.toLowerCase().includes(q));
+    }
+
+    function renderDomainPills() {
+      const container = document.getElementById('domainPills');
+      const items = [
+        { id: 'all', label: 'Semua Domain' },
+        ...Object.entries(DOMAINS).map(([id, d]) => ({ id, label: d.label, colorVar: d.colorVar }))
+      ];
+      container.innerHTML = items.map(item => {
+        const active = activeDomain === item.id;
+        return `
+          <button
+            data-domain="${item.id}"
+            class="px-2.5 py-1 rounded border text-xs font-medium flex items-center gap-1.5 transition-colors ${
+              active
+                ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]'
+                : 'bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--border)] hover:text-[var(--foreground)]'
+            }"
+          >
+            ${item.colorVar ? `<span class="w-2 h-2 rounded-full" style="background: var(${item.colorVar})"></span>` : ''}
+            ${item.label}
+          </button>
+        `;
+      }).join('');
+
+      container.querySelectorAll('button').forEach(btn => {
+        btn.addEventListener('click', () => {
+          activeDomain = btn.dataset.domain;
+          renderDomainPills();
+          renderNodes();
+          renderEdges();
+          renderMatrix();
+        });
+      });
+    }
+
+    function renderNodes() {
+      const visibleEntities = ENTITIES.filter(isEntityVisible);
+      const visibleIds = new Set(visibleEntities.map(e => e.id));
+      const connectedIds = new Set();
+      if (selectedEntityId) {
+        connectedIds.add(selectedEntityId);
+        RELATIONS.forEach(r => {
+          if (r.from === selectedEntityId) connectedIds.add(r.to);
+          if (r.to === selectedEntityId) connectedIds.add(r.from);
+        });
+      }
+
+      nodesLayer.innerHTML = '';
+      visibleEntities.forEach(entity => {
+        const dom = DOMAINS[entity.domain];
+        const isSelected = selectedEntityId === entity.id;
+        const isDimmed = selectedEntityId && !connectedIds.has(entity.id);
+
+        const card = document.createElement('div');
+        card.dataset.entityId = entity.id;
+        card.className = `node-card absolute w-[256px] rounded border bg-[var(--card)] shadow-sm ${
+          isSelected ? 'border-[var(--primary)] ring-2 ring-[var(--primary)]/30 z-10' : 'border-[var(--border)] hover:border-[var(--primary)]/60'
+        }`;
+        card.style.left = `${entity.x}px`;
+        card.style.top = `${entity.y}px`;
+        card.style.opacity = isDimmed ? '0.35' : '1';
+
+        const q = searchQuery.toLowerCase();
+        const fieldsHtml = entity.fields.map(f => {
+          const highlight = q && (f.name.toLowerCase().includes(q) || f.type.toLowerCase().includes(q));
+          const keyBadge = f.key === 'PK'
+            ? `<span class="px-1 py-0.5 rounded bg-[var(--warning)]/20 text-[var(--warning)] font-mono font-semibold text-[11px] leading-none">PK</span>`
+            : f.key === 'FK'
+            ? `<span class="px-1 py-0.5 rounded bg-[var(--link)]/20 text-[var(--link)] font-mono font-semibold text-[11px] leading-none">FK</span>`
+            : `<span class="w-5 inline-block"></span>`;
+          return `
+            <div class="flex items-center justify-between gap-2 px-2.5 py-1 text-xs ${highlight ? 'bg-[var(--primary)]/15' : ''}">
+              <div class="flex items-center gap-1.5 min-w-0">
+                ${keyBadge}
+                <span class="font-mono truncate text-[var(--foreground)]">${f.name}</span>
+              </div>
+              <span class="font-mono text-[var(--muted-foreground)] truncate shrink-0 max-w-[95px]">${f.type}</span>
+            </div>
+          `;
+        }).join('');
+
+        card.innerHTML = `
+          <div class="node-handle cursor-move px-2.5 py-2 border-b border-[var(--border)] bg-[var(--content)] rounded-t flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background: var(${dom.colorVar})"></span>
+              <span class="font-semibold text-xs truncate">${entity.id}</span>
+            </div>
+            <span class="text-xs text-[var(--muted-foreground)] font-mono shrink-0">${entity.fields.length}</span>
+          </div>
+          <div class="divide-y divide-[var(--border)]/60 py-0.5">${fieldsHtml}</div>
+        `;
+
+        // Dragging & selection logic
+        let isDragging = false;
+        let startX = 0, startY = 0, origX = 0, origY = 0, moved = false;
+
+        card.addEventListener('pointerdown', (e) => {
+          if (e.button !== 0) return;
+          e.stopPropagation();
+          isDragging = true;
+          moved = false;
+          startX = e.clientX;
+          startY = e.clientY;
+          origX = entity.x;
+          origY = entity.y;
+          card.setPointerCapture(e.pointerId);
+        });
+
+        card.addEventListener('pointermove', (e) => {
+          if (!isDragging) return;
+          const dx = (e.clientX - startX) / scale;
+          const dy = (e.clientY - startY) / scale;
+          if (Math.abs(dx) > 3 || Math.abs(dy) > 3) moved = true;
+          entity.x = Math.max(0, Math.round(origX + dx));
+          entity.y = Math.max(0, Math.round(origY + dy));
+          card.style.left = `${entity.x}px`;
+          card.style.top = `${entity.y}px`;
+          renderEdges();
+        });
+
+        card.addEventListener('pointerup', (e) => {
+          if (!isDragging) return;
+          isDragging = false;
+          card.releasePointerCapture(e.pointerId);
+          if (!moved) {
+            selectEntity(entity.id);
+          }
+        });
+
+        nodesLayer.appendChild(card);
+      });
+
+      const relCount = RELATIONS.filter(r => visibleIds.has(r.from) && visibleIds.has(r.to)).length;
+      document.getElementById('statsLabel').textContent = `${visibleEntities.length} entitas • ${relCount} relasi`;
+    }
+
+    function getAnchorPoints(fromEnt, toEnt) {
+      const fDim = getEntityDimensions(fromEnt.id);
+      const tDim = getEntityDimensions(toEnt.id);
+
+      if (fromEnt.id === toEnt.id) {
+        // Self-reference loop on right side
+        const x = fromEnt.x + fDim.w;
+        const y1 = fromEnt.y + 42;
+        const y2 = fromEnt.y + 88;
+        return {
+          d: `M ${x} ${y1} C ${x + 56} ${y1}, ${x + 56} ${y2}, ${x} ${y2}`,
+          lx: x + 48,
+          ly: (y1 + y2) / 2,
+          self: true,
+        };
+      }
+
+      const fCx = fromEnt.x + fDim.w / 2;
+      const fCy = fromEnt.y + fDim.h / 2;
+      const tCx = toEnt.x + tDim.w / 2;
+      const tCy = toEnt.y + tDim.h / 2;
+      const dx = tCx - fCx;
+      const dy = tCy - fCy;
+
+      let x1, y1, x2, y2, c1x, c1y, c2x, c2y;
+      if (Math.abs(dx) >= Math.abs(dy)) {
+        // Horizontal connection
+        if (dx >= 0) {
+          x1 = fromEnt.x + fDim.w;
+          x2 = toEnt.x;
+        } else {
+          x1 = fromEnt.x;
+          x2 = toEnt.x + tDim.w;
+        }
+        y1 = fCy;
+        y2 = tCy;
+        const offset = Math.max(45, Math.abs(x2 - x1) * 0.45);
+        c1x = dx >= 0 ? x1 + offset : x1 - offset;
+        c2x = dx >= 0 ? x2 - offset : x2 + offset;
+        c1y = y1;
+        c2y = y2;
+      } else {
+        // Vertical connection
+        if (dy >= 0) {
+          y1 = fromEnt.y + fDim.h;
+          y2 = toEnt.y;
+        } else {
+          y1 = fromEnt.y;
+          y2 = toEnt.y + tDim.h;
+        }
+        x1 = fCx;
+        x2 = tCx;
+        const offset = Math.max(40, Math.abs(y2 - y1) * 0.45);
+        c1x = x1;
+        c2x = x2;
+        c1y = dy >= 0 ? y1 + offset : y1 - offset;
+        c2y = dy >= 0 ? y2 - offset : y2 + offset;
+      }
+
+      return {
+        d: `M ${x1} ${y1} C ${c1x} ${c1y}, ${c2x} ${c2y}, ${x2} ${y2}`,
+        lx: (x1 + x2) / 2,
+        ly: (y1 + y2) / 2,
+        self: false,
+      };
+    }
+
+    function renderBackdrop() {
+      if (currentLayout === 'flower') {
+        backdropGroup.innerHTML = `
+          <circle cx="898" cy="650" r="240" fill="none" stroke="var(--border)" stroke-dasharray="6 6" stroke-opacity="0.55" />
+          <circle cx="898" cy="650" r="470" fill="none" stroke="var(--border)" stroke-dasharray="6 6" stroke-opacity="0.4" />
+          <circle cx="898" cy="650" r="720" fill="none" stroke="var(--border)" stroke-dasharray="6 6" stroke-opacity="0.25" />
+        `;
+      } else {
+        backdropGroup.innerHTML = `
+          <line x1="40" y1="305" x2="1760" y2="305" stroke="var(--border)" stroke-dasharray="5 5" stroke-opacity="0.45" />
+          <line x1="40" y1="620" x2="1760" y2="620" stroke="var(--border)" stroke-dasharray="5 5" stroke-opacity="0.35" />
+          <line x1="40" y1="945" x2="1760" y2="945" stroke="var(--border)" stroke-dasharray="5 5" stroke-opacity="0.25" />
+        `;
+      }
+    }
+
+    function applyLayoutPreset(layoutName) {
+      currentLayout = layoutName;
+      const preset = LAYOUT_PRESETS[layoutName];
+      ENTITIES.forEach(e => {
+        if (preset[e.id]) {
+          e.x = preset[e.id].x;
+          e.y = preset[e.id].y;
+        }
+      });
+      const btnFlower = document.getElementById('btnLayoutFlower');
+      const btnTree = document.getElementById('btnLayoutTree');
+      if (layoutName === 'flower') {
+        btnFlower.className = 'px-2 py-1 rounded font-medium bg-[var(--primary)] text-[var(--primary-foreground)]';
+        btnTree.className = 'px-2 py-1 rounded font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)]';
+      } else {
+        btnTree.className = 'px-2 py-1 rounded font-medium bg-[var(--primary)] text-[var(--primary-foreground)]';
+        btnFlower.className = 'px-2 py-1 rounded font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)]';
+      }
+      renderBackdrop();
+      renderNodes();
+      renderEdges();
+      fitToCanvas();
+    }
+
+    function renderEdges() {
+      const entityMap = Object.fromEntries(ENTITIES.map(e => [e.id, e]));
+      const visibleIds = new Set(ENTITIES.filter(isEntityVisible).map(e => e.id));
+
+      edgesGroup.innerHTML = '';
+      RELATIONS.forEach(rel => {
+        if (!visibleIds.has(rel.from) || !visibleIds.has(rel.to)) return;
+        const fromEnt = entityMap[rel.from];
+        const toEnt = entityMap[rel.to];
+        const pts = getAnchorPoints(fromEnt, toEnt);
+
+        const isHighlighted = selectedEntityId && (rel.from === selectedEntityId || rel.to === selectedEntityId);
+        const isDimmed = selectedEntityId && !isHighlighted;
+        const isMany = rel.card.endsWith('N') || rel.card.endsWith('1');
+        const endMarker = rel.card.includes(': N') ? 'url(#crowMany)' : 'url(#arrowOne)';
+
+        const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        g.style.color = isHighlighted ? 'var(--primary)' : 'var(--muted-foreground)';
+        g.style.opacity = isDimmed ? '0.18' : isHighlighted ? '1' : '0.65';
+
+        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        path.setAttribute('d', pts.d);
+        path.setAttribute('fill', 'none');
+        path.setAttribute('stroke', 'currentColor');
+        path.setAttribute('stroke-width', isHighlighted ? '2.2' : '1.4');
+        path.setAttribute('marker-start', 'url(#arrowOne)');
+        path.setAttribute('marker-end', endMarker);
+        g.appendChild(path);
+
+        if (isHighlighted || activeDomain !== 'all') {
+          const labelBg = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+          const textStr = `${rel.card} • ${rel.label}`;
+          const approxW = textStr.length * 6.5 + 12;
+          labelBg.setAttribute('x', pts.lx - approxW / 2);
+          labelBg.setAttribute('y', pts.ly - 10);
+          labelBg.setAttribute('width', approxW);
+          labelBg.setAttribute('height', 20);
+          labelBg.setAttribute('rx', 4);
+          labelBg.setAttribute('fill', 'var(--card)');
+          labelBg.setAttribute('stroke', isHighlighted ? 'var(--primary)' : 'var(--border)');
+          g.appendChild(labelBg);
+
+          const txt = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+          txt.setAttribute('x', pts.lx);
+          txt.setAttribute('y', pts.ly + 4);
+          txt.setAttribute('text-anchor', 'middle');
+          txt.setAttribute('font-size', '12');
+          txt.setAttribute('fill', 'var(--foreground)');
+          txt.textContent = textStr;
+          g.appendChild(txt);
+        }
+
+        edgesGroup.appendChild(g);
+      });
+    }
+
+    function selectEntity(id) {
+      selectedEntityId = selectedEntityId === id ? null : id;
+      renderNodes();
+      renderEdges();
+      renderInspector();
+    }
+
+    function renderInspector() {
+      const panel = document.getElementById('inspectorPanel');
+      const titleEl = document.getElementById('inspTitle');
+      const subEl = document.getElementById('inspSubtitle');
+      const badgeEl = document.getElementById('inspBadge');
+      const bodyEl = document.getElementById('inspBody');
+
+      if (!selectedEntityId) {
+        panel.classList.add('hidden');
+        panel.classList.remove('flex');
+        badgeEl.style.background = 'var(--primary)';
+        titleEl.textContent = 'Ringkasan Arsitektur';
+        subEl.textContent = 'Klik entitas pada diagram untuk inspeksi';
+        bodyEl.innerHTML = `
+          <p class="text-[var(--muted-foreground)] leading-relaxed">
+            Diagram ini memetakan entitas data pada <span class="font-mono text-[var(--foreground)]">useRaceManagerStore</span> (Zustand) dan katalog JSON statis.
+          </p>
+          <div class="space-y-2 pt-1">
+            ${Object.entries(DOMAINS).map(([k, d]) => {
+              const count = ENTITIES.filter(e => e.domain === k).length;
+              return `
+                <div class="flex items-center justify-between p-2 rounded border border-[var(--border)] bg-[var(--content)]">
+                  <div class="flex items-center gap-2">
+                    <span class="w-2.5 h-2.5 rounded-full" style="background: var(${d.colorVar})"></span>
+                    <span class="font-medium">${d.label}</span>
+                  </div>
+                  <span class="font-mono text-[var(--muted-foreground)]">${count} entitas</span>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `;
+        return;
+      }
+
+      panel.classList.remove('hidden');
+      panel.classList.add('flex');
+
+      const entity = ENTITIES.find(e => e.id === selectedEntityId);
+      const dom = DOMAINS[entity.domain];
+      badgeEl.style.background = `var(${dom.colorVar})`;
+      titleEl.textContent = entity.id;
+      subEl.textContent = `${dom.label} • ${entity.source}`;
+
+      const rels = RELATIONS.filter(r => r.from === entity.id || r.to === entity.id);
+
+      bodyEl.innerHTML = `
+        <p class="text-[var(--muted-foreground)] leading-relaxed">${entity.desc}</p>
+
+        <div class="space-y-1.5">
+          <div class="font-semibold text-[var(--foreground)] uppercase tracking-wider text-xs">Atribut (${entity.fields.length})</div>
+          <div class="border border-[var(--border)] rounded divide-y divide-[var(--border)] bg-[var(--content)]">
+            ${entity.fields.map(f => `
+              <div class="px-2.5 py-1.5 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-1.5 min-w-0">
+                  ${f.key ? `<span class="px-1 rounded font-mono font-semibold text-[11px] ${f.key === 'PK' ? 'bg-[var(--warning)]/20 text-[var(--warning)]' : 'bg-[var(--link)]/20 text-[var(--link)]'}">${f.key}</span>` : ''}
+                  <span class="font-mono truncate">${f.name}</span>
+                </div>
+                <span class="font-mono text-[var(--muted-foreground)] shrink-0">${f.type}</span>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+
+        <div class="space-y-1.5">
+          <div class="font-semibold text-[var(--foreground)] uppercase tracking-wider text-xs">Relasi Terhubung (${rels.length})</div>
+          <div class="space-y-1.5">
+            ${rels.map(r => {
+              const other = r.from === entity.id ? r.to : r.from;
+              const dir = r.from === entity.id ? '→' : '←';
+              return `
+                <button data-jump="${other}" class="w-full text-left p-2 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] transition-colors">
+                  <div class="flex items-center justify-between font-medium">
+                    <span>${entity.id} ${dir} <span class="text-[var(--primary)]">${other}</span></span>
+                    <span class="font-mono text-[var(--muted-foreground)]">${r.card}</span>
+                  </div>
+                  <div class="text-[var(--muted-foreground)] mt-0.5 font-mono truncate">${r.fk}</div>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+
+      bodyEl.querySelectorAll('[data-jump]').forEach(btn => {
+        btn.addEventListener('click', () => selectEntity(btn.dataset.jump));
+      });
+    }
+
+    function renderMatrix() {
+      const visibleIds = new Set(ENTITIES.filter(isEntityVisible).map(e => e.id));
+      const filtered = RELATIONS.filter(r => visibleIds.has(r.from) && visibleIds.has(r.to));
+      document.getElementById('matrixCount').textContent = `${filtered.length} relasi`;
+      document.getElementById('matrixBody').innerHTML = filtered.map(r => `
+        <tr class="hover:bg-[var(--content)]/60">
+          <td class="py-2 px-3 font-semibold">${r.from}</td>
+          <td class="py-2 px-3 font-mono text-[var(--primary)]">${r.card}</td>
+          <td class="py-2 px-3 font-semibold">${r.to}</td>
+          <td class="py-2 px-3 font-mono text-[var(--muted-foreground)]">${r.fk}</td>
+          <td class="py-2 px-3 text-[var(--muted-foreground)]">${r.label}</td>
+        </tr>
+      `).join('');
+    }
+
+    // Panning on background
+    let isPanning = false, panStartX = 0, panStartY = 0, origPanX = 0, origPanY = 0;
+    canvasContainer.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('.node-card')) return;
+      isPanning = true;
+      panStartX = e.clientX;
+      panStartY = e.clientY;
+      origPanX = panX;
+      origPanY = panY;
+      canvasContainer.setPointerCapture(e.pointerId);
+    });
+    canvasContainer.addEventListener('pointermove', (e) => {
+      if (!isPanning) return;
+      panX = origPanX + (e.clientX - panStartX);
+      panY = origPanY + (e.clientY - panStartY);
+      applyTransform();
+    });
+    canvasContainer.addEventListener('pointerup', (e) => {
+      if (!isPanning) return;
+      isPanning = false;
+      canvasContainer.releasePointerCapture(e.pointerId);
+    });
+
+    // Wheel zoom
+    canvasContainer.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const delta = e.deltaY > 0 ? -0.07 : 0.07;
+      scale = Math.min(1.5, Math.max(0.35, scale + delta));
+      applyTransform();
+    }, { passive: false });
+
+    // Buttons
+    document.getElementById('btnZoomIn').addEventListener('click', () => {
+      scale = Math.min(1.5, scale + 0.12);
+      applyTransform();
+    });
+    document.getElementById('btnZoomOut').addEventListener('click', () => {
+      scale = Math.max(0.35, scale - 0.12);
+      applyTransform();
+    });
+    document.getElementById('btnFit').addEventListener('click', () => {
+      const rect = canvasContainer.getBoundingClientRect();
+      const fitScale = Math.min(rect.width / 1680, rect.height / 1060, 1);
+      scale = Math.max(0.35, Math.round(fitScale * 100) / 100);
+      panX = 16;
+      panY = 16;
+      applyTransform();
+    });
+    document.getElementById('btnResetLayout').addEventListener('click', () => {
+      selectedEntityId = null;
+      applyLayoutPreset(currentLayout);
+      renderInspector();
+    });
+    document.getElementById('btnLayoutFlower').addEventListener('click', () => applyLayoutPreset('flower'));
+    document.getElementById('btnLayoutTree').addEventListener('click', () => applyLayoutPreset('tree'));
+    document.getElementById('btnCloseInspector').addEventListener('click', () => {
+      selectedEntityId = null;
+      renderNodes();
+      renderEdges();
+      renderInspector();
+    });
+    document.getElementById('btnToggleFilters').addEventListener('click', () => {
+      document.getElementById('filterBar').classList.toggle('hidden');
+      document.getElementById('filterBar').classList.toggle('flex');
+    });
+
+    document.getElementById('searchInput').addEventListener('input', (e) => {
+      searchQuery = e.target.value.trim();
+      renderNodes();
+      renderEdges();
+      renderMatrix();
+    });
+
+    // View toggle
+    const btnDiagram = document.getElementById('btnViewDiagram');
+    const btnMatrix = document.getElementById('btnViewMatrix');
+    const diagramSec = document.getElementById('diagramSection');
+    const matrixSec = document.getElementById('matrixSection');
+
+    btnDiagram.addEventListener('click', () => {
+      diagramSec.classList.remove('hidden');
+      matrixSec.classList.add('hidden');
+      btnDiagram.className = 'px-2.5 py-1 rounded font-medium bg-[var(--primary)] text-[var(--primary-foreground)]';
+      btnMatrix.className = 'px-2.5 py-1 rounded font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)]';
+    });
+    btnMatrix.addEventListener('click', () => {
+      diagramSec.classList.add('hidden');
+      matrixSec.classList.remove('hidden');
+      btnMatrix.className = 'px-2.5 py-1 rounded font-medium bg-[var(--primary)] text-[var(--primary-foreground)]';
+      btnDiagram.className = 'px-2.5 py-1 rounded font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)]';
+      renderMatrix();
+    });
+
+    // Initial render
+    renderDomainPills();
+    renderNodes();
+    renderEdges();
+    renderInspector();
+    renderMatrix();
+    // Auto-fit on initial load (with fallback after Tailwind applies)
+    function fitToCanvas() {
+      const rect = canvasContainer.getBoundingClientRect();
+      const w = rect.width || canvasContainer.clientWidth || 800;
+      const h = rect.height || canvasContainer.clientHeight || 480;
+      scale = Math.max(0.28, Math.min(w / 1840, h / 1300, 0.9));
+      panX = Math.max(12, Math.round((w - 1800 * scale) / 2));
+      panY = 12;
+      applyTransform();
+    }
+    renderBackdrop();
+    requestAnimationFrame(fitToCanvas);
+    setTimeout(fitToCanvas, 120);
+  </script>
+</body>
+</html>

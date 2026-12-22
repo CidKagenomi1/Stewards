@@ -4,6 +4,72 @@
  */
 
 import { sortConstructorStandings } from './championshipEngine.js';
+import { evaluatePostSeasonTribunal } from './greyAreaEngine.js';
+
+export { evaluatePostSeasonTribunal };
+
+const GREY_AREA_TEMPLATE_IDS = {
+  ga_super_capacitor: 'super_capacitor_spike',
+  ga_centrifugal_supercharger: 'supercharger_clutch_audio',
+  ga_stealth_oil_burn: 'stealth_oil_burn_protest',
+  ga_4ws_suspension: 'illegal_4ws_actuator',
+  ga_hidden_ballast: 'underweight_ballast',
+  ga_hollow_lattice_alloy: 'lattice_alloy_audit',
+  ga_dielectric_cooling: 'dielectric_cooling_leak',
+};
+
+/**
+ * Build a standardized scrutineering issue record from a 3-layer Grey Area detection.
+ */
+export function buildGreyAreaScrutineeringIssue({
+  team,
+  detection,
+  circuitName = 'Grand Prix',
+  week = 1,
+  rng = Math.random,
+}) {
+  const part = detection?.item;
+  const partId = detection?.partId || part?.id || 'unknown';
+  const partName = part?.name || partId;
+  const layer = detection?.detectionLayer || 'physical_parc_ferme';
+  const isProtest = detection?.triggerType === 'rival_protest';
+  const fineAmount = Number(detection?.fineAmount) || 7_500_000;
+  const fineM = (fineAmount / 1_000_000).toFixed(1);
+  const dsqNote = detection?.dsqOnFail
+    ? ' Mobil dinyatakan gagal timbangan Parc Fermé (DSQ)!'
+    : '';
+  const titlePrefix = isProtest
+    ? 'PROTES RIVAL'
+    : layer === 'conditional_signature'
+    ? 'ANOMALI TELEMETRI/AKUSTIK'
+    : 'RAZIA PARC FERMÉ';
+
+  return {
+    id: `issue_ga_${week}_${partId}_${team?.id || 'team'}_${Math.floor(rng() * 10000)}`,
+    templateId: GREY_AREA_TEMPLATE_IDS[partId] || `grey_area_${partId}`,
+    source: isProtest ? 'rival_protest' : 'black_ops_hardware',
+    detectionLayer: layer,
+    greyAreaPartId: partId,
+    dsqOnFail: Boolean(detection?.dsqOnFail),
+    teamId: team?.id || '',
+    teamName: team?.name || 'Tim',
+    title: `${titlePrefix}: ${partName} (${team?.name || 'Tim'})`,
+    category: isProtest
+      ? 'Protes Resmi Tim Rival'
+      : layer === 'conditional_signature'
+      ? 'Anomali Telemetri / Akustik'
+      : 'Kecurangan Teknis / Cheating',
+    severity: 'Critical',
+    discoveredWeek: week,
+    description: `${detection?.detailReason || `Inspeksi pasca-GP ${circuitName} membongkar ${partName}.`} Komponen dicabut paksa dan tim dijatuhi denda -$${fineM}M.${dsqNote}`,
+    status: 'resolved',
+    resolvedBy: 'FIA AI',
+    verdictType: detection?.dsqOnFail ? 'dsq_and_fine' : 'fine_and_penalty',
+    fineAmount,
+    reputationImpact: detection?.dsqOnFail ? 10 : 7,
+    resolvedNotes: `Putusan FIA AI: ${partName} dicabut paksa serta denda -$${fineM}M.${dsqNote}`,
+  };
+}
 
 const STRICTNESS_PROBS = {
   Lenient: 0.22,

@@ -163,6 +163,7 @@ export default function RegulationsPage() {
       {/* Header + Mode Switcher */}
       <div className="rm-page-header">
         <div>
+          <div className="rm-page-eyebrow">Race Control · Regulasi</div>
           <h1 className="rm-page-title">
             <Icon name="book" size={22} className="rm-text-red" />
             <span>BUKU KETETAPAN REGULASI &amp; BLUEPRINT MOBIL</span>

@@ -84,7 +84,7 @@ function getDriverSynergy(driver, regulations) {
   return null;
 }
 
-export default function CarDriverSpecsPage() {
+export default function CarDriverSpecsPage({ embedded = false } = {}) {
   const navigate = useNavigate();
   const { characteristics, updateCharacteristic, regulations, teams } = useRaceManagerStore(
     useShallow((state) => ({
@@ -168,29 +168,32 @@ export default function CarDriverSpecsPage() {
   return (
     <div className="animate-fadeIn">
       {/* Header */}
-      <div className="rm-page-header">
-        <div>
-          <h1 className="rm-page-title">
-            <Icon name="car" size={22} className="rm-text-red" />
-            <span>KARAKTERISTIK KELAS MOBIL &amp; STANDAR PEMBALAP</span>
-          </h1>
-          <p className="rm-page-desc">
-            Selaraskan keseimbangan bobot antara performa sasis dan skill pembalap, kebijakan duel stewards, serta syarat lisensi resmi liga (keselamatan kokpit tetap FIA Grade 1).
-          </p>
+      {!embedded && (
+        <div className="rm-page-header">
+          <div>
+            <div className="rm-page-eyebrow">Race Control · Spek &amp; Standar</div>
+            <h1 className="rm-page-title">
+              <Icon name="car" size={22} className="rm-text-red" />
+              <span>KARAKTERISTIK KELAS MOBIL &amp; STANDAR PEMBALAP</span>
+            </h1>
+            <p className="rm-page-desc">
+              Selaraskan keseimbangan bobot antara performa sasis dan skill pembalap, kebijakan duel stewards, serta syarat lisensi resmi liga (keselamatan kokpit tetap FIA Grade 1).
+            </p>
+          </div>
+          <div className="rm-reg-header-actions">
+            <span className="rm-tag rm-tag-info">Tersinkron dengan Regulasi</span>
+            <button
+              type="button"
+              className="rm-btn rm-btn-outline"
+              style={{ fontSize: '12px', padding: '6px 12px' }}
+              onClick={() => navigate('/regulations')}
+            >
+              <Icon name="sliders" size={14} />
+              <span>Buka Studio Regulasi</span>
+            </button>
+          </div>
         </div>
-        <div className="rm-reg-header-actions">
-          <span className="rm-tag rm-tag-info">Tersinkron dengan Regulasi</span>
-          <button
-            type="button"
-            className="rm-btn rm-btn-outline"
-            style={{ fontSize: '12px', padding: '6px 12px' }}
-            onClick={() => navigate('/regulations')}
-          >
-            <Icon name="sliders" size={14} />
-            <span>Buka Studio Regulasi</span>
-          </button>
-        </div>
-      </div>
+      )}
 
       {/* Synchronized Telemetry & Balance Strip */}
       <div className="rm-specs-overview-grid">

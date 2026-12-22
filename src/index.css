@@ -13,9 +13,10 @@
   --rm-red-tint:        rgba(225, 6, 0, 0.14);
 
   --rm-carbon:          #15151e;
-  --rm-carbon-deep:     #0e0e14;
+  --rm-carbon-deep:     #0b0b10;
   --rm-surface:         #1f1f2b;
   --rm-elevated:        #2a2a38;
+  --rm-rail-width:      30px;
 
   --rm-border-hairline: #38383f;
   --rm-border-strong:   #52525c;
@@ -24,8 +25,11 @@
   /* Signature Broadcast Geometry & Border Widths */
   --rm-radius-sharp:        2px;
   --rm-radius-control:      4px;
+  --rm-radius-card:         6px;
+  --rm-radius-pill:         9999px;
   --rm-radius-corner:       16px;
   --rm-border-width-accent: 3px;
+  --rm-ease-kinetic:        cubic-bezier(0.23, 1, 0.32, 1);
 
   /* Broadcast Timing & Tyre Status Tokens */
   --clr-status-green:   #00d26a;
@@ -258,8 +262,8 @@ h1, h2, h3, h4, h5 {
 }
 
 .card:hover {
-  border-color: var(--clr-amber);
-  box-shadow: var(--shadow-amber);
+  border-color: var(--clr-border-strong);
+  box-shadow: none;
   transform: translateY(-2px);
 }
 
@@ -267,7 +271,7 @@ h1, h2, h3, h4, h5 {
 ::-webkit-scrollbar              { width: 6px; height: 6px; }
 ::-webkit-scrollbar-track        { background: var(--clr-bg-secondary); }
 ::-webkit-scrollbar-thumb        { background: var(--clr-border); border-radius: var(--radius-full); }
-::-webkit-scrollbar-thumb:hover  { background: var(--clr-amber); }
+::-webkit-scrollbar-thumb:hover  { background: var(--rm-red); }
 
 /* ── Animations ──────────────────────────────────────────── */
 @keyframes fadeIn {

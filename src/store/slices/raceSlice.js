@@ -15,7 +15,13 @@ import {
 import {
   generatePostRaceScrutineeringIssues,
   resolveOpenScrutineeringIssuesByFia,
+  buildGreyAreaScrutineeringIssue,
 } from '../../engine/scrutineeringEngine.js';
+import {
+  evaluateGreyAreaHardwareDetection,
+  appendGreyAreaDossierEntries,
+  evaluatePostSeasonTribunal,
+} from '../../engine/greyAreaEngine.js';
 import {
   calculateRaceClassificationPoints,
   applyRaceResultToStandings,
@@ -883,16 +889,121 @@ function buildRaceFinishUpdate(state, updatedDrivers, { isRedFlag = false, wkOve
     let teamPerfAfterGrey = { ...(rdOutcome.updatedTeam.performance || {}) };
     let teamCarDesignAfterGrey = ensureTeamCarDesign(rdOutcome.updatedTeam);
     let teamGreyAreas = [...(managedTeam.activeGreyAreas || [])];
+    let teamInstalledGa = [...(managedTeam.installedGreyAreaParts || [])];
+    let teamGaToggles = { ...(managedTeam.activeGreyAreaToggles || {}) };
+    let teamGaDossier = [...(managedTeam.seasonGreyAreaDossier || [])];
+    const teamWonP1 = (raceResult.classification || []).some(
+      (c) => c.position === 1 && c.teamId === managedTeam.id && !c.dnf
+    );
+    const nextConsecutiveP1Wins = teamWonP1 ? (managedTeam.consecutiveP1Wins || 0) + 1 : 0;
+    let nextSuspicionMeter = managedTeam.suspicionMeter || 0;
     let teamLoopholes = [...(rdOutcome.updatedTeam.activeLoopholes || [])];
     let teamCompliance =
       rdOutcome.updatedTeam.complianceRating ?? managedTeam.complianceRating ?? 85;
     let caughtGreyReport = null;
+    let greyAreaDsqPointsPenalty = 0;
+
+    const gaTel = liveRace.greyAreaTelemetry || {};
+    const teamRaceContext = {
+      circuit: liveRace.circuit || null,
+      safetyCarCount: gaTel.safetyCarCount || 0,
+      deployUsageTicks: gaTel.deployUsageByTeam?.[managedTeam.id] || 0,
+      lowRpmExposure: gaTel.lowRpmExposureByTeam?.[managedTeam.id] || 0,
+    };
+
+    if (teamInstalledGa.length > 0) {
+      const hwDet = evaluateGreyAreaHardwareDetection(
+        {
+          ...rdOutcome.updatedTeam,
+          installedGreyAreaParts: teamInstalledGa,
+          activeGreyAreaToggles: teamGaToggles,
+          complianceRating: teamCompliance,
+          consecutiveP1Wins: nextConsecutiveP1Wins,
+          suspicionMeter: nextSuspicionMeter,
+        },
+        state.regulations,
+        teamRaceContext
+      );
+      teamGaDossier = appendGreyAreaDossierEntries(
+        teamGaDossier,
+        {
+          ...rdOutcome.updatedTeam,
+          installedGreyAreaParts: teamInstalledGa,
+          activeGreyAreaToggles: teamGaToggles,
+          consecutiveP1Wins: nextConsecutiveP1Wins,
+        },
+        teamRaceContext,
+        hwDet,
+        raceWeek
+      );
+
+      if (hwDet.caught && hwDet.detections.length > 0) {
+        hwDet.detections.forEach((det) => {
+          const detPart = det.item;
+          teamInstalledGa = teamInstalledGa.filter((id) => id !== det.partId);
+          delete teamGaToggles[det.partId];
+          teamLoopholes = teamLoopholes.filter((lbl) => lbl !== detPart.loopholeLabel);
+          teamCompliance = Math.min(95, teamCompliance + (detPart.compliancePenalty || 10));
+          nextTeamBudget = Math.max(0, nextTeamBudget - det.fineAmount);
+          nextSuspicionMeter = Math.min(100, nextSuspicionMeter + 12);
+
+          if (det.dsqOnFail) {
+            const teamRacePts = (raceResult.classification || [])
+              .filter((c) => c.teamId === managedTeam.id)
+              .reduce((sum, c) => sum + (c.points || 0), 0);
+            greyAreaDsqPointsPenalty += teamRacePts;
+          }
+
+          caughtGreyReport = {
+            id: detPart.id,
+            name: detPart.name,
+            fineAmount: det.fineAmount,
+            detectionLayer: det.detectionLayer,
+            dsqOnFail: Boolean(det.dsqOnFail),
+          };
+          caughtGreyCount += 1;
+          caughtGreyLogs.push({
+            id: nextUid(`susp_${raceWeek}_ga_hw_caught`),
+            source: det.triggerType === 'rival_protest' ? 'rival_protest' : 'grey_area_caught',
+            delta: GREY_AREA_CAUGHT_SUSPICION_DELTA,
+            label: `Black-Ops Grey Area: ${detPart.name} (${managedTeam.name})`,
+            round: raceWeek,
+          });
+
+          tpIssues.push(
+            buildGreyAreaScrutineeringIssue({
+              team: managedTeam,
+              detection: det,
+              circuitName: raceLabel,
+              week: raceWeek,
+            })
+          );
+          const fineM = (det.fineAmount / 1_000_000).toFixed(1);
+          tpNews.push({
+            id: nextUid('news_ga_hw_caught'),
+            week: raceWeek,
+            headline:
+              det.triggerType === 'rival_protest'
+                ? `PROTES RIVAL BERHASIL! ${managedTeam.name.toUpperCase()} TERCIDUK ${detPart.name.toUpperCase()}!`
+                : `TERCIDUK! ${managedTeam.name.toUpperCase()} KETAHUAN MEMAKAI ${detPart.name.toUpperCase()}!`,
+            category: 'Scrutineering',
+            content: `${det.detailReason} Komponen dicabut paksa & denda -$${fineM}M${det.dsqOnFail ? ' (poin GP didiskualifikasi!)' : ''}.`,
+          });
+        });
+        if (hwDet.triggeredRivalProtest) {
+          nextSuspicionMeter = Math.min(100, nextSuspicionMeter + 10);
+        }
+      } else if (teamWonP1) {
+        nextSuspicionMeter = Math.min(100, nextSuspicionMeter + 8);
+      }
+    }
 
     const greyCheck = evaluateGreyAreaDetection(
       {
         ...rdOutcome.updatedTeam,
         carDesign: teamCarDesignAfterGrey,
         activeGreyAreas: teamGreyAreas,
+        installedGreyAreaParts: [],
         complianceRating: teamCompliance,
       },
       state.regulations
@@ -992,6 +1103,10 @@ function buildRaceFinishUpdate(state, updatedDrivers, { isRedFlag = false, wkOve
       }
     });
 
+    if (greyAreaDsqPointsPenalty > 0) {
+      integrityPointsPenalty += greyAreaDsqPointsPenalty;
+    }
+
     updatedTeams = updatedTeams.map((t) => {
       if (t.id === managedTeam.id) {
         return {
@@ -999,6 +1114,11 @@ function buildRaceFinishUpdate(state, updatedDrivers, { isRedFlag = false, wkOve
           carDesign: teamCarDesignAfterGrey,
           performance: teamPerfAfterGrey,
           activeGreyAreas: teamGreyAreas,
+          installedGreyAreaParts: teamInstalledGa,
+          activeGreyAreaToggles: teamGaToggles,
+          seasonGreyAreaDossier: teamGaDossier,
+          consecutiveP1Wins: nextConsecutiveP1Wins,
+          suspicionMeter: nextSuspicionMeter,
           activeLoopholes: teamLoopholes,
           complianceRating: teamCompliance,
           drivers: updatedMoraleDrivers,
@@ -1008,6 +1128,10 @@ function buildRaceFinishUpdate(state, updatedDrivers, { isRedFlag = false, wkOve
       if (!t.licenseActive || !Array.isArray(t.drivers) || t.drivers.length === 0) {
         return t;
       }
+      const aiWonP1 = (raceResult.classification || []).some(
+        (c) => c.position === 1 && c.teamId === t.id && !c.dnf
+      );
+      const nextAiP1 = aiWonP1 ? (t.consecutiveP1Wins || 0) + 1 : 0;
       const nextAiDrivers = t.drivers.map((d, idx) => {
         const cls = classByDriver.get(d.id);
         const mate = t.drivers[idx === 0 ? 1 : 0];
@@ -1023,7 +1147,7 @@ function buildRaceFinishUpdate(state, updatedDrivers, { isRedFlag = false, wkOve
           isAcademyDriver: Boolean(d.isAcademyLoan || (d.age ?? 25) <= 22),
         }).updatedDriver;
       });
-      return { ...t, drivers: nextAiDrivers };
+      return { ...t, drivers: nextAiDrivers, consecutiveP1Wins: nextAiP1 };
     });
 
     const newTeamTxs = [
@@ -1389,6 +1513,37 @@ function buildRaceFinishUpdate(state, updatedDrivers, { isRedFlag = false, wkOve
     }
   }
 
+  let nextLastTribunalResults = state.lastTribunalResults || [];
+  if (isSeasonComplete) {
+    const tribunal = evaluatePostSeasonTribunal(finalTeams, state.regulations);
+    if (tribunal.verdicts.length > 0) {
+      nextLastTribunalResults = tribunal.verdicts.map((v) => ({ ...v, season: state.season }));
+      finalTeams = finalTeams.map((t) => {
+        const upd = tribunal.teamUpdatesMap[t.id];
+        if (!upd) return t;
+        return {
+          ...t,
+          budget: Math.max(0, (t.budget || 0) - upd.fineAmount),
+          bannedGreyAreaParts: upd.bannedGreyAreaParts,
+        };
+      });
+      finalConstructorStandings = sortConstructorStandings(
+        finalConstructorStandings.map((c) => {
+          const pen = tribunal.constructorPointPenalties[c.teamId] || 0;
+          if (!pen) return c;
+          return { ...c, points: Math.max(0, (c.points || 0) - pen) };
+        })
+      );
+      tribunal.newsItems.forEach((n) => fiaNewsItems.push({ ...n, week: state.racesCompleted + 1 }));
+      finalIssues = [
+        ...tribunal.issues.map((iss) => ({ ...iss, discoveredWeek: state.racesCompleted + 1 })),
+        ...finalIssues,
+      ];
+    } else {
+      nextLastTribunalResults = [];
+    }
+  }
+
   const managedTeam =
     (updatedTeams || []).find((t) => t.id === (primaryManagedId || ownedActiveTeams[0]?.id)) ||
     ownedActiveTeams[0] ||
@@ -1539,6 +1694,7 @@ function buildRaceFinishUpdate(state, updatedDrivers, { isRedFlag = false, wkOve
       recentTransactions: finalRecentTxs,
     },
     issues: finalIssues,
+    lastTribunalResults: nextLastTribunalResults,
     newsFeed: [...fiaNewsItems, ...tpNews, ...scrutineeringNews, ...seasonNews, ...state.newsFeed],
     liveRace: {
       ...liveRace,
@@ -2161,6 +2317,7 @@ export const createRaceSlice = (set, get) => ({
       sessionMode,
       managedTeamId: state.managedTeamId || null,
       teamOrder: liveRace.teamOrder || 'free',
+      circuit: liveRace.circuit || null,
     });
 
     const updatedDriversWithDelta = simStep.drivers.map((d) => {
@@ -2267,6 +2424,49 @@ export const createRaceSlice = (set, get) => ({
         },
       ]);
     }
+
+    if (simStep.heavyCrashes && simStep.heavyCrashes.length > 0) {
+      simStep.heavyCrashes.forEach((hc) => {
+        const msg = `HEAVY CRASH: ${hc.driverName} (${hc.teamName}) menghantam pembatas akibat ${hc.reason}!`;
+        nextHistory = [
+          {
+            id: nextUid('ga_crash'),
+            lap: nextLap,
+            title: `HEAVY CRASH: ${hc.driverName}`,
+            decisionLog: msg,
+          },
+          ...nextHistory,
+        ];
+        nextRadioFeed = appendRadioEntries(nextRadioFeed, [
+          { lap: nextLap, category: 'INCIDENT', text: msg },
+        ]);
+        nextDramaHighlights = [
+          { lap: nextLap, title: `HEAVY CRASH: ${hc.driverName} (${hc.reason})` },
+          ...nextDramaHighlights,
+        ].slice(0, 12);
+      });
+    }
+
+    const prevGaTel = liveRace.greyAreaTelemetry || {
+      safetyCarCount: 0,
+      deployUsageByTeam: {},
+      lowRpmExposureByTeam: {},
+    };
+    const nextDeployByTeam = { ...(prevGaTel.deployUsageByTeam || {}) };
+    const nextLowRpmByTeam = { ...(prevGaTel.lowRpmExposureByTeam || {}) };
+    Object.entries(simStep.greyAreaLapTelemetry?.deployUsageByTeam || {}).forEach(([tid, cnt]) => {
+      nextDeployByTeam[tid] = (nextDeployByTeam[tid] || 0) + cnt;
+    });
+    Object.entries(simStep.greyAreaLapTelemetry?.lowRpmExposureByTeam || {}).forEach(([tid, cnt]) => {
+      nextLowRpmByTeam[tid] = (nextLowRpmByTeam[tid] || 0) + cnt;
+    });
+    const nextGaTelemetry = {
+      safetyCarCount:
+        (prevGaTel.safetyCarCount || 0) +
+        (activeSafetyCar === 'Safety Car' && liveRace.safetyCar !== 'Safety Car' ? 1 : 0),
+      deployUsageByTeam: nextDeployByTeam,
+      lowRpmExposureByTeam: nextLowRpmByTeam,
+    };
 
     const nextPitHistory =
       simStep.pitEvents.length > 0
@@ -2822,6 +3022,7 @@ export const createRaceSlice = (set, get) => ({
         incidentHistory: nextHistory,
         teamOrder: nextTeamOrder,
         teamOrderSwapTargetId: nextTeamOrderSwapTargetId,
+        greyAreaTelemetry: nextGaTelemetry,
       },
     };
 

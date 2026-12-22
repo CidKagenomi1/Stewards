@@ -7,6 +7,7 @@ import {
   INITIAL_REGULATIONS,
   INITIAL_CHARACTERISTICS,
   INITIAL_LIVE_RACE,
+  INITIAL_RACE_SETUP,
   INITIAL_WEEKEND_STATE,
   INITIAL_NEWS_FEED,
   MAX_ACTIVE_GRID_TEAMS,
@@ -52,9 +53,11 @@ import {
   patchTeamPrincipalTeamState,
 } from '../../domain/teamPrincipalState.js';
 import { resolveOpenScrutineeringIssuesByFia } from '../../engine/scrutineeringEngine.js';
+import { evaluatePostSeasonTribunal } from '../../engine/greyAreaEngine.js';
 
 export const createLeagueSlice = (set, get) => ({
   // ── League & Commissioner Overview ──
+  hasStartedCareer: false,
   leagueName: 'Apex World Championship',
   commissionerName: 'Commissioner Alif',
   funds: 125_000_000,
@@ -62,6 +65,7 @@ export const createLeagueSlice = (set, get) => ({
   fans: 2_450_000,
   season: 1,
   racesCompleted: 0,
+  lastTribunalResults: [],
   calendar: buildSeasonCalendar(worldCircuitsData, 1, DEFAULT_SEASON_ROUNDS),
   currentRoundIndex: 0,
   seasonFinished: false,
@@ -1218,18 +1222,57 @@ export const createLeagueSlice = (set, get) => ({
     }, []);
 
     let expiredPartDepts = 0;
+    let nextSeasonTribunalResults = state.lastTribunalResults || [];
+    const tribunalFromLegacy =
+      nextSeasonTribunalResults.length === 0
+        ? evaluatePostSeasonTribunal(marketResult.teams, finalNextSeasonRegs)
+        : null;
+    if (tribunalFromLegacy && tribunalFromLegacy.verdicts.length > 0) {
+      nextSeasonTribunalResults = tribunalFromLegacy.verdicts.map((v) => ({
+        ...v,
+        season: state.season,
+      }));
+      tribunalFromLegacy.newsItems.forEach((n) =>
+        fiaRegNews.push({ ...n, week: state.racesCompleted + 1 })
+      );
+    }
+
     const nextSeasonTeams = marketResult.teams.map((rawTeam) => {
-      const { updatedTeam: team } = applyPendingNextSeasonDesigns(rawTeam, finalNextSeasonRegs);
-      if (!team.partSuppliers) return team;
+      const legacyUpd = tribunalFromLegacy?.teamUpdatesMap?.[rawTeam.id];
+      const baseTeam = legacyUpd
+        ? {
+            ...rawTeam,
+            budget: Math.max(0, (rawTeam.budget || 0) - legacyUpd.fineAmount),
+            bannedGreyAreaParts: legacyUpd.bannedGreyAreaParts,
+          }
+        : rawTeam;
+      const { updatedTeam: team } = applyPendingNextSeasonDesigns(baseTeam, finalNextSeasonRegs);
+      const bannedSet = new Set(Array.isArray(team.bannedGreyAreaParts) ? team.bannedGreyAreaParts : []);
+      const keptGaParts = (Array.isArray(team.installedGreyAreaParts) ? team.installedGreyAreaParts : []).filter(
+        (id) => !bannedSet.has(id)
+      );
+      const keptGaToggles = { ...(team.activeGreyAreaToggles || {}) };
+      bannedSet.forEach((id) => {
+        delete keptGaToggles[id];
+      });
+      const resetGreyAreaTeam = {
+        ...team,
+        installedGreyAreaParts: keptGaParts,
+        activeGreyAreaToggles: keptGaToggles,
+        seasonGreyAreaDossier: [],
+        consecutiveP1Wins: 0,
+        suspicionMeter: 0,
+      };
+      if (!resetGreyAreaTeam.partSuppliers) return resetGreyAreaTeam;
       const keptSuppliers = {};
-      Object.entries(team.partSuppliers).forEach(([dept, sup]) => {
+      Object.entries(resetGreyAreaTeam.partSuppliers).forEach(([dept, sup]) => {
         if (sup?.contractSeason && sup.contractSeason >= nextSeason) {
           keptSuppliers[dept] = sup;
-        } else if (team.id === state.managedTeamId) {
+        } else if (resetGreyAreaTeam.id === state.managedTeamId) {
           expiredPartDepts += 1;
         }
       });
-      return { ...team, partSuppliers: keptSuppliers };
+      return { ...resetGreyAreaTeam, partSuppliers: keptSuppliers };
     });
 
     if (expiredPartDepts > 0) {
@@ -1255,6 +1298,7 @@ export const createLeagueSlice = (set, get) => ({
       freeAgents: marketResult.freeAgents,
       transferHistory: [...marketResult.transfers, ...(state.transferHistory || [])].slice(0, 40),
       seasonCivilWars: {},
+      lastTribunalResults: nextSeasonTribunalResults,
       driverStandings: createInitialDriverStandings(activeNextTeams),
       constructorStandings: createInitialConstructorStandings(activeNextTeams),
       championshipHistory: [historyEntry, ...(state.championshipHistory || [])],
@@ -1299,9 +1343,88 @@ export const createLeagueSlice = (set, get) => ({
     return true;
   },
 
+  markCareerStarted: () => set({ hasStartedCareer: true }),
+
+  startNewGame: ({ role = 'race_control', teamId = null } = {}) => {
+    useRaceTimerStore.getState().resetLapElapsed();
+
+    const baseTeams = structuredClone(INITIAL_TEAMS);
+    const activeCandidates = baseTeams.filter((t) => t.licenseActive);
+    let nextManagedTeamId = null;
+    let freshTeams = baseTeams;
+
+    if (role === 'team_principal') {
+      const selectedTeam =
+        activeCandidates.find((t) => t.id === teamId) ||
+        baseTeams.find((t) => t.id === teamId) ||
+        activeCandidates[0] ||
+        baseTeams[0] ||
+        null;
+
+      if (selectedTeam) {
+        nextManagedTeamId = selectedTeam.id;
+        freshTeams = baseTeams.map((t) => ({
+          ...t,
+          isOwnedByPlayer: t.id === selectedTeam.id,
+          licenseActive: t.id === selectedTeam.id ? true : t.licenseActive,
+        }));
+      }
+    } else {
+      freshTeams = baseTeams.map((t) => ({
+        ...t,
+        isOwnedByPlayer: false,
+      }));
+    }
+
+    const activeTeams = freshTeams.filter((t) => t.licenseActive);
+    const freshCalendar = buildSeasonCalendar(worldCircuitsData, 1, DEFAULT_SEASON_ROUNDS);
+    const firstCircuitId =
+      freshCalendar[0]?.circuitId || INITIAL_RACE_SETUP.circuitId || 'monza';
+    const freshRaceSetup = structuredClone(INITIAL_RACE_SETUP);
+    freshRaceSetup.circuitId = firstCircuitId;
+
+    set({
+      hasStartedCareer: true,
+      leagueName: 'Apex World Championship',
+      commissionerName: 'Commissioner Alif',
+      funds: 125_000_000,
+      reputation: 82,
+      fans: 2_450_000,
+      season: 1,
+      racesCompleted: 0,
+      lastTribunalResults: [],
+      calendar: freshCalendar,
+      currentRoundIndex: 0,
+      seasonFinished: false,
+      driverStandings: createInitialDriverStandings(activeTeams),
+      constructorStandings: createInitialConstructorStandings(activeTeams),
+      championshipHistory: [],
+      finances: structuredClone(INITIAL_FINANCES),
+      regulations: structuredClone(INITIAL_REGULATIONS),
+      customRegulationPresets: [],
+      unlockedCircuits: [],
+      circuits: worldCircuitsData,
+      characteristics: structuredClone(INITIAL_CHARACTERISTICS),
+      teams: freshTeams,
+      freeAgents: structuredClone(INITIAL_FREE_AGENTS),
+      transferHistory: [],
+      seasonCivilWars: {},
+      issues: structuredClone(INITIAL_ISSUES),
+      newsFeed: structuredClone(INITIAL_NEWS_FEED),
+      selectedCircuitId: firstCircuitId,
+      raceSetup: freshRaceSetup,
+      liveRace: structuredClone(INITIAL_LIVE_RACE),
+      weekendState: structuredClone(INITIAL_WEEKEND_STATE),
+      managedTeamId: nextManagedTeamId,
+      teamPrincipalState: structuredClone(INITIAL_TEAM_PRINCIPAL_STATE),
+    });
+
+    return { ok: true, role, managedTeamId: nextManagedTeamId };
+  },
+
   resetGame: () => {
     useRaceTimerStore.getState().resetLapElapsed();
     localStorage.removeItem('race_manager_save');
-    window.location.reload();
+    window.location.assign('/');
   },
 });

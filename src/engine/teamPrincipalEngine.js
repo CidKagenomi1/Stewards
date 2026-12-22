@@ -2,6 +2,23 @@ import { evaluateRegulationTelemetry } from './regulationModifiers.js';
 import { clampSuspicion, getIntegrityModifiers } from './governanceEngine.js';
 import { getPersonalityEffects } from './driverPersonalityEngine.js';
 import {
+  GREY_AREA_HARDWARE_CATALOG,
+  GREY_AREA_DETECTION_LAYERS,
+  RIVAL_PROTEST_P1_THRESHOLD,
+  TRIBUNAL_EVIDENCE_THRESHOLD,
+  evaluateGreyAreaHardwareDetection,
+  evaluatePostSeasonTribunal,
+} from './greyAreaEngine.js';
+
+export {
+  GREY_AREA_HARDWARE_CATALOG,
+  GREY_AREA_DETECTION_LAYERS,
+  RIVAL_PROTEST_P1_THRESHOLD,
+  TRIBUNAL_EVIDENCE_THRESHOLD,
+  evaluateGreyAreaHardwareDetection,
+  evaluatePostSeasonTribunal,
+};
+import {
   RD_SUBSYSTEMS,
   getRegulationDesignAllowances,
   createCarDesignFromPerformance,
@@ -2153,12 +2170,33 @@ export const GREY_AREA_CATALOG = [
 ];
 
 /**
- * Evaluate post-race scrutineering detection risk for over-allowance R&D designs
- * (primary) or legacy active grey-area catalog items (fallback).
+ * Evaluate post-race scrutineering detection risk for Black-Ops Hardware (3-layer model),
+ * over-allowance R&D designs (primary), or legacy active grey-area catalog items (fallback).
  */
-export function evaluateGreyAreaDetection(team, regulations = {}, rng = Math.random) {
+export function evaluateGreyAreaDetection(team, regulations = {}, rng = Math.random, raceContext = {}) {
   if (!team) {
     return { caught: false, item: null, fineAmount: 0, prob: 0 };
+  }
+
+  if (Array.isArray(team.installedGreyAreaParts) && team.installedGreyAreaParts.length > 0) {
+    const hwRes = evaluateGreyAreaHardwareDetection(team, regulations, raceContext, rng);
+    if (hwRes.caught && hwRes.primaryDetection) {
+      const det = hwRes.primaryDetection;
+      return {
+        caught: true,
+        source: 'black_ops_hardware',
+        detectionLayer: det.detectionLayer,
+        triggerType: det.triggerType,
+        dsqOnFail: det.dsqOnFail,
+        detailReason: det.detailReason,
+        detections: hwRes.detections,
+        triggeredRivalProtest: hwRes.triggeredRivalProtest,
+        item: det.item,
+        fineAmount: det.fineAmount,
+        prob: det.prob,
+        partProbs: hwRes.partProbs,
+      };
+    }
   }
 
   if (team.carDesign) {

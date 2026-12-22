@@ -8,7 +8,14 @@ import {
   AERO_VENTURI_PARTS,
   AERO_ACTIVE_MODE_PARTS,
   ENGINE_CONFIG_PARTS,
+  ENGINE_VOLUME_PARTS,
   ENGINE_TURBO_COUNT_PARTS,
+  ENGINE_STANDARD_PRESETS,
+  RD_STANDARD_PRESETS_BY_DEPT,
+  getStandardPresetsForDept,
+  supportsStandardRdMode,
+  applyEngineStandardPreset,
+  detectEngineStandardPreset,
   ENGINE_INTAKE_PARTS,
   ENGINE_COMBUSTION_PARTS,
   ENGINE_TURBO_PARTS,
@@ -1711,5 +1718,179 @@ describe('rdDesignEngine', () => {
     });
     assert.equal(pureIceEval.systemTelemetry.ersDeploymentProfile.peakKw, 0);
     assert.equal(pureIceEval.systemTelemetry.mgukHarvestProfile.maxHarvestKw, 0);
+  });
+
+  it('defaults legacy saves without engineVolume to v24 and isolates volume effects to Open Formula', () => {
+    const legacyTeam = {
+      ...INITIAL_TEAMS[0],
+      carDesign: {
+        ...createCarDesignFromPerformance(INITIAL_TEAMS[0].performance),
+        engine: {
+          ...createCarDesignFromPerformance(INITIAL_TEAMS[0].performance).engine,
+        },
+      },
+    };
+    delete legacyTeam.carDesign.engine.engineVolume;
+
+    const normalized = ensureTeamCarDesign(legacyTeam);
+    assert.equal(normalized.engine.engineVolume, 'v24');
+    assert.deepEqual(Object.keys(ENGINE_VOLUME_PARTS), ['v16', 'v24', 'v30', 'v40']);
+
+    const openRegs = {
+      ...INITIAL_REGULATIONS,
+      engineFormula: 'Open Formula (BoP Equivalent)',
+      engineLayout: 'Open',
+      engineAspiration: 'Twin-Turbo',
+      engineDisplacementL: 3.0,
+    };
+    const closedRegs = {
+      ...INITIAL_REGULATIONS,
+      engineFormula: 'Hybrid-Turbo V6 (1.6L)',
+      engineLayout: 'V6',
+      engineAspiration: 'Single Turbo',
+      engineDisplacementL: 1.6,
+    };
+
+    const designV16 = {
+      ...normalized,
+      engine: { ...normalized.engine, engineVolume: 'v16' },
+    };
+    const designV40 = {
+      ...normalized,
+      engine: { ...normalized.engine, engineVolume: 'v40' },
+    };
+
+    // Under Open Formula, v40 produces significantly more HP, weight, temp, and less response than v16
+    const openV16 = evaluateCarDesign(designV16, openRegs);
+    const openV40 = evaluateCarDesign(designV40, openRegs);
+    assert.equal(openV16.engineTelemetry.parts.engineVolume, 'v16');
+    assert.equal(openV40.engineTelemetry.parts.engineVolume, 'v40');
+    assert.ok(openV40.engineTelemetry.horsepower > openV16.engineTelemetry.horsepower);
+    assert.ok(openV40.engineTelemetry.engineWeightKg > openV16.engineTelemetry.engineWeightKg);
+    assert.ok(openV40.engineTelemetry.operatingTempC > openV16.engineTelemetry.operatingTempC);
+    assert.ok(openV16.engineTelemetry.responseScore > openV40.engineTelemetry.responseScore);
+
+    // Under Non-Open Formula, engineVolume does not affect evaluation
+    const closedV16 = evaluateCarDesign(designV16, closedRegs);
+    const closedV40 = evaluateCarDesign(designV40, closedRegs);
+    assert.equal(closedV16.engineTelemetry.horsepower, closedV40.engineTelemetry.horsepower);
+    assert.equal(closedV16.engineTelemetry.engineWeightKg, closedV40.engineTelemetry.engineWeightKg);
+    assert.equal(closedV16.engineTelemetry.operatingTempC, closedV40.engineTelemetry.operatingTempC);
+    assert.equal(closedV16.engineTelemetry.responseScore, closedV40.engineTelemetry.responseScore);
+
+    // quoteDesignRdProject charges retooling when engineVolume changes in Open Formula, and locks it otherwise
+    const teamWithV24 = {
+      ...legacyTeam,
+      carDesign: { ...normalized, engine: { ...normalized.engine, engineVolume: 'v24' } },
+    };
+    const openQuote = quoteDesignRdProject(
+      teamWithV24,
+      'engine',
+      { ...teamWithV24.carDesign.engine, engineVolume: 'v40' },
+      openRegs
+    );
+    assert.equal(openQuote.ok, true);
+    assert.ok(openQuote.cost > 0);
+    assert.ok(
+      openQuote.philosophyChanges.some((c) => c.label?.includes('Volume Mesin')) ||
+        openQuote.label.includes('Volume Mesin'),
+      'Expected quote to include Volume Mesin change'
+    );
+
+    const closedQuote = quoteDesignRdProject(
+      teamWithV24,
+      'engine',
+      { ...teamWithV24.carDesign.engine, engineVolume: 'v40' },
+      closedRegs
+    );
+    assert.equal(closedQuote.ok, false);
+  });
+
+  it('supports ENGINE_STANDARD_PRESETS, generic registry, apply/detect helpers, and NA/Open Formula rules', () => {
+    assert.equal(supportsStandardRdMode('engine'), true);
+    assert.equal(supportsStandardRdMode('aero'), false);
+    assert.equal(supportsStandardRdMode('chassis'), false);
+    assert.equal(supportsStandardRdMode('system'), false);
+    assert.equal(supportsStandardRdMode('reliability'), false);
+    assert.equal(getStandardPresetsForDept('engine'), ENGINE_STANDARD_PRESETS);
+    assert.equal(RD_STANDARD_PRESETS_BY_DEPT.aero, null);
+
+    const openRegs = {
+      ...INITIAL_REGULATIONS,
+      engineFormula: 'Open Formula (BoP Equivalent)',
+      engineLayout: 'Open',
+      engineAspiration: 'Twin-Turbo',
+      engineDisplacementL: 3.0,
+    };
+    const turboRegs = {
+      ...INITIAL_REGULATIONS,
+      engineFormula: 'Hybrid-Turbo V6 (1.6L)',
+      engineLayout: 'V6',
+      engineAspiration: 'Single Turbo',
+      engineDisplacementL: 1.6,
+    };
+    const naRegs = {
+      ...INITIAL_REGULATIONS,
+      engineFormula: 'Naturally Aspirated V10 (3.0L)',
+      engineLayout: 'V10',
+      engineAspiration: 'Naturally Aspirated',
+      engineDisplacementL: 3.0,
+    };
+
+    const baseEngine = {
+      ...createCarDesignFromPerformance(INITIAL_TEAMS[0].performance).engine,
+      engineConfig: 'v8',
+      engineVolume: 'v30',
+      turboType: 'wide_short_turbo',
+    };
+
+    for (const [presetId, preset] of Object.entries(ENGINE_STANDARD_PRESETS)) {
+      // Open Formula: sets turboCount + parts, preserves engineConfig & engineVolume
+      const appliedOpen = applyEngineStandardPreset(baseEngine, presetId, openRegs);
+      assert.equal(appliedOpen.engineConfig, 'v8');
+      assert.equal(appliedOpen.engineVolume, 'v30');
+      assert.equal(appliedOpen.turboCount, preset.openFormulaTurboCount);
+      assert.equal(appliedOpen.intakeType, preset.parts.intakeType);
+      assert.equal(appliedOpen.combustionType, preset.parts.combustionType);
+      assert.equal(appliedOpen.exhaustType, preset.parts.exhaustType);
+      if (preset.openFormulaTurboCount === 'na') {
+        assert.equal(appliedOpen.turboType, baseEngine.turboType);
+      } else {
+        assert.equal(appliedOpen.turboType, preset.parts.turboType);
+      }
+      assert.equal(detectEngineStandardPreset(appliedOpen, openRegs), presetId);
+
+      // Standard Turbo Formula: applies parts, keeps engineConfig/engineVolume/turboCount
+      const appliedTurbo = applyEngineStandardPreset(baseEngine, presetId, turboRegs);
+      assert.equal(appliedTurbo.engineConfig, 'v8');
+      assert.equal(appliedTurbo.engineVolume, 'v30');
+      assert.equal(appliedTurbo.turboCount, baseEngine.turboCount);
+      assert.equal(appliedTurbo.turboType, preset.parts.turboType);
+      assert.equal(detectEngineStandardPreset(appliedTurbo, turboRegs), presetId);
+
+      // Naturally Aspirated Formula: preserves turboType untouched, still detects preset
+      const appliedNa = applyEngineStandardPreset(baseEngine, presetId, naRegs);
+      assert.equal(appliedNa.turboType, baseEngine.turboType);
+      assert.equal(detectEngineStandardPreset(appliedNa, naRegs), presetId);
+    }
+
+    // Changing engineConfig or engineVolume alone still matches preset
+    const balancedV16I6 = {
+      ...applyEngineStandardPreset(baseEngine, 'balanced', openRegs),
+      engineConfig: 'i6',
+      engineVolume: 'v16',
+    };
+    assert.equal(detectEngineStandardPreset(balancedV16I6, openRegs), 'balanced');
+
+    // Manual tweak of a single sub-component yields null (Custom Spec)
+    const customSpec = {
+      ...applyEngineStandardPreset(baseEngine, 'balanced', openRegs),
+      exhaustType: 'aero_routed',
+    };
+    assert.equal(detectEngineStandardPreset(customSpec, openRegs), null);
+
+    // Invalid presetId returns shallow copy unchanged
+    const unchanged = applyEngineStandardPreset(baseEngine, 'non_existent', openRegs);
+    assert.deepEqual(unchanged, baseEngine);
   });
 });

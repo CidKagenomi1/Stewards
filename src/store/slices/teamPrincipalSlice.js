@@ -62,6 +62,10 @@ import {
   DEFAULT_CAR_SETUP,
   normalizeCarSetup,
 } from '../../engine/rdDesignEngine.js';
+import {
+  getGreyAreaHardwareById,
+  markDossierPartStripped,
+} from '../../engine/greyAreaEngine.js';
 
 import {
   TEAM_LOAN_INTEREST_RATE,
@@ -911,6 +915,64 @@ export const createTeamPrincipalSlice = (set, get) => ({
     if (!team) {
       return { ok: false, reason: 'Tidak ada tim milik Anda yang aktif dikelola.' };
     }
+
+    const hwItem = getGreyAreaHardwareById(greyAreaId);
+    if (hwItem) {
+      const bannedParts = Array.isArray(team.bannedGreyAreaParts) ? team.bannedGreyAreaParts : [];
+      if (bannedParts.includes(hwItem.id)) {
+        return {
+          ok: false,
+          reason: `${hwItem.name} sedang dilarang FIA untuk musim ini berdasarkan putusan Sidang Tribunal.`,
+        };
+      }
+      const installed = Array.isArray(team.installedGreyAreaParts) ? team.installedGreyAreaParts : [];
+      if (installed.includes(hwItem.id)) {
+        return { ok: false, reason: `${hwItem.name} sudah terpasang di mobil.` };
+      }
+      if ((team.budget || 0) < hwItem.installCost) {
+        return { ok: false, reason: 'Kas operasional tim tidak mencukupi.' };
+      }
+
+      const nextCompliance = Math.max(20, (team.complianceRating ?? 85) - hwItem.compliancePenalty);
+      const nextToggles = {
+        ...(team.activeGreyAreaToggles || {}),
+        ...(hwItem.toggleable ? { [hwItem.id]: true } : {}),
+      };
+      const nextLoopholes = Array.from(
+        new Set([...(team.activeLoopholes || []), hwItem.loopholeLabel])
+      );
+      const week = (state.racesCompleted || 0) + 1;
+      const tp = state.teamPrincipalState || INITIAL_TEAM_PRINCIPAL_STATE;
+      const tx = {
+        id: `tx_ga_inst_${Date.now()}`,
+        label: `Black-Ops Hardware: ${hwItem.name}`,
+        amount: hwItem.installCost,
+        type: 'expense',
+        week,
+      };
+
+      set({
+        teams: (state.teams || []).map((t) =>
+          t.id === team.id
+            ? {
+                ...t,
+                budget: (t.budget || 0) - hwItem.installCost,
+                complianceRating: nextCompliance,
+                installedGreyAreaParts: [...installed, hwItem.id],
+                activeGreyAreaToggles: nextToggles,
+                activeLoopholes: nextLoopholes,
+              }
+            : t
+        ),
+        teamPrincipalState: {
+          ...tp,
+          teamTransactions: [tx, ...(tp.teamTransactions || [])].slice(0, 40),
+        },
+      });
+
+      return { ok: true, item: hwItem };
+    }
+
     const item = GREY_AREA_CATALOG.find((g) => g.id === greyAreaId);
     if (!item) {
       return { ok: false, reason: 'Inovasi Grey Area tidak ditemukan.' };
@@ -976,6 +1038,56 @@ export const createTeamPrincipalSlice = (set, get) => ({
     if (!team) {
       return { ok: false, reason: 'Tidak ada tim milik Anda yang aktif dikelola.' };
     }
+
+    const hwItem = getGreyAreaHardwareById(greyAreaId);
+    if (hwItem) {
+      const installed = Array.isArray(team.installedGreyAreaParts) ? team.installedGreyAreaParts : [];
+      if (!installed.includes(hwItem.id)) {
+        return { ok: false, reason: 'Komponen Black-Ops Hardware tidak terpasang di mobil.' };
+      }
+      if ((team.budget || 0) < hwItem.stripCost) {
+        return { ok: false, reason: 'Kas operasional tim tidak mencukupi untuk mencopot komponen.' };
+      }
+
+      const nextCompliance = Math.min(95, (team.complianceRating ?? 75) + hwItem.compliancePenalty);
+      const nextToggles = { ...(team.activeGreyAreaToggles || {}) };
+      delete nextToggles[hwItem.id];
+      const nextDossier = markDossierPartStripped(team.seasonGreyAreaDossier || [], hwItem.id);
+      const week = (state.racesCompleted || 0) + 1;
+      const tp = state.teamPrincipalState || INITIAL_TEAM_PRINCIPAL_STATE;
+      const tx = {
+        id: `tx_ga_dec_${Date.now()}`,
+        label: `Copot Black-Ops Hardware: ${hwItem.name}`,
+        amount: hwItem.stripCost,
+        type: 'expense',
+        week,
+      };
+
+      set({
+        teams: (state.teams || []).map((t) =>
+          t.id === team.id
+            ? {
+                ...t,
+                budget: (t.budget || 0) - hwItem.stripCost,
+                complianceRating: nextCompliance,
+                installedGreyAreaParts: installed.filter((id) => id !== hwItem.id),
+                activeGreyAreaToggles: nextToggles,
+                seasonGreyAreaDossier: nextDossier,
+                activeLoopholes: (t.activeLoopholes || []).filter(
+                  (lbl) => lbl !== hwItem.loopholeLabel
+                ),
+              }
+            : t
+        ),
+        teamPrincipalState: {
+          ...tp,
+          teamTransactions: [tx, ...(tp.teamTransactions || [])].slice(0, 40),
+        },
+      });
+
+      return { ok: true, item: hwItem, stripped: true };
+    }
+
     const item = GREY_AREA_CATALOG.find((g) => g.id === greyAreaId);
     if (!item || !(team.activeGreyAreas || []).includes(greyAreaId)) {
       return { ok: false, reason: 'Komponen Grey Area tidak terpasang di mobil.' };
@@ -1023,6 +1135,44 @@ export const createTeamPrincipalSlice = (set, get) => ({
     });
 
     return { ok: true, item };
+  },
+
+  toggleGreyAreaForWeekend: (greyAreaId, enabled) => {
+    const state = get();
+    const team = (state.teams || []).find(
+      (t) => t.id === state.managedTeamId && t.isOwnedByPlayer
+    );
+    if (!team) {
+      return { ok: false, reason: 'Tidak ada tim milik Anda yang aktif dikelola.' };
+    }
+    const hwItem = getGreyAreaHardwareById(greyAreaId);
+    if (!hwItem) {
+      return { ok: false, reason: 'Komponen Black-Ops Hardware tidak ditemukan.' };
+    }
+    if (!hwItem.toggleable) {
+      return { ok: false, reason: `${hwItem.name} bersifat mekanis permanen dan tidak bisa di-toggle.` };
+    }
+    const installed = Array.isArray(team.installedGreyAreaParts) ? team.installedGreyAreaParts : [];
+    if (!installed.includes(hwItem.id)) {
+      return { ok: false, reason: `${hwItem.name} belum terpasang di mobil.` };
+    }
+
+    const nextEnabled = Boolean(enabled);
+    set({
+      teams: (state.teams || []).map((t) =>
+        t.id === team.id
+          ? {
+              ...t,
+              activeGreyAreaToggles: {
+                ...(t.activeGreyAreaToggles || {}),
+                [hwItem.id]: nextEnabled,
+              },
+            }
+          : t
+      ),
+    });
+
+    return { ok: true, item: hwItem, enabled: nextEnabled };
   },
 
   detuneCarDesignToLegal: (subId = null) => {

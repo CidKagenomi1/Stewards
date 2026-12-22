@@ -1,15 +1,17 @@
 import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useShallow } from 'zustand/react/shallow';
 import { useRaceManagerStore } from '../../store/useRaceManagerStore.js';
 import { useAudioStore } from '../../store/useAudioStore.js';
 import Icon from '../../components/common/Icon.jsx';
 import ConfirmModal from '../../components/common/ConfirmModal.jsx';
 
-export default function SettingsPage() {
-  const { leagueName, commissionerName, updateProfile, resetGame } = useRaceManagerStore(
+export default function SettingsPage({ fromMainMenu = false } = {}) {
+  const { leagueName, commissionerName, season, updateProfile, resetGame } = useRaceManagerStore(
     useShallow((state) => ({
       leagueName: state.leagueName,
       commissionerName: state.commissionerName,
+      season: state.season || 1,
       updateProfile: state.updateProfile,
       resetGame: state.resetGame,
     }))
@@ -69,11 +71,12 @@ export default function SettingsPage() {
     setTimeout(() => setSavedMsg(false), 2500);
   };
 
-  return (
+  const content = (
     <div className="animate-fadeIn">
       {/* Header */}
       <div className="rm-page-header">
         <div>
+          <div className="rm-page-eyebrow">Steward · Pengaturan</div>
           <h1 className="rm-page-title">
             <Icon name="settings" size={22} className="rm-text-red" />
             <span>PENGATURAN &amp; KREDENSIAL PENYELENGGARA</span>
@@ -82,6 +85,12 @@ export default function SettingsPage() {
             Konfigurasi profil asosiasi, verifikasi status penyimpanan lokal (<em>Local Storage</em>), dan manajemen data kejuaraan.
           </p>
         </div>
+        {fromMainMenu && (
+          <Link to="/" className="rm-btn rm-btn-outline">
+            <Icon name="arrow-left" size={14} />
+            <span>Kembali ke Main Menu</span>
+          </Link>
+        )}
       </div>
 
       <div className="rm-grid-2">
@@ -241,4 +250,21 @@ export default function SettingsPage() {
       />
     </div>
   );
+
+  if (fromMainMenu) {
+    return (
+      <div className="rm-app-wrapper theme-motorsport-carbon">
+        <aside className="rm-app-rail" aria-hidden="true">
+          <span className="rm-app-rail-label" translate="no">STEWARD</span>
+          <span className="rm-app-rail-bar" />
+          <span className="rm-app-rail-label">{`S${String(season).padStart(2, '0')}`}</span>
+        </aside>
+        <div className="rm-app-main-col">
+          <main className="rm-page-body">{content}</main>
+        </div>
+      </div>
+    );
+  }
+
+  return content;
 }

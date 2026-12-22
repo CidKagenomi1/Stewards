@@ -1350,7 +1350,12 @@ export const INITIAL_LIVE_RACE = {
   raceClassification: [],
   fastestLap: null,
   financialReward: 0,
-  rewardBreakdown: null
+  rewardBreakdown: null,
+  greyAreaTelemetry: {
+    safetyCarCount: 0,
+    deployUsageByTeam: {},
+    lowRpmExposureByTeam: {},
+  },
 };
 
 export const INITIAL_NEWS_FEED = [

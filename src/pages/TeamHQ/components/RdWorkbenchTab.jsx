@@ -1,9 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import CustomerPartsPanel from './CustomerPartsPanel.jsx';
 import AeroAngleVisualizer from './AeroAngleVisualizer.jsx';
+import {
+  getActiveTeamGreyAreaParts,
+  isGreyAreaPartEngaged,
+} from '../../../engine/greyAreaEngine.js';
 import SecuEnergyMappingCharts from './SecuEnergyMappingCharts.jsx';
 import DesignDiagnosisCard from './DesignDiagnosisCard.jsx';
 import CarPerformanceSpiderChart from '../../../components/common/CarPerformanceSpiderChart.jsx';
+import Icon from '../../../components/common/Icon.jsx';
 import { F1CarViewport } from '../../../components/common/F1CarViewport.jsx';
 import { RD_CAMERA_PRESETS } from '../../../three/rdCarConfig.js';
 import { formatCompactCurrency } from '../../../utils/formatters.js';
@@ -28,11 +34,16 @@ import {
   getActiveAeroRegulationMode,
   getAeroActiveModeCatalog,
   ENGINE_CONFIG_PARTS,
+  ENGINE_VOLUME_PARTS,
   ENGINE_TURBO_COUNT_PARTS,
+  ENGINE_STANDARD_PRESETS,
   ENGINE_INTAKE_PARTS,
   ENGINE_COMBUSTION_PARTS,
   ENGINE_TURBO_PARTS,
   ENGINE_EXHAUST_PARTS,
+  supportsStandardRdMode,
+  applyEngineStandardPreset,
+  detectEngineStandardPreset,
   RELIABILITY_COOLING_PARTS,
   RELIABILITY_OIL_PARTS,
   RELIABILITY_FORGING_PARTS,
@@ -333,56 +344,76 @@ function PartSelectorSection({
   onSelect,
   actionButton = null,
 }) {
+  const parts = Object.values(catalog);
+  const activePart = parts.find((p) => p.id === selectedId) || parts[0];
+  if (!activePart) return null;
+
+  const isCommitted = committedId === activePart.id;
+  const isDraftNew = selectedId === activePart.id && !isCommitted;
+  const badges = buildPartTradeoffBadges(activePart);
+
   return (
     <div>
       <div className="rm-rd-section-head">
         <div className="rm-rd-section-title">{title}</div>
-        {actionButton}
+        <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
+          {isCommitted ? (
+            <span className="rm-rd-status-chip is-installed">Terpasang</span>
+          ) : isDraftNew ? (
+            <span className="rm-rd-status-chip is-draft">Draft</span>
+          ) : null}
+          {actionButton}
+        </div>
       </div>
-      <div className="rm-rd-part-grid">
-        {Object.values(catalog).map((part) => {
-          const selected = selectedId === part.id;
-          const isCommitted = committedId === part.id;
-          const isDraftNew = selected && !isCommitted;
-          const badges = buildPartTradeoffBadges(part);
-          return (
-            <button
-              key={part.id}
-              type="button"
-              disabled={disabled}
-              aria-pressed={selected}
-              onClick={() => onSelect(part.id)}
-              className={`rm-rd-part-card${selected ? ' is-selected' : ''}${disabled && !selected ? ' is-disabled' : ''}`}
-            >
-              <div className="rm-rd-part-top">
-                <div className="rm-rd-part-title-wrap">
+
+      <div className={`rm-rd-selector-box${isDraftNew ? ' is-dirty' : ''}`}>
+        <div
+          className="rm-rd-selector-tabs"
+          role="radiogroup"
+          aria-label={title}
+          style={{ '--tab-count': parts.length }}
+        >
+          {parts.map((part) => {
+            const selected = selectedId === part.id;
+            const partCommitted = committedId === part.id;
+            return (
+              <button
+                key={part.id}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                disabled={disabled}
+                onClick={() => onSelect(part.id)}
+                className={`rm-rd-selector-tab${selected ? ' is-selected' : ''}${disabled && !selected ? ' is-disabled' : ''}`}
+              >
+                <span className="rm-rd-selector-tab-label">
+                  {part.shortLabel || part.label}
+                </span>
+                {partCommitted && !selected && (
                   <span
-                    className={`rm-rd-part-radio${selected ? ' is-selected' : ''}`}
+                    className="rm-rd-selector-installed-dot"
+                    title="Terpasang saat ini"
                     aria-hidden="true"
                   />
-                  <strong className="rm-rd-part-title">{part.label}</strong>
-                </div>
-                {isCommitted ? (
-                  <span className="rm-tag rm-tag-info" style={{ fontSize: '10px', flexShrink: 0 }}>
-                    Terpasang
-                  </span>
-                ) : isDraftNew ? (
-                  <span className="rm-tag rm-tag-warning" style={{ fontSize: '10px', flexShrink: 0 }}>
-                    Draft Baru
-                  </span>
-                ) : null}
-              </div>
-              <div className="rm-rd-part-desc">{part.desc}</div>
-              <div className="rm-rd-part-badges">
-                {badges.map((b, idx) => (
-                  <span key={`${part.id}_b_${idx}`} className={`rm-tag ${b.cls}`}>
-                    {b.label}
-                  </span>
-                ))}
-              </div>
-            </button>
-          );
-        })}
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="rm-rd-selector-detail">
+          <div className="rm-rd-selector-detail-top">
+            <strong className="rm-rd-selector-active-name">{activePart.label}</strong>
+            <div className="rm-rd-part-badges">
+              {badges.map((b, idx) => (
+                <span key={`${activePart.id}_b_${idx}`} className={`rm-tag ${b.cls}`}>
+                  {b.label}
+                </span>
+              ))}
+            </div>
+          </div>
+          <div className="rm-rd-part-desc">{activePart.desc}</div>
+        </div>
       </div>
     </div>
   );
@@ -566,14 +597,51 @@ export default function RdWorkbenchTab({
   buyManufacturerSubsystem,
   onFeedback,
 }) {
-  const [subView, setSubView] = useState('workbench'); // 'workbench' | 'supply_market'
+  const [searchParams, setSearchParams] = useSearchParams();
+  const isFactoryInit = isFactoryTeam(activeTeam);
+  const [subView, setSubView] = useState(() => {
+    const viewParam = searchParams.get('view');
+    if (viewParam === 'history') return 'history';
+    if (!isFactoryInit && viewParam === 'supply_market') return 'supply_market';
+    return 'workbench';
+  });
   const [marketTarget, setMarketTarget] = useState({ dept: 'engine', subId: 'intakeSize' });
-  const [selectedDept, setSelectedDept] = useState('aero');
+  const [selectedDept, setSelectedDept] = useState(() => {
+    const deptParam = searchParams.get('dept');
+    if (DEPT_ORDER.includes(deptParam)) return deptParam;
+    return 'aero';
+  });
+  const [rdMode, setRdMode] = useState('standard'); // 'standard' | 'advanced'
   const [draftDesign, setDraftDesign] = useState(() => ensureTeamCarDesign(activeTeam));
 
   const openSupplyMarketFor = (dept, subId) => {
     setMarketTarget({ dept, subId });
     setSubView('supply_market');
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.set('hq', 'team');
+    nextParams.set('tab', 'laboratory');
+    nextParams.set('view', 'supply_market');
+    setSearchParams(nextParams, { replace: true });
+  };
+
+  const handleSelectSubView = (nextView) => {
+    setSubView(nextView);
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.set('hq', 'team');
+    nextParams.set('tab', 'laboratory');
+    nextParams.set('view', nextView);
+    setSearchParams(nextParams, { replace: true });
+  };
+
+  const handleSelectDept = (deptId) => {
+    setSelectedDept(deptId);
+    const topbarKey = deptId === 'chassis' ? 'aero' : deptId;
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.set('hq', 'team');
+    nextParams.set('tab', 'laboratory');
+    nextParams.set('dept', topbarKey);
+    nextParams.set('view', 'workbench');
+    setSearchParams(nextParams, { replace: true });
   };
 
   const engineRdAllowed = isEngineRdAllowedByRegulations(regulations);
@@ -582,10 +650,34 @@ export default function RdWorkbenchTab({
     ? DEPT_ORDER
     : DEPT_ORDER.filter((d) => d !== 'engine');
 
+  // Sync topbar ?dept= and ?view= changes into local workbench state
+  useEffect(() => {
+    const viewParam = searchParams.get('view');
+    if (viewParam === 'history') {
+      setSubView('history');
+    } else if (viewParam === 'supply_market' && !isFactoryTeam(activeTeam)) {
+      setSubView('supply_market');
+    } else if (viewParam === 'workbench') {
+      setSubView('workbench');
+    }
+
+    const deptParam = searchParams.get('dept');
+    if (!deptParam) return;
+    if (deptParam === 'aero') {
+      setSelectedDept((prev) => (prev === 'aero' || prev === 'chassis' ? prev : 'aero'));
+    } else if (
+      deptParam === 'reliability' ||
+      deptParam === 'system' ||
+      (deptParam === 'engine' && engineRdAllowed)
+    ) {
+      setSelectedDept(deptParam);
+    }
+  }, [searchParams, activeTeam, engineRdAllowed]);
+
   useEffect(() => {
     setDraftDesign(ensureTeamCarDesign(activeTeam));
     if (isFactoryTeam(activeTeam)) {
-      setSubView('workbench');
+      setSubView((prev) => (prev === 'supply_market' ? 'workbench' : prev));
     }
   }, [activeTeam]);
 
@@ -599,7 +691,7 @@ export default function RdWorkbenchTab({
   const committedEval = evaluateCarDesign(committedDesign, regulations);
   const draftEval = evaluateCarDesign(draftDesign, regulations);
   const designDiagnosis = diagnoseCarDesignChange(committedDesign, draftDesign, regulations);
-  const healthAudit = diagnoseCarDesignHealth(committedDesign, regulations);
+  const healthAudit = diagnoseCarDesignHealth(committedDesign, regulations, activeTeam);
   const allowances = draftEval.effectiveAllowances;
 
   const isFactory = isFactoryTeam(activeTeam);
@@ -797,6 +889,7 @@ export default function RdWorkbenchTab({
   const [viewerStreamlines, setViewerStreamlines] = useState(true);
   const [viewerXray, setViewerXray] = useState(false);
   const [freeCamera, setFreeCamera] = useState(false);
+  const [hideGarageHud, setHideGarageHud] = useState(false);
   const [viewerFocusKey, setViewerFocusKey] = useState('frontWingAngle');
   const [garageCategory, setGarageCategory] = useState('front_wing');
   const isGarageMode = selectedDept === 'aero' || selectedDept === 'chassis';
@@ -855,43 +948,99 @@ export default function RdWorkbenchTab({
     (s) => Boolean(s && s.contractSeason)
   ).length;
 
+  const hasExpandedQueue = rdQueue.length > 0 || isOffSeasonInstant;
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-      {!isFactory && (
-        <div
-          className="rm-card"
-          style={{
-            padding: '10px 14px',
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            flexWrap: 'wrap',
-            gap: '10px',
-          }}
-        >
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              className={`rm-btn ${subView === 'workbench' ? 'rm-btn-primary' : 'rm-btn-outline'}`}
-              onClick={() => setSubView('workbench')}
-              style={{ padding: '7px 14px', fontSize: '12px' }}
-            >
-              R&amp;D Workbench (In-House Penuh)
-            </button>
-            <button
-              type="button"
-              className={`rm-btn ${subView === 'supply_market' ? 'rm-btn-primary' : 'rm-btn-outline'}`}
-              onClick={() => setSubView('supply_market')}
-              style={{ padding: '7px 14px', fontSize: '12px' }}
-            >
-              Supply Market ({activeContractsCount} Kontrak)
-            </button>
-          </div>
-          <span className="rm-tag rm-tag-info">
-            Privateer • R&amp;D In-House Penuh + Supply Market
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+      {/* Unified Laboratory Header + Mode Switcher */}
+      <header className="rm-rd-header-row">
+        <div className="rm-rd-header-left">
+          <h1 className="rm-page-title">Laboratory</h1>
+          <span className="rm-rd-slot-pill">
+            {rdAlloc.nonEngineUnlimited
+              ? `${rdQueue.length} R&D Aktif`
+              : `${rdQueue.length}/${maxRdSlots} Slot R&D`}
           </span>
+          {rdAlloc.isEngineEqualizationMode && (
+            <span className={`rm-tag ${rdAlloc.engineSlotsRemainingThisWeek > 0 ? 'rm-tag-info' : 'rm-tag-warning'}`}>
+              Mesin {rdAlloc.engineSlotsRemainingThisWeek}/{rdAlloc.engineMaxSlotsPerWeek}/wk
+            </span>
+          )}
+          {rdAlloc.isTokenMode && (
+            <span className={`rm-tag ${rdAlloc.tokensRemaining > 0 ? 'rm-tag-info' : 'rm-tag-danger'}`}>
+              Token {rdAlloc.tokensRemaining}/{rdAlloc.tokenQuota}
+            </span>
+          )}
+          {rdAlloc.isAduoMode && (
+            <span className={`rm-tag ${rdAlloc.aduoBonusSlots > 0 ? 'rm-tag-success' : 'rm-tag-info'}`}>
+              {rdAlloc.aduoBonusSlots > 0 ? 'ADUO +1 Slot' : 'ADUO Top 3'}
+            </span>
+          )}
+          {isOffSeasonInstant && (
+            <span className="rm-tag rm-tag-success">
+              {seasonFinished ? 'After-Season' : 'Pre-Season'} · Instan (0 GP)
+            </span>
+          )}
+          {subView === 'workbench' && supportsStandardRdMode(selectedDept) && (
+            <div
+              className="rm-rd-mode-toggle"
+              role="group"
+              aria-label={`Mode R&D ${deptMeta?.label || selectedDept}`}
+            >
+              <button
+                type="button"
+                aria-pressed={rdMode === 'standard'}
+                onClick={() => setRdMode('standard')}
+                className={`rm-rd-mode-btn ${rdMode === 'standard' ? 'active' : ''}`}
+              >
+                <Icon name="sliders" size={12} />
+                <span>Standar</span>
+              </button>
+              <button
+                type="button"
+                aria-pressed={rdMode === 'advanced'}
+                onClick={() => setRdMode('advanced')}
+                className={`rm-rd-mode-btn ${rdMode === 'advanced' ? 'active-pro' : ''}`}
+              >
+                <Icon name="zap" size={12} />
+                <span>Advance</span>
+              </button>
+            </div>
+          )}
         </div>
-      )}
+
+        <div className="rm-rd-view-switch" role="tablist" aria-label="Mode Laboratory">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={subView === 'workbench'}
+            className={`rm-rd-view-btn${subView === 'workbench' ? ' is-active' : ''}`}
+            onClick={() => handleSelectSubView('workbench')}
+          >
+            R&amp;D Workbench
+          </button>
+          {!isFactory && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={subView === 'supply_market'}
+              className={`rm-rd-view-btn${subView === 'supply_market' ? ' is-active' : ''}`}
+              onClick={() => handleSelectSubView('supply_market')}
+            >
+              Supply Market ({activeContractsCount})
+            </button>
+          )}
+          <button
+            type="button"
+            role="tab"
+            aria-selected={subView === 'history'}
+            className={`rm-rd-view-btn${subView === 'history' ? ' is-active' : ''}`}
+            onClick={() => handleSelectSubView('history')}
+          >
+            Riwayat ({rdHistory.length})
+          </button>
+        </div>
+      </header>
 
       {!isFactory && subView === 'supply_market' ? (
         <CustomerPartsPanel
@@ -903,132 +1052,174 @@ export default function RdWorkbenchTab({
           buyManufacturerSubsystem={buyManufacturerSubsystem}
           onFeedback={onFeedback}
         />
+      ) : subView === 'history' ? (
+        <div className="rm-card">
+          <div className="rm-section-head">
+            <div>
+              <h2 className="rm-section-title">RIWAYAT PENGEMBANGAN R&amp;D</h2>
+              <p style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', margin: '4px 0 0' }}>
+                Arsip proyek pengembangan yang telah selesai beserta hasil uji korelasi dan poster upgrade.
+              </p>
+            </div>
+            <span className="rm-tag rm-tag-info">{rdHistory.length} Catatan</span>
+          </div>
+          {rdHistory.length === 0 ? (
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '10px', padding: '12px 0 4px' }}>
+              <p style={{ fontSize: '13px', color: 'var(--clr-text-secondary)', margin: 0 }}>
+                Belum ada proyek R&amp;D yang selesai.
+              </p>
+              <button
+                type="button"
+                className="rm-btn rm-btn-outline"
+                onClick={() => handleSelectSubView('workbench')}
+                style={{ padding: '6px 12px', fontSize: '12px' }}
+              >
+                Kembali ke R&amp;D Workbench
+              </button>
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+              {rdHistory.map((item) => (
+                <div
+                  key={item.id}
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    flexWrap: 'wrap',
+                    gap: '8px',
+                    background: 'var(--clr-bg-elevated)',
+                    padding: '8px 12px',
+                    borderRadius: 'var(--rm-radius-sharp)',
+                    fontSize: '12px',
+                  }}
+                >
+                  <div>
+                    <strong>{ALL_RD_DEPARTMENTS.find((d) => d.id === item.department)?.label || item.department}</strong> — {item.label}{' '}
+                    <span style={{ color: 'var(--clr-text-muted)' }}>(Seri #{item.completedAtRace})</span>
+                  </div>
+                  <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
+                    {item.entersGreyArea && <span className="rm-tag rm-tag-warning">Grey Area</span>}
+                    {item.failedCorrelation ? (
+                      <span className="rm-tag rm-tag-danger">Gagal Korelasi (+0)</span>
+                    ) : (
+                      <span className="rm-tag rm-tag-success">
+                        {item.actualGain >= 0 ? `+${item.actualGain}` : item.actualGain} ({item.previousStat} → {item.nextStat})
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      className="rm-btn rm-btn-outline"
+                      onClick={() => {
+                        const res = downloadUpgradePoster({
+                          team: activeTeam,
+                          report: item,
+                          regulations,
+                          season,
+                        });
+                        if (res.ok && onFeedback) {
+                          onFeedback({
+                            ok: true,
+                            text: `Poster upgrade berhasil diunduh (${res.filename}).`,
+                          });
+                        }
+                      }}
+                      style={{ padding: '4px 9px', fontSize: '11px', whiteSpace: 'nowrap' }}
+                    >
+                      Download Poster
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       ) : (
         <>
 
-      {/* Active R&D Queue */}
-      <div className="rm-card-featured">
-        <div className="rm-section-head">
-          <h2 className="rm-section-title">
-            {rdAlloc.nonEngineUnlimited
-              ? `PROYEK R&D AKTIF (${rdQueue.length} AKTIF • NON-MESIN BEBAS SLOT)`
-              : `PROYEK R&D AKTIF (${rdQueue.length}/${maxRdSlots} SLOT)`}
-          </h2>
-          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-            {rdAlloc.isEngineEqualizationMode && (
-              <>
-                <span
-                  className={`rm-tag ${
-                    rdAlloc.engineSlotsRemainingThisWeek > 0 ? 'rm-tag-info' : 'rm-tag-warning'
-                  }`}
-                >
-                  Mesin: {rdAlloc.engineSlotsRemainingThisWeek}/{rdAlloc.engineMaxSlotsPerWeek} Slot/Week
-                </span>
-                <span className="rm-tag rm-tag-warning">Engine Equalization (Kontroversial)</span>
-              </>
-            )}
-            {rdAlloc.isTokenMode && (
-              <>
-                <span className={`rm-tag ${rdAlloc.tokensRemaining > 0 ? 'rm-tag-info' : 'rm-tag-danger'}`}>
-                  Token Musim {season}: {rdAlloc.tokensRemaining}/{rdAlloc.tokenQuota}
-                </span>
-                <span className="rm-tag rm-tag-danger">+Risiko DNF Mekanis</span>
-              </>
-            )}
-            {rdAlloc.isAduoMode && (
-              <>
-                <span className={`rm-tag ${rdAlloc.aduoBonusSlots > 0 ? 'rm-tag-success' : 'rm-tag-info'}`}>
-                  {rdAlloc.aduoBonusSlots > 0
-                    ? 'ADUO: +1 Slot Catch-Up (Maks 3)'
-                    : 'ADUO: Standar Top 3 (Maks 2)'}
-                </span>
+      {/* Active R&D Queue Strip (rendered only when active or off-season instant window) */}
+      {hasExpandedQueue && (
+        <div className="rm-rd-queue-strip">
+          <div className="rm-section-head" style={{ marginBottom: '8px' }}>
+            <h2 className="rm-section-title">
+              {rdAlloc.nonEngineUnlimited
+                ? `Proyek R&D Aktif (${rdQueue.length} Aktif · Non-Mesin Bebas Slot)`
+                : `Proyek R&D Aktif (${rdQueue.length}/${maxRdSlots} Slot)`}
+            </h2>
+            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+              {rdAlloc.isAduoMode && (
                 <span className="rm-tag rm-tag-info">Mesin &amp; Reliabilitas: Next Season</span>
-              </>
-            )}
-            {isOffSeasonInstant && (
-              <span className="rm-tag rm-tag-success">
-                {seasonFinished ? 'After-Season' : 'Pre-Season'} • R&amp;D Instan (0 GP)
+              )}
+            </div>
+          </div>
+          {isOffSeasonInstant && (
+            <div className="rm-rd-notice is-info" style={{ marginBottom: rdQueue.length > 0 ? '8px' : 0 }}>
+              <span>
+                <strong className="rm-text-blue">
+                  Jendela Riset {seasonFinished ? 'After-Season' : 'Pre-Season'} Aktif:
+                </strong>{' '}
+                Proyek R&amp;D selesai <strong>instan (0 Seri GP)</strong> dan langsung terpasang.
               </span>
-            )}
-            <span className={`rm-tag ${isFactory ? 'rm-tag-purple' : 'rm-tag-info'}`}>
-              {isFactory ? 'Pabrikan (In-House R&D Penuh)' : 'Privateer (In-House Penuh + Supply Market)'}
-            </span>
-            <span className="rm-tag rm-tag-info">Budget: {formatCompactCurrency(activeTeam.budget ?? 0)}</span>
-          </div>
-        </div>
-        {isOffSeasonInstant && (
-          <div className="rm-rd-notice is-info" style={{ marginBottom: rdQueue.length > 0 ? '10px' : 0 }}>
-            <span>
-              <strong className="rm-text-blue">
-                Jendela Riset {seasonFinished ? 'After-Season' : 'Pre-Season'} Aktif:
-              </strong>{' '}
-              Seluruh proyek R&amp;D yang diterapkan sebelum musim dimulai selesai secara <strong>instan (0 Seri GP)</strong> dan langsung terpasang di mobil.
-            </span>
-          </div>
-        )}
-        {rdQueue.length === 0 ? (
-          !isOffSeasonInstant && (
-            <p style={{ fontSize: '13px', color: 'var(--clr-text-secondary)', margin: 0 }}>
-              Tidak ada proyek R&amp;D berjalan. Atur target desain sub-komponen di workbench bawah, lalu klik <strong>Apply R&amp;D</strong> (durasi maksimal {MAX_RD_DURATION_RACES} GP).
-            </p>
-          )
-        ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: '10px' }}>
-            {rdQueue.map((proj) => {
-              const deptInfo = ALL_RD_DEPARTMENTS.find((d) => d.id === proj.department);
-              const pctDone = Math.round(((proj.totalRaces - proj.racesRemaining) / proj.totalRaces) * 100);
-              return (
-                <div
-                  key={proj.id}
-                  style={{
-                    background: 'var(--clr-bg-elevated)',
-                    border: `1px solid ${proj.entersGreyArea ? 'var(--clr-status-red)' : 'var(--clr-border-subtle)'}`,
-                    borderRadius: 'var(--rm-radius-sharp)',
-                    padding: '12px',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '8px',
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                    <strong style={{ fontSize: '13px', color: 'var(--clr-heading)' }}>
-                      {deptInfo?.label || proj.department}
-                    </strong>
-                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                      {proj.forNextSeason && <span className="rm-tag rm-tag-info">NEXT SEASON</span>}
-                      {proj.entersGreyArea && <span className="rm-tag rm-tag-danger">GREY AREA</span>}
-                      <span className="rm-tag rm-tag-warning">
-                        Sisa {proj.racesRemaining}/{proj.totalRaces} Seri
-                      </span>
-                    </div>
-                  </div>
-                  <div style={{ fontSize: '12px', color: 'var(--clr-text-secondary)' }}>
-                    {proj.label} • Korelasi {Math.round((proj.correlationSuccessRate ?? 0.8) * 100)}%
-                    {proj.projectedDominantStat ? ` • Target Dominan ${proj.projectedDominantStat}/99` : ''}
-                  </div>
-                  <div style={{ height: '6px', background: 'var(--clr-bg-primary)', borderRadius: '999px', overflow: 'hidden' }}>
-                    <div style={{ width: `${Math.max(12, pctDone)}%`, height: '100%', background: 'var(--clr-status-blue)' }} />
-                  </div>
-                  <button
-                    type="button"
-                    className="rm-btn rm-btn-outline"
-                    onClick={() => handleCancelRd(proj.id)}
-                    style={{ padding: '6px 10px', fontSize: '11px' }}
+            </div>
+          )}
+          {rdQueue.length > 0 && (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: '8px' }}>
+              {rdQueue.map((proj) => {
+                const deptInfo = ALL_RD_DEPARTMENTS.find((d) => d.id === proj.department);
+                const pctDone = Math.round(((proj.totalRaces - proj.racesRemaining) / proj.totalRaces) * 100);
+                return (
+                  <div
+                    key={proj.id}
+                    style={{
+                      background: 'var(--clr-bg-elevated)',
+                      border: `1px solid ${proj.entersGreyArea ? 'var(--clr-status-red)' : 'var(--clr-border-subtle)'}`,
+                      borderRadius: 'var(--rm-radius-sharp)',
+                      padding: '10px 12px',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '6px',
+                    }}
                   >
-                    Batalkan Proyek (Refund 50%: {formatCompactCurrency(Math.round(proj.cost * 0.5))})
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                      <strong style={{ fontSize: '13px', color: 'var(--clr-heading)' }}>
+                        {deptInfo?.label || proj.department}
+                      </strong>
+                      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                        {proj.forNextSeason && <span className="rm-tag rm-tag-info">NEXT SEASON</span>}
+                        {proj.entersGreyArea && <span className="rm-tag rm-tag-danger">GREY AREA</span>}
+                        <span className="rm-tag rm-tag-warning">
+                          Sisa {proj.racesRemaining}/{proj.totalRaces} Seri
+                        </span>
+                      </div>
+                    </div>
+                    <div style={{ fontSize: '12px', color: 'var(--clr-text-secondary)' }}>
+                      {proj.label} · Korelasi {Math.round((proj.correlationSuccessRate ?? 0.8) * 100)}%
+                      {proj.projectedDominantStat ? ` · Target ${proj.projectedDominantStat}/99` : ''}
+                    </div>
+                    <div style={{ height: '6px', background: 'var(--clr-bg-primary)', borderRadius: '999px', overflow: 'hidden' }}>
+                      <div style={{ width: `${Math.max(12, pctDone)}%`, height: '100%', background: 'var(--clr-status-blue)' }} />
+                    </div>
+                    <button
+                      type="button"
+                      className="rm-btn rm-btn-outline"
+                      onClick={() => handleCancelRd(proj.id)}
+                      style={{ padding: '5px 10px', fontSize: '11px' }}
+                    >
+                      Batalkan Proyek (Refund 50%: {formatCompactCurrency(Math.round(proj.cost * 0.5))})
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Two-Column Sticky Workspace (Full-Bleed Garage Mode for Aero & Chassis) */}
-      <div className={`rm-rd-workspace${isGarageMode ? ' is-garage-mode' : ''}`}>
+      <div className={`rm-rd-workspace${isGarageMode ? ' is-garage-mode' : ''}${hasExpandedQueue ? ' has-active-queue' : ''}`}>
         <div className="rm-rd-main">
-          {/* Department Selector Strip */}
-          <div className="rm-rd-dept-strip">
+          {/* Mobile/Tablet Department Selector Strip (Desktop lives in Topbar Center) */}
+          <div className="rm-rd-dept-strip rm-rd-dept-strip--mobile-only">
         {visibleDeptOrder
           .filter((deptId) => deptId !== 'chassis')
           .map((deptId) => {
@@ -1062,9 +1253,9 @@ export default function RdWorkbenchTab({
                     garageCategory === 'brakes_ballast'
                       ? 'chassis'
                       : 'aero';
-                  setSelectedDept(catDept);
+                  handleSelectDept(catDept);
                 } else {
-                  setSelectedDept(deptId);
+                  handleSelectDept(deptId);
                 }
               }}
               className={`rm-rd-dept-tab${active ? ' is-active' : ''}`}
@@ -1152,7 +1343,7 @@ export default function RdWorkbenchTab({
         };
 
         return (
-          <div className="rm-rd-garage-shell">
+          <div className={`rm-rd-garage-shell${hasExpandedQueue ? ' has-active-queue' : ''}`}>
             {/* 1. Top Telemetry Bar */}
             <div className="rm-rd-garage-topbar">
               <div className="rm-rd-garage-stat">
@@ -1204,26 +1395,27 @@ export default function RdWorkbenchTab({
                 />
               </div>
 
-              {/* Top-Right Free Camera Inspect Button */}
-              <button
-                type="button"
-                aria-pressed={freeCamera}
-                onClick={() => setFreeCamera((v) => !v)}
-                className={`rm-btn ${freeCamera ? 'rm-btn-primary' : 'rm-btn-outline'}`}
-                style={{
-                  position: 'absolute',
-                  top: '12px',
-                  right: '12px',
-                  zIndex: 3,
-                  padding: '6px 12px',
-                  fontSize: '11px',
-                  backdropFilter: 'blur(8px)',
-                  background: freeCamera ? undefined : 'rgba(10, 14, 23, 0.78)',
-                }}
-              >
-                {freeCamera ? 'Free Camera: ON (Drag/Zoom)' : 'Free Camera'}
-              </button>
+              {/* Floating Camera & Focus Controls (Bottom-Right, never overlaps HUD cards) */}
+              <div className="rm-rd-garage-cam-bar" role="group" aria-label="Kontrol kamera 3D">
+                <button
+                  type="button"
+                  aria-pressed={freeCamera}
+                  onClick={() => setFreeCamera((v) => !v)}
+                  className={`rm-rd-cam-btn${freeCamera ? ' is-active' : ''}`}
+                >
+                  {freeCamera ? 'Free Cam: ON' : 'Free Cam'}
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={hideGarageHud}
+                  onClick={() => setHideGarageHud((v) => !v)}
+                  className={`rm-rd-cam-btn${hideGarageHud ? ' is-active' : ''}`}
+                >
+                  {hideGarageHud ? 'Tampilkan Panel' : 'Fokus 3D'}
+                </button>
+              </div>
 
+              {!hideGarageHud && (
               <div className="rm-rd-garage-overlay">
                 {/* Left Floating Selector Panel */}
                 <div className="rm-rd-garage-left-panel">
@@ -1546,6 +1738,7 @@ export default function RdWorkbenchTab({
                   </div>
                 </div>
               </div>
+              )}
             </div>
 
             {/* 3. Bottom Horizontal Category Strip */}
@@ -1578,31 +1771,199 @@ export default function RdWorkbenchTab({
       })() : (
       /* Main Engineering Workbench for Engine, Reliability, System */
       <div className="rm-card">
-        <div className="rm-section-head">
+        <div className="rm-section-head" style={{ marginBottom: '10px' }}>
           <div>
             <h2 className="rm-section-title">WORKBENCH R&amp;D — {(deptMeta?.label || selectedDept).toUpperCase()}</h2>
-            <p style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', margin: '4px 0 0' }}>
+            <p style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', margin: '2px 0 0' }}>
               {deptMeta?.description}
             </p>
           </div>
-          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-            <span className="rm-tag rm-tag-info">
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+            <span className="rm-tag rm-tag-info" style={{ fontVariantNumeric: 'tabular-nums' }}>
               Rating Departemen: {currentDeptStat}/99
             </span>
-            <span className={`rm-tag ${draftDeptStat > currentDeptStat ? 'rm-tag-success' : 'rm-tag-purple'}`}>
+            <span
+              className={`rm-tag ${draftDeptStat > currentDeptStat ? 'rm-tag-success' : 'rm-tag-purple'}`}
+              style={{ fontVariantNumeric: 'tabular-nums' }}
+            >
               Proyeksi: {draftDeptStat}/99
             </span>
           </div>
         </div>
 
-        {/* ENGINE WORKBENCH (Select Part System) */}
+        {/* ENGINE WORKBENCH (Standard Preset Mode vs Advance Granular Mode) */}
         {selectedDept === 'engine' && engineRdAllowed && (() => {
+          const isStandardEngineMode = rdMode === 'standard';
           const turboAllowedByReg = isTurboAllowedByRegulations(regulations);
           const isNaByOpenChoice = isOpenFormula && draftDesign.engine.turboCount === 'na';
           const turboActive = turboAllowedByReg && !isNaByOpenChoice;
-          const stepOffset = isOpenFormula ? 2 : 0;
+          const stepOffset = isOpenFormula ? 3 : 0;
+
+          if (isStandardEngineMode) {
+            const activePresetId = detectEngineStandardPreset(draftDesign.engine, regulations);
+            const committedPresetId = detectEngineStandardPreset(committedDesign.engine, regulations);
+            const comTel = committedEval.engineTelemetry;
+            const drfTel = draftEval.engineTelemetry;
+            const tempDiff =
+              comTel && drfTel
+                ? Number((drfTel.operatingTempC - comTel.operatingTempC).toFixed(1))
+                : 0;
+            const presetStepNumber = isOpenFormula ? '3. ' : '';
+
+            return (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                {isOpenFormula && (
+                  <>
+                    <PartSelectorSection
+                      title="1. Konfigurasi Mesin (Regulasi BoP Bebas — I6 / V6 / V8)"
+                      catalog={ENGINE_CONFIG_PARTS}
+                      selectedId={draftDesign.engine.engineConfig}
+                      committedId={committedDesign.engine.engineConfig}
+                      disabled={isDeptBusy}
+                      onSelect={(id) => updateDeptField('engine', 'engineConfig', id)}
+                    />
+
+                    <PartSelectorSection
+                      title="2. Volume Mesin (Regulasi BoP Bebas — 1.6L s/d 4.0L)"
+                      catalog={ENGINE_VOLUME_PARTS}
+                      selectedId={draftDesign.engine.engineVolume}
+                      committedId={committedDesign.engine.engineVolume}
+                      disabled={isDeptBusy}
+                      onSelect={(id) => updateDeptField('engine', 'engineVolume', id)}
+                    />
+                  </>
+                )}
+
+                {(() => {
+                  const presets = Object.values(ENGINE_STANDARD_PRESETS);
+                  const activePreset = presets.find((p) => p.id === activePresetId) || null;
+                  const isPresetDirty = Boolean(activePreset && activePreset.id !== committedPresetId);
+                  return (
+                    <div>
+                      <div className="rm-rd-section-head">
+                        <div className="rm-rd-section-title">
+                          {`${presetStepNumber}Paket Karakter Mesin (Mode Standar)`}
+                        </div>
+                        {activePreset ? (
+                          activePreset.id === committedPresetId ? (
+                            <span className="rm-rd-status-chip is-installed">Terpasang</span>
+                          ) : (
+                            <span className="rm-rd-status-chip is-draft">Draft</span>
+                          )
+                        ) : (
+                          <span className="rm-rd-status-chip is-custom">Custom Spec</span>
+                        )}
+                      </div>
+
+                      <div className={`rm-rd-selector-box${isPresetDirty ? ' is-dirty' : ''}`}>
+                        <div
+                          className="rm-rd-selector-tabs"
+                          role="radiogroup"
+                          aria-label="Paket Karakter Mesin"
+                          style={{ '--tab-count': presets.length }}
+                        >
+                          {presets.map((preset) => {
+                            const isSelected = activePresetId === preset.id;
+                            const isCommitted = committedPresetId === preset.id;
+                            return (
+                              <button
+                                key={preset.id}
+                                type="button"
+                                role="radio"
+                                aria-checked={isSelected}
+                                disabled={isDeptBusy}
+                                onClick={() =>
+                                  setDraftDesign((prev) => ({
+                                    ...prev,
+                                    engine: applyEngineStandardPreset(prev.engine, preset.id, regulations),
+                                  }))
+                                }
+                                className={`rm-rd-selector-tab${isSelected ? ' is-selected' : ''}${isDeptBusy && !isSelected ? ' is-disabled' : ''}`}
+                              >
+                                <span className="rm-rd-selector-tab-label">
+                                  {preset.shortLabel || preset.label}
+                                </span>
+                                {isCommitted && !isSelected && (
+                                  <span
+                                    className="rm-rd-selector-installed-dot"
+                                    title="Terpasang saat ini"
+                                    aria-hidden="true"
+                                  />
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        <div className="rm-rd-selector-detail">
+                          {activePreset ? (
+                            <>
+                              <div className="rm-rd-selector-detail-top">
+                                <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px', flexWrap: 'wrap', minWidth: 0 }}>
+                                  <strong className="rm-rd-selector-active-name">{activePreset.label}</strong>
+                                  <span className="rm-rd-preset-tagline">{activePreset.tagline}</span>
+                                </div>
+                                <span className={`rm-tag rm-tag-${activePreset.badgeTone}`}>
+                                  {activePreset.shortLabel}
+                                </span>
+                              </div>
+                              <div className="rm-rd-part-desc">{activePreset.desc}</div>
+                            </>
+                          ) : (
+                            <div className="rm-rd-part-desc">
+                              <strong className="rm-text-blue">Custom Spec (Dari Mode Advance):</strong>{' '}
+                              Kombinasi sub-komponen saat ini adalah racikan manual dan{' '}
+                              <strong>tidak akan ditimpa otomatis</strong> selama Anda tidak memilih salah satu paket karakter di atas.
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                {/* Simplified Impact Summary for Standard Mode */}
+                {comTel && drfTel && (
+                  <div className="rm-rd-telemetry-strip">
+                    <div className="rm-rd-telemetry-cell">
+                      <div className="rm-rd-telemetry-label">Output Tenaga</div>
+                      <div className="rm-rd-telemetry-value rm-text-yellow">
+                        {comTel.horsepower} → {drfTel.horsepower} HP
+                      </div>
+                    </div>
+                    <div className="rm-rd-telemetry-cell">
+                      <div className="rm-rd-telemetry-label">Respon Tikungan</div>
+                      <div className="rm-rd-telemetry-value rm-text-blue">
+                        {comTel.responseScore} → {drfTel.responseScore}
+                      </div>
+                    </div>
+                    <div className="rm-rd-telemetry-cell">
+                      <div className="rm-rd-telemetry-label">Suhu Operasi</div>
+                      <div className={`rm-rd-telemetry-value ${drfTel.operatingTempC >= 106 ? 'rm-text-red' : 'rm-text-green'}`}>
+                        {comTel.operatingTempC}°C → {drfTel.operatingTempC}°C
+                        {tempDiff !== 0 && (
+                          <span style={{ fontSize: '11px', marginLeft: '6px' }}>
+                            ({tempDiff > 0 ? `+${tempDiff}` : tempDiff}°C)
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <div className="rm-rd-telemetry-cell">
+                      <div className="rm-rd-telemetry-label">Estimasi Biaya &amp; Durasi</div>
+                      <div className="rm-rd-telemetry-value">
+                        {quote.ok
+                          ? `${formatCompactCurrency(quote.cost)} • ${quote.durationRaces} Seri`
+                          : 'Belum ada perubahan'}
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          }
+
           return (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
             {isOpenFormula && (
               <>
                 <PartSelectorSection
@@ -1615,7 +1976,16 @@ export default function RdWorkbenchTab({
                 />
 
                 <PartSelectorSection
-                  title="2. Jumlah Turbocharger (Regulasi BoP Bebas)"
+                  title="2. Volume Mesin (Regulasi BoP Bebas — 1.6L s/d 4.0L)"
+                  catalog={ENGINE_VOLUME_PARTS}
+                  selectedId={draftDesign.engine.engineVolume}
+                  committedId={committedDesign.engine.engineVolume}
+                  disabled={isDeptBusy}
+                  onSelect={(id) => updateDeptField('engine', 'engineVolume', id)}
+                />
+
+                <PartSelectorSection
+                  title="3. Jumlah Turbocharger (Regulasi BoP Bebas)"
                   catalog={ENGINE_TURBO_COUNT_PARTS}
                   selectedId={draftDesign.engine.turboCount}
                   committedId={committedDesign.engine.turboCount}
@@ -1728,7 +2098,7 @@ export default function RdWorkbenchTab({
 
         {/* RELIABILITY WORKBENCH (Select Part System - Cooling, Lubrication, Internal Forging) */}
         {selectedDept === 'reliability' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
             <PartSelectorSection
               title="1. Cooling System (Radiator & Intercooler)"
               catalog={RELIABILITY_COOLING_PARTS}
@@ -2099,6 +2469,42 @@ export default function RdWorkbenchTab({
             );
           })()}
 
+          {/* Compact Black-Ops Hardware Status Strip */}
+          {getActiveTeamGreyAreaParts(activeTeam).length > 0 && (
+            <div
+              style={{
+                background: 'rgba(234, 179, 8, 0.08)',
+                border: '1px solid var(--clr-status-yellow)',
+                borderRadius: 'var(--rm-radius-sharp)',
+                padding: '8px 12px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: '6px',
+                fontSize: '11px',
+              }}
+            >
+              <strong style={{ color: 'var(--clr-status-yellow)' }}>
+                Black-Ops Hardware Terpasang:
+              </strong>
+              <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap' }}>
+                {getActiveTeamGreyAreaParts(activeTeam).map((part) => {
+                  const engaged = isGreyAreaPartEngaged(activeTeam, part);
+                  return (
+                    <span
+                      key={part.id}
+                      className={`rm-tag ${engaged ? 'rm-tag-warning' : 'rm-tag-info'}`}
+                      style={{ fontSize: '10px' }}
+                    >
+                      {part.name} {engaged ? '(Aktif)' : '(Stand-by)'}
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {/* Live Chief Engineer Innovation Verdict & Cross-Dept Diagnosis */}
           <DesignDiagnosisCard diagnosis={designDiagnosis} healthAudit={healthAudit} />
 
@@ -2196,74 +2602,6 @@ export default function RdWorkbenchTab({
             </div>
           </div>
         </div>
-        )}
-      </div>
-
-      {/* R&D History */}
-      <div className="rm-card">
-        <div className="rm-section-head">
-          <h2 className="rm-section-title">RIWAYAT PENGEMBANGAN R&amp;D</h2>
-          <span className="rm-tag rm-tag-info">{rdHistory.length} Catatan</span>
-        </div>
-        {rdHistory.length === 0 ? (
-          <p style={{ fontSize: '13px', color: 'var(--clr-text-secondary)', margin: 0 }}>
-            Belum ada proyek R&amp;D yang selesai.
-          </p>
-        ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-            {rdHistory.map((item) => (
-              <div
-                key={item.id}
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  flexWrap: 'wrap',
-                  gap: '8px',
-                  background: 'var(--clr-bg-elevated)',
-                  padding: '8px 12px',
-                  borderRadius: 'var(--rm-radius-sharp)',
-                  fontSize: '12px',
-                }}
-              >
-                <div>
-                  <strong>{ALL_RD_DEPARTMENTS.find((d) => d.id === item.department)?.label || item.department}</strong> — {item.label}{' '}
-                  <span style={{ color: 'var(--clr-text-muted)' }}>(Seri #{item.completedAtRace})</span>
-                </div>
-                <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
-                  {item.entersGreyArea && <span className="rm-tag rm-tag-warning">Grey Area</span>}
-                  {item.failedCorrelation ? (
-                    <span className="rm-tag rm-tag-danger">Gagal Korelasi (+0)</span>
-                  ) : (
-                    <span className="rm-tag rm-tag-success">
-                      {item.actualGain >= 0 ? `+${item.actualGain}` : item.actualGain} ({item.previousStat} → {item.nextStat})
-                    </span>
-                  )}
-                  <button
-                    type="button"
-                    className="rm-btn rm-btn-outline"
-                    onClick={() => {
-                      const res = downloadUpgradePoster({
-                        team: activeTeam,
-                        report: item,
-                        regulations,
-                        season,
-                      });
-                      if (res.ok && onFeedback) {
-                        onFeedback({
-                          ok: true,
-                          text: `Poster upgrade berhasil diunduh (${res.filename}).`,
-                        });
-                      }
-                    }}
-                    style={{ padding: '4px 9px', fontSize: '11px', whiteSpace: 'nowrap' }}
-                  >
-                    Download Poster
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
         )}
       </div>
         </>

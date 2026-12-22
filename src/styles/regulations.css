@@ -11,27 +11,27 @@
 
 .rm-mode-toggle {
   display: inline-flex;
-  background: var(--rm-carbon-deep);
-  border: 1px solid var(--clr-border-strong);
-  border-radius: var(--rm-radius-control);
+  background: rgba(11, 11, 16, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: var(--rm-radius-pill, 9999px);
   padding: 3px;
   gap: 3px;
 }
 
 .rm-mode-btn {
-  border: none;
+  border: 1px solid transparent;
   background: transparent;
-  color: var(--clr-text-secondary);
+  color: rgba(243, 243, 246, 0.72);
   font-family: var(--font-heading);
   font-size: 12px;
   font-weight: 700;
-  padding: 6px 12px;
-  border-radius: var(--rm-radius-sharp);
+  padding: 6px 14px;
+  border-radius: var(--rm-radius-pill, 9999px);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  transition: background-color 0.18s ease, color 0.18s ease;
+  transition: background-color 140ms var(--rm-ease-kinetic, cubic-bezier(0.23, 1, 0.32, 1)), border-color 140ms var(--rm-ease-kinetic, cubic-bezier(0.23, 1, 0.32, 1)), color 140ms var(--rm-ease-kinetic, cubic-bezier(0.23, 1, 0.32, 1));
 }
 
 .rm-mode-btn:hover {
@@ -39,12 +39,14 @@
 }
 
 .rm-mode-btn.active {
-  background: var(--rm-red);
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.6);
   color: #ffffff;
 }
 
 .rm-mode-btn.active-pro {
-  background: linear-gradient(135deg, #d97706 0%, #e10600 100%);
+  background: var(--rm-red);
+  border-color: var(--rm-red);
   color: #ffffff;
 }
 
@@ -873,7 +875,8 @@
 }
 
 .rm-carousel-box:focus-visible {
-  outline: none;
+  outline: 2px solid var(--rm-red);
+  outline-offset: 2px;
   border-color: var(--rm-red);
 }
 

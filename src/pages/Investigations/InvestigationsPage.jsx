@@ -16,6 +16,7 @@ export default function InvestigationsPage() {
     calendar,
     championshipHistory,
     managedTeamId,
+    lastTribunalResults,
   } = useRaceManagerStore(
     useShallow((state) => ({
       issues: state.issues,
@@ -26,6 +27,7 @@ export default function InvestigationsPage() {
       calendar: state.calendar,
       championshipHistory: state.championshipHistory,
       managedTeamId: state.managedTeamId,
+      lastTribunalResults: state.lastTribunalResults || [],
     }))
   );
   const isTeamPrincipal = Boolean(managedTeamId);
@@ -69,6 +71,7 @@ export default function InvestigationsPage() {
       {/* Header */}
       <div className="rm-page-header">
         <div>
+          <div className="rm-page-eyebrow">Race Control · Scrutineering</div>
           <h1 className="rm-page-title">
             <Icon name="scrutineering" size={22} className="rm-text-red" />
             <span>SIDANG SCRUTINEERING &amp; PENUTUPAN CELAH REGULASI</span>
@@ -125,6 +128,60 @@ export default function InvestigationsPage() {
         </div>
       </div>
 
+      {/* Panel Sidang Post-Season (FIA Tribunal) */}
+      {lastTribunalResults.length > 0 && (
+        <div
+          className="rm-card-featured"
+          style={{
+            marginBottom: '16px',
+            borderColor: 'var(--clr-status-red)',
+          }}
+        >
+          <div className="rm-section-head" style={{ marginBottom: '10px' }}>
+            <h2 className="rm-section-title">PUTUSAN SIDANG POST-SEASON (FIA TRIBUNAL)</h2>
+            <span className="rm-tag rm-tag-danger">{lastTribunalResults.length} Tim Tersidang</span>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: '10px' }}>
+            {lastTribunalResults.map((v, idx) => (
+              <div
+                key={`trib_${v.teamId}_${idx}`}
+                style={{
+                  background: 'var(--clr-bg-elevated)',
+                  border: '1px solid var(--clr-border-subtle)',
+                  borderRadius: 'var(--rm-radius-sharp)',
+                  padding: '10px 12px',
+                  fontSize: '12px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '4px',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
+                  <strong style={{ color: 'var(--clr-heading)' }}>{v.teamName}</strong>
+                  <span className={`rm-tag ${v.verdict === 'cleared' ? 'rm-tag-success' : 'rm-tag-danger'}`}>
+                    {v.verdict === 'season_ban'
+                      ? 'Ban Musim Depan'
+                      : v.verdict === 'points_deduction'
+                      ? 'Potong Poin'
+                      : v.verdict === 'fine_only'
+                      ? 'Denda'
+                      : 'Lolos'}
+                  </span>
+                </div>
+                <div style={{ color: 'var(--clr-text-secondary)', fontSize: '11px' }}>
+                  Fokus: <strong>{v.primaryPartName}</strong> • Skor Bukti: <strong>{v.totalEvidence}</strong>
+                </div>
+                <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)' }}>
+                  {v.fineAmount > 0 ? `Denda $${(v.fineAmount / 1_000_000).toFixed(1)}M` : 'Tanpa Denda'}
+                  {v.pointsDeduction > 0 ? ` • -${v.pointsDeduction} Poin Konstruktor` : ''}
+                  {v.bannedPartName ? ` • Ban ${v.bannedPartName}` : ''}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="rm-grid-split-investigations">
         {/* Kolom Kiri: Daftar Kasus */}
         <div ref={listTopRef} className="rm-detail-scroll-target" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
@@ -154,10 +211,24 @@ export default function InvestigationsPage() {
                   gap: '6px'
                 }}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span className={`rm-tag ${issue.severity === 'Critical' ? 'rm-tag-danger' : 'rm-tag-warning'}`}>
-                    {issue.severity} • {issue.category}
-                  </span>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
+                    <span className={`rm-tag ${issue.severity === 'Critical' ? 'rm-tag-danger' : 'rm-tag-warning'}`}>
+                      {issue.severity} • {issue.category}
+                    </span>
+                    {issue.detectionLayer && (
+                      <span className="rm-tag rm-tag-purple" style={{ fontSize: '10px' }}>
+                        {issue.detectionLayer === 'stealth_protest'
+                          ? 'Rival Protest'
+                          : issue.detectionLayer === 'conditional_signature'
+                          ? 'Signature'
+                          : 'Parc Fermé'}
+                      </span>
+                    )}
+                    {issue.dsqOnFail && (
+                      <span className="rm-tag rm-tag-danger" style={{ fontSize: '10px' }}>DSQ</span>
+                    )}
+                  </div>
                   <span style={{ fontSize: '11px', color: 'var(--clr-text-muted)' }}>Pekan {issue.discoveredWeek}</span>
                 </div>
 

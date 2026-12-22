@@ -286,6 +286,40 @@ export default function Icon({ name, size = 18, className = '', style = {} }) {
         </svg>
       );
 
+    case 'arrow-left':
+      return (
+        <svg {...commonProps}>
+          <line x1="19" y1="12" x2="5" y2="12" />
+          <polyline points="12 19 5 12 12 5" />
+        </svg>
+      );
+
+    case 'home':
+      return (
+        <svg {...commonProps}>
+          <path d="M3 10.5L12 3l9 7.5" />
+          <path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5" />
+          <path d="M9 21v-6h6v6" />
+        </svg>
+      );
+
+    case 'log-out':
+      return (
+        <svg {...commonProps}>
+          <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+          <polyline points="16 17 21 12 16 7" />
+          <line x1="21" y1="12" x2="9" y2="12" />
+        </svg>
+      );
+
+    case 'user':
+      return (
+        <svg {...commonProps}>
+          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+          <circle cx="12" cy="7" r="4" />
+        </svg>
+      );
+
     default:
       return (
         <svg {...commonProps}>

@@ -14,6 +14,11 @@ import {
   computeEffectiveDriverStats,
   normalizeDriverDynamics,
 } from './driverDynamicsEngine.js';
+import {
+  computeTeamGreyAreaRaceProfile,
+  getActiveTeamGreyAreaParts,
+  resolveCircuitGreyAreaProfile,
+} from './greyAreaEngine.js';
 
 export const SPRINT_POINTS_TABLE = [8, 7, 6, 5, 4, 3, 2, 1];
 
@@ -73,12 +78,30 @@ export function buildWeekendDriverPool(
     const carScore = rawCarScore + (avgCarScore - rawCarScore) * (mods.bopCompression ?? 0);
     const trackMatch = teamEvaluations.get(team.id) || null;
     const designEval = evaluateCarDesign(ensureTeamCarDesign(team), regulations);
+    const gaParts = getActiveTeamGreyAreaParts(team);
+    const circuitProfile = resolveCircuitGreyAreaProfile(circuit);
+    const greyAreaMeta =
+      gaParts.length > 0
+        ? {
+            installedParts: gaParts.map((p) => p.id),
+            activeToggles: { ...(team.activeGreyAreaToggles || {}) },
+            circuitProfile,
+            teamSnapshot: {
+              id: team.id,
+              performance: { ...(team.performance || {}) },
+              carDesign: designEval.design,
+              installedGreyAreaParts: [...(team.installedGreyAreaParts || [])],
+              activeGreyAreaToggles: { ...(team.activeGreyAreaToggles || {}) },
+            },
+          }
+        : null;
     const designModifiers = {
       tyreWearMult: trackMatch?.tyreWearMult ?? 1,
       mechDnfMult: trackMatch?.mechDnfMult ?? 1,
       overtakeBonus: trackMatch?.overtakeBonus ?? 0,
       systemTelemetry: designEval.systemTelemetry,
       synergyProfile: designEval.synergyProfile,
+      greyArea: greyAreaMeta,
     };
 
     (team.drivers || []).forEach((rawDriver) => {
@@ -186,8 +209,18 @@ export function simulateQualifyingPhase({
     const varianceRange = Math.max(0.14, (105 - consistency) * 0.011) * (eff.varianceMult ?? 1);
     const randomDelta = (Math.random() * 2 - 1) * varianceRange;
     const skillDelta = (86 - paceScore) * 0.095;
+    const gaTeamSnap = driver.designModifiers?.greyArea?.teamSnapshot;
+    const gaQualiDelta = gaTeamSnap
+      ? computeTeamGreyAreaRaceProfile(gaTeamSnap, {
+          circuit,
+          circuitProfile: driver.designModifiers?.greyArea?.circuitProfile,
+          trackCondition,
+          isQuali: true,
+          driverSkill: effectiveSkill,
+        }).qualiDeltaSec
+      : 0;
     const rawLap =
-      (baseLapSec + phaseOffset + skillDelta + randomDelta) *
+      (baseLapSec + phaseOffset + skillDelta + gaQualiDelta + randomDelta) *
       (mods.lapPaceMultiplier ?? 1);
     const lapTimeSec = Number(Math.max(58, rawLap).toFixed(3));
 

@@ -84,4 +84,60 @@ Seluruh warna status balapan mematuhi kontras tinggi di atas latar karbon `#1515
 
 ---
 
+## 5. Arsitektur Alur Pengguna & Main Menu (*v3.1 Flow Standard*)
+
+### 5.1 Alur Utama Aplikasi (`Main Menu → Mode`)
+Saat pertama kali dibuka, aplikasi menampilkan **Main Menu** sebagai titik masuk sebelum memisahkan pengalaman berdasarkan peran (*role*):
+
+- **A. Main Menu**
+  1. **Save Game** — Melanjutkan permainan dari *saved data* terakhir dan otomatis masuk ke mode yang tersimpan (`Race Control` atau `Team Principal`).
+  2. **New Game** — Memulai musim baru dengan memilih peran:
+     - **Play as Race Control** (pengelola liga / FIA).
+     - **Play as Team Principal** (manajer 1 tim balap).
+  3. **Setting** — Pengaturan global aplikasi (audio, tampilan, dan manajemen *save data*).
+  4. **Exit** — Konfirmasi keluar dari sesi aplikasi.
+
+- **B. As Race Control**
+  1. **Race Week** (setup sirkuit/Sprint, *Qualifying*, *Live Race Control*, *Post-Race Summary*)
+  2. **Klasemen** (`/standings`)
+  3. **Sirkuit** (`/circuits`)
+  4. **Regulasi** (`/regulations`)
+  5. **Spek** (`/car-driver-specs`)
+  6. **Menu Lanjutan** (Grid Tim & Bursa, Scrutineering, Finansial Liga, Pengaturan)
+
+- **C. As Team Principal**
+  1. **Overview** (ringkasan tim, *Board Confidence*, akses *Race Week* / *Pit Wall*)
+  2. **Klasemen & Spek** (gabungan peringkat liga & perbandingan spesifikasi mobil/pembalap)
+  3. **Kontrak & Sponsor** (gabungan manajemen kontrak pembalap & kontrak sponsor tim)
+  4. **Laboratory** (pengembangan R&D, diagnosis performa, preview 3D & setup mobil)
+  5. **Academy** (pembinaan pembalap junior tim)
+  6. **Politik** (kepatuhan regulasi, *grey area*, lobi, dan konferensi pers)
+  7. **Finance** (kas tim, mutasi anggaran, dan *cost cap*)
+
+---
+
+### 5.2 Standar Layout & Visual Main Menu (*Broadcast Kinetic Format*)
+Main Menu menggunakan format tata letak layar penuh bergaya *broadcast* gelap dengan palet terkunci **Carbon Dark (`#0B0B10` / `#15151E`)** + **Racing Red (`#E10600`)**:
+
+- **Vertical Broadcast Rail (Kiri Paling Luar):** Strip tipis `28px–32px` berlapis `#0B0B10` dengan aksen garis vertikal `#E10600` dan teks rotasi (`STEWARD` / musim aktif).
+- **Top Bar:** Lockup logo **STEWARD** + badge musim di kiri atas; *chip* status *save slot* aktif (slot, ronde, peran) di kanan atas.
+- **Kolom Menu Kiri:**
+  - **Item Primer Besar** (`Save Game`, `New Game`) dengan highlight **pill (`border-radius: 9999px`)**, indikator titik merah `#E10600`, dan border putih halus saat aktif/hover.
+  - Garis pemisah tipis (`1px solid rgba(255, 255, 255, 0.15)`).
+  - **Item Sekunder Ringkas** (`Setting`, `Exit`).
+  - **Teks Deskripsi Kontekstual** tepat di bawah daftar menu yang berubah mengikuti item yang di-hover/dipilih.
+- **Area Visual Hero (Kanan):** Latar pita kinetik merah gelap yang meredup ke karbon di sisi kiri (*readability scrim*), dengan bingkai area hero kanan disiapkan untuk render **3D F1 Car (`Three.js`)** atau *key art* tim pilihan.
+- **Bottom Bar:**
+  - **Kiri bawah:** Kartu ringkas **Status Sesi** (`#15151E`, sudut `6px`, aksen kiri `3px solid #E10600`).
+  - **Kanan bawah:** Petunjuk navigasi keyboard (`↑↓` Navigasi, `ESC` Kembali, `ENTER` Pilih).
+
+### 5.3 Aturan Konsistensi & Anti-Slop Main Menu
+- **Satu Aksen Terkunci:** Hanya `#E10600` (tanpa campuran gradasi biru/ungu/kuning dekoratif).
+- **Satu Keluarga Netral:** Cool carbon grey (`#0B0B10`, `#15151E`, `#1F1F2B`, `#38383F`).
+- **Shape Lock:** *Pill* (`9999px`) khusus item navigasi Main Menu; sudut tegas (`4px–6px`) untuk kartu status dan pilihan *role*.
+- **Tanpa Emoji di Chrome UI:** Gunakan ikon SVG garis bersih.
+- **Interaksi & Aksesibilitas:** Wajib mendukung navigasi keyboard penuh (`ArrowUp`, `ArrowDown`, `Enter`, `Escape`), fokus terlihat (`:focus-visible`), transisi ringkas (`<= 150ms`, `cubic-bezier(0.23, 1, 0.32, 1)`), serta mematuhi `prefers-reduced-motion`.
+
+---
+
 *Dokumen ini merupakan pedoman resmi desain antarmuka Motorsport Carbon Dark untuk Race Manager.*

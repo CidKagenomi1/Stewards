@@ -4,8 +4,8 @@ import Icon from '../../../components/common/Icon.jsx';
 import { getWeekendSessions, getSprintLapCount } from '../../../engine/weekendEngine.js';
 
 /**
- * Strip peluncuran pekan balap ringkas di atas Team HQ saat bermain sebagai Team Principal.
- * Tidak menampilkan kontrol Commissioner (editor jadwal, pilih tuan rumah, atau protokol pengawas).
+ * Unified Command Hero pada Overview Team Principal:
+ * Menggabungkan info pekan balap, CTA utama, serta dock telemetri tim dalam satu kartu.
  */
 export default function TeamWeekendStrip({
   season,
@@ -20,6 +20,7 @@ export default function TeamWeekendStrip({
   startNextWeekendSession,
   skipCurrentSession,
   skipAllThisWeek,
+  telemetryItems = [],
 }) {
   const totalRounds = calendar?.length || 10;
   const currentRoundNum = Math.min((currentRoundIndex ?? 0) + 1, totalRounds);
@@ -31,7 +32,8 @@ export default function TeamWeekendStrip({
   const activeLayout =
     selectedCircuit?.layouts?.find((l) => l.name === raceSetup?.layoutName) ||
     selectedCircuit?.layouts?.[0] || { laps: 53 };
-  const sprintLaps = getSprintLapCount(raceSetup?.totalLaps || activeLayout.laps || 53);
+  const totalLaps = raceSetup?.totalLaps || activeLayout.laps || 53;
+  const sprintLaps = getSprintLapCount(totalLaps);
 
   const sessions =
     Array.isArray(weekendState?.sessions) && weekendState.sessions.length > 0
@@ -41,97 +43,140 @@ export default function TeamWeekendStrip({
   const currentSessionKey = isTestMode ? 'race' : sessions[currentStepIndex] || 'race';
 
   const primaryCtaLabel = isTestMode
-    ? 'MULAI TEST SESSION'
+    ? 'Mulai Test Session'
     : currentSessionKey === 'sprint_qualifying'
-    ? 'MULAI SPRINT SHOOTOUT'
+    ? 'Mulai Sprint Shootout'
     : currentSessionKey === 'sprint_race'
-    ? `MULAI SPRINT RACE (${sprintLaps}L)`
+    ? `Mulai Sprint Race (${sprintLaps}L)`
     : currentSessionKey === 'qualifying'
-    ? 'MULAI QUALIFYING (Q1–Q3)'
+    ? 'Mulai Qualifying'
     : sessionMode === 'single'
-    ? 'MULAI SINGLE RACE'
-    : 'MULAI GRAND PRIX';
+    ? 'Mulai Single Race'
+    : 'Mulai Grand Prix';
+
+  const renderTelemetryDock = () => {
+    if (!telemetryItems || telemetryItems.length === 0) return null;
+    return (
+      <div className="rm-tp-weekend-metrics" aria-label="Ringkasan performa tim">
+        {telemetryItems.map((item) => (
+          <div key={item.label} className="rm-tp-weekend-metric">
+            <span className="rm-tp-weekend-metric-label">{item.label}</span>
+            <span
+              className={`rm-tp-weekend-metric-val ${item.valueClass || ''}`}
+              style={item.valueStyle}
+            >
+              {item.value}
+            </span>
+          </div>
+        ))}
+      </div>
+    );
+  };
 
   if (isSeasonMode && seasonFinished) {
     return (
-      <div className="rm-card-featured rm-tp-weekend-strip">
-        <div className="rm-tp-weekend-info">
-          <span className="rm-tag rm-tag-warning">
-            MUSIM {season} SELESAI • {totalRounds}/{totalRounds} SERI
-          </span>
-          <div className="rm-tp-weekend-title">Kejuaraan Musim {season} Tuntas</div>
-          <div className="rm-tp-weekend-meta">
-            Arsipkan klasemen akhir untuk membuka kalender Musim {season + 1}.
+      <section className="rm-tp-weekend-strip" aria-label="Status akhir musim">
+        <div className="rm-tp-weekend-top">
+          <div className="rm-tp-weekend-info">
+            <div className="rm-tp-weekend-kicker">
+              Musim {season} selesai
+            </div>
+            <h1 className="rm-tp-weekend-title">
+              Kejuaraan {totalRounds} seri tuntas
+            </h1>
+            <div className="rm-tp-weekend-chips">
+              <span className="rm-tp-weekend-chip">Semua seri selesai</span>
+              <span className="rm-tp-weekend-chip">Siap arsip &amp; lanjut Musim {season + 1}</span>
+            </div>
+          </div>
+
+          <div className="rm-tp-weekend-actions">
+            <Link to="/tp/standings-specs" className="rm-btn rm-btn-outline">
+              <Icon name="trophy" size={14} />
+              <span>Lihat Klasemen</span>
+            </Link>
+            <button type="button" className="rm-btn rm-btn-primary" onClick={startNextSeason}>
+              <Icon name="play" size={14} />
+              <span>Mulai Musim {season + 1}</span>
+            </button>
           </div>
         </div>
-        <div className="rm-tp-weekend-actions">
-          <Link to="/standings" className="rm-btn rm-btn-outline">
-            <Icon name="trophy" size={14} />
-            <span>Lihat Klasemen</span>
-          </Link>
-          <button type="button" className="rm-btn rm-btn-primary" onClick={startNextSeason}>
-            <Icon name="play" size={14} />
-            <span>Mulai Musim {season + 1}</span>
-          </button>
-        </div>
-      </div>
+        {renderTelemetryDock()}
+      </section>
     );
   }
 
   return (
-    <div className="rm-card-featured rm-tp-weekend-strip">
-      <div className="rm-tp-weekend-info">
-        <span className="rm-tag rm-tag-warning">
-          {isTestMode
-            ? 'TEST SESSION'
-            : isSeasonMode
-            ? `MUSIM ${season} • SERI ${currentRoundNum}/${totalRounds}`
-            : 'SINGLE RACE'}
-        </span>
-        <div className="rm-tp-weekend-title">
-          {selectedCircuit?.flag} {selectedCircuit?.name}
+    <section className="rm-tp-weekend-strip" aria-label="Pekan balap aktif">
+      <div className="rm-tp-weekend-top">
+        <div className="rm-tp-weekend-info">
+          <div className="rm-tp-weekend-kicker">
+            {isTestMode
+              ? 'Test Session'
+              : isSeasonMode
+              ? `Musim ${season} · Seri ${currentRoundNum} dari ${totalRounds}`
+              : 'Single Race'}
+          </div>
+          <h1 className="rm-tp-weekend-title">
+            {selectedCircuit?.name || 'Sirkuit Belum Dipilih'}
+          </h1>
+          <div className="rm-tp-weekend-chips">
+            <span className="rm-tp-weekend-chip">
+              <Icon name="lap" size={12} />
+              <span>{totalLaps} Lap</span>
+            </span>
+            <span className="rm-tp-weekend-chip">
+              <Icon name="globe" size={12} />
+              <span>Cuaca {raceSetup?.weather || 'Dry'}</span>
+            </span>
+            {isSprintWeekend && (
+              <span className="rm-tp-weekend-chip rm-tp-weekend-chip--accent">
+                <Icon name="zap" size={12} />
+                <span>Format Sprint</span>
+              </span>
+            )}
+          </div>
         </div>
-        <div className="rm-tp-weekend-meta">
-          {raceSetup?.totalLaps || activeLayout.laps || 53} Laps • Cuaca: {raceSetup?.weather || 'Dry'}
+
+        <div className="rm-tp-weekend-actions">
+          <button
+            type="button"
+            className="rm-btn rm-btn-primary"
+            onClick={() => startNextWeekendSession?.()}
+            disabled={!isGridValid}
+          >
+            <Icon name="play" size={14} />
+            <span>{primaryCtaLabel}</span>
+          </button>
+
+          {!isTestMode && (
+            <div className="rm-tp-weekend-secondary">
+              <button
+                type="button"
+                className="rm-btn rm-btn-outline"
+                onClick={skipCurrentSession}
+                disabled={!isGridValid}
+                title="Simulasikan cepat sesi aktif tanpa masuk layar live"
+              >
+                <Icon name="fast-forward" size={14} />
+                <span>Skip Session</span>
+              </button>
+              <button
+                type="button"
+                className="rm-btn rm-btn-ghost"
+                onClick={skipAllThisWeek}
+                disabled={!isGridValid}
+                title="Simulasikan cepat seluruh sisa sesi pekan ini sampai GP finis"
+              >
+                <Icon name="zap" size={14} />
+                <span>Skip Week</span>
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
-      <div className="rm-tp-weekend-actions">
-        <button
-          type="button"
-          className="rm-btn rm-btn-primary"
-          onClick={() => startNextWeekendSession?.()}
-          disabled={!isGridValid}
-        >
-          <Icon name="play" size={14} />
-          <span>{primaryCtaLabel}</span>
-        </button>
-
-        {!isTestMode && (
-          <>
-            <button
-              type="button"
-              className="rm-btn rm-btn-outline"
-              onClick={skipCurrentSession}
-              disabled={!isGridValid}
-              title="Simulasikan cepat sesi aktif tanpa masuk layar live"
-            >
-              <Icon name="fast-forward" size={14} />
-              <span>Skip Session</span>
-            </button>
-            <button
-              type="button"
-              className="rm-btn rm-btn-outline"
-              onClick={skipAllThisWeek}
-              disabled={!isGridValid}
-              title="Simulasikan cepat seluruh sisa sesi pekan ini sampai GP finis"
-            >
-              <Icon name="zap" size={14} />
-              <span>Skip Week</span>
-            </button>
-          </>
-        )}
-      </div>
-    </div>
+      {renderTelemetryDock()}
+    </section>
   );
 }

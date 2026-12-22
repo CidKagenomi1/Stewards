@@ -29,6 +29,29 @@ import {
   getRivalPaddockIntel,
   forecastRegulationGridVote,
 } from '../../../engine/politicsEngine.js';
+import {
+  GREY_AREA_HARDWARE_CATALOG,
+  GREY_AREA_DETECTION_LAYERS,
+  RIVAL_PROTEST_P1_THRESHOLD,
+  TRIBUNAL_EVIDENCE_THRESHOLD,
+  computeTeamDossierSummary,
+  evaluateGreyAreaSynergies,
+  isGreyAreaPartEngaged,
+} from '../../../engine/greyAreaEngine.js';
+
+const GA_DEPT_FILTERS = [
+  { id: 'all', label: 'Semua' },
+  { id: 'system', label: 'Sistem ECU' },
+  { id: 'engine', label: 'Mesin' },
+  { id: 'chassis', label: 'Sasis' },
+  { id: 'reliability', label: 'Reliabilitas' },
+];
+
+const GA_LAYER_BADGE_CLASS = {
+  stealth_protest: 'rm-tag-purple',
+  conditional_signature: 'rm-tag-warning',
+  physical_parc_ferme: 'rm-tag-danger',
+};
 
 export default function PoliticsGreyAreaTab({
   activeTeam,
@@ -37,6 +60,10 @@ export default function PoliticsGreyAreaTab({
   racesCompleted,
   teamPrincipalState,
   detuneCarDesignToLegal,
+  installGreyArea,
+  decommissionGreyArea,
+  toggleGreyAreaForWeekend,
+  lastTribunalResults = [],
   onOpenRdTab,
   scoutRivalTelemetry,
   fileRivalProtest,
@@ -49,11 +76,26 @@ export default function PoliticsGreyAreaTab({
   const [lobbyCategory, setLobbyCategory] = useState('all');
   const [selectedFieldKey, setSelectedFieldKey] = useState('budgetCapMillions');
   const [selectedTargetIndex, setSelectedTargetIndex] = useState(null);
+  const [gaDeptFilter, setGaDeptFilter] = useState('all');
 
   const designEval = evaluateCarDesign(ensureTeamCarDesign(activeTeam), regulations);
   const violations = designEval.greyAreaViolations || [];
   const complianceRating = activeTeam.complianceRating ?? 85;
   const detectionPct = Math.round((designEval.estimatedDetectionProb || 0) * 100);
+  const installedGaIds = Array.isArray(activeTeam.installedGreyAreaParts)
+    ? activeTeam.installedGreyAreaParts
+    : [];
+  const bannedGaIds = Array.isArray(activeTeam.bannedGreyAreaParts)
+    ? activeTeam.bannedGreyAreaParts
+    : [];
+  const dossierSummary = computeTeamDossierSummary(activeTeam, regulations);
+  const gaSynergy = evaluateGreyAreaSynergies(activeTeam, designEval);
+  const p1Streak = activeTeam.consecutiveP1Wins || 0;
+  const filteredGaCatalog =
+    gaDeptFilter === 'all'
+      ? GREY_AREA_HARDWARE_CATALOG
+      : GREY_AREA_HARDWARE_CATALOG.filter((p) => p.department === gaDeptFilter);
+  const teamTribunal = (lastTribunalResults || []).find((v) => v.teamId === activeTeam.id) || null;
   const fullDetuneCost = Math.min(
     RD_DETUNE_MAX_COST,
     violations.length * RD_DETUNE_COST_PER_COMPONENT
@@ -300,6 +342,295 @@ export default function PoliticsGreyAreaTab({
             )}
           </div>
         )}
+      </div>
+
+      {/* Black-Ops Hardware (Grey Area R&D) */}
+      <div className="rm-card-featured">
+        <div className="rm-section-head">
+          <h2 className="rm-section-title">BLACK-OPS HARDWARE (GREY AREA R&amp;D)</h2>
+          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+            <span className="rm-tag rm-tag-info">
+              Terpasang: {installedGaIds.length}/{GREY_AREA_HARDWARE_CATALOG.length}
+            </span>
+            <span
+              className={`rm-tag ${
+                p1Streak >= RIVAL_PROTEST_P1_THRESHOLD
+                  ? 'rm-tag-danger'
+                  : p1Streak >= 2
+                  ? 'rm-tag-warning'
+                  : 'rm-tag-success'
+              }`}
+            >
+              P1 Streak: {p1Streak}/{RIVAL_PROTEST_P1_THRESHOLD} (Rival Protest)
+            </span>
+            <span
+              className={`rm-tag ${
+                dossierSummary.totalEvidence >= 80
+                  ? 'rm-tag-danger'
+                  : dossierSummary.totalEvidence >= TRIBUNAL_EVIDENCE_THRESHOLD
+                  ? 'rm-tag-warning'
+                  : 'rm-tag-info'
+              }`}
+            >
+              Dossier Sidang: {dossierSummary.totalEvidence}/{TRIBUNAL_EVIDENCE_THRESHOLD} pt
+            </span>
+            {bannedGaIds.length > 0 && (
+              <span className="rm-tag rm-tag-danger">
+                Ban FIA: {bannedGaIds.length} Part
+              </span>
+            )}
+          </div>
+        </div>
+
+        <p style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', marginBottom: '12px', lineHeight: 1.5 }}>
+          Pasang komponen ilegal eksperimental untuk lonjakan performa ekstrem per fase balap, lengkap dengan risiko fisik nyata (<em>heavy crash</em>, kegagalan mesin, start Lap 1 berat, atau DSQ Parc Fermé). Sistem menggunakan <strong>3 Lapisan Deteksi</strong> (<em>Stealth / Rival Protest</em>, <em>Conditional Signature</em>, dan <em>Physical Check</em>) serta <strong>Sidang Post-Season Tribunal</strong>.
+        </p>
+
+        {teamTribunal && (
+          <div
+            style={{
+              background: 'rgba(239, 68, 68, 0.1)',
+              border: '1px solid var(--clr-status-red)',
+              borderRadius: 'var(--rm-radius-sharp)',
+              padding: '10px 12px',
+              marginBottom: '12px',
+              fontSize: '12px',
+            }}
+          >
+            <strong className="rm-text-red">Putusan Sidang Post-Season Musim {teamTribunal.season}:</strong>{' '}
+            {teamTribunal.primaryPartName} — vonis <strong>{teamTribunal.verdict}</strong>
+            {teamTribunal.fineAmount > 0 ? `, denda ${formatCompactCurrency(teamTribunal.fineAmount)}` : ''}
+            {teamTribunal.pointsDeduction > 0 ? `, -${teamTribunal.pointsDeduction} pts konstruktor` : ''}
+            {teamTribunal.bannedPartName ? `, ban ${teamTribunal.bannedPartName} musim depan` : ''}.
+          </div>
+        )}
+
+        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '12px' }}>
+          {GA_DEPT_FILTERS.map((df) => (
+            <button
+              key={df.id}
+              type="button"
+              className={`rm-btn ${gaDeptFilter === df.id ? 'rm-btn-primary' : 'rm-btn-outline'}`}
+              style={{ padding: '5px 10px', fontSize: '11px' }}
+              onClick={() => setGaDeptFilter(df.id)}
+            >
+              {df.label}
+            </button>
+          ))}
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))', gap: '12px' }}>
+          {filteredGaCatalog.map((part) => {
+            const isInstalled = installedGaIds.includes(part.id);
+            const isBanned = bannedGaIds.includes(part.id);
+            const isEngaged = isInstalled && isGreyAreaPartEngaged(activeTeam, part);
+            const layerMeta = GREY_AREA_DETECTION_LAYERS[part.detectionLayer] || {
+              shortLabel: part.detectionLayer,
+              label: part.detectionLayer,
+            };
+            const mitInfo = gaSynergy.partMitigationMap[part.id];
+            const canAffordInstall = (activeTeam.budget ?? 0) >= part.installCost;
+            const canAffordStrip = (activeTeam.budget ?? 0) >= part.stripCost;
+            const fx = part.raceEffects || {};
+            const risk = part.riskModifiers || {};
+            const deptLabel =
+              GA_DEPT_FILTERS.find((d) => d.id === part.department)?.label || part.department;
+
+            return (
+              <div
+                key={part.id}
+                style={{
+                  background: 'var(--clr-bg-elevated)',
+                  border: `1px solid ${
+                    isBanned
+                      ? 'var(--clr-status-red)'
+                      : isInstalled
+                      ? isEngaged
+                        ? 'var(--clr-status-yellow)'
+                        : 'var(--clr-status-blue)'
+                      : 'var(--clr-border-subtle)'
+                  }`,
+                  borderRadius: 'var(--rm-radius-sharp)',
+                  padding: '12px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'space-between',
+                  gap: '10px',
+                }}
+              >
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '6px', flexWrap: 'wrap' }}>
+                    <div>
+                      <strong style={{ fontSize: '13px', color: 'var(--clr-heading)' }}>{part.name}</strong>
+                      <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)' }}>
+                        Dept: {deptLabel} • {part.toggleable ? 'Toggleable' : 'Mekanis Permanen'}
+                      </div>
+                    </div>
+                    <span
+                      className={`rm-tag ${GA_LAYER_BADGE_CLASS[part.detectionLayer] || 'rm-tag-info'}`}
+                      title={layerMeta.desc}
+                      style={{ fontSize: '10px' }}
+                    >
+                      {layerMeta.shortLabel}
+                    </span>
+                  </div>
+
+                  <p style={{ fontSize: '11px', color: 'var(--clr-text-secondary)', lineHeight: 1.45, margin: 0 }}>
+                    {part.description}
+                  </p>
+
+                  {/* Efek Performa */}
+                  <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap', fontSize: '10px' }}>
+                    {fx.slowCornerExitDelta < 0 && (
+                      <span className="rm-tag rm-tag-success">Exit Pelan {fx.slowCornerExitDelta}s</span>
+                    )}
+                    {fx.straightAccelDelta < 0 && (
+                      <span className="rm-tag rm-tag-success">Lurusan {fx.straightAccelDelta}s</span>
+                    )}
+                    {fx.highSpeedCornerDelta < 0 && (
+                      <span className="rm-tag rm-tag-success">Cornering {fx.highSpeedCornerDelta}s</span>
+                    )}
+                    {fx.qualiBoostDelta < 0 && (
+                      <span className="rm-tag rm-tag-info">Quali {fx.qualiBoostDelta}s</span>
+                    )}
+                    {fx.tyreDegMultiplier < 1 && (
+                      <span className="rm-tag rm-tag-success">Ban -{Math.round((1 - fx.tyreDegMultiplier) * 100)}%</span>
+                    )}
+                    {fx.overheatPenaltyMultiplier < 1 && (
+                      <span className="rm-tag rm-tag-success">Panas -{Math.round((1 - fx.overheatPenaltyMultiplier) * 100)}%</span>
+                    )}
+                  </div>
+
+                  {/* Risiko Fisik */}
+                  <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap', fontSize: '10px' }}>
+                    {risk.heavyCrashProbDelta > 0 && (
+                      <span className="rm-tag rm-tag-danger">
+                        Heavy Crash +{(risk.heavyCrashProbDelta * 100).toFixed(1)}%/lap
+                      </span>
+                    )}
+                    {risk.mechDnfProbDelta > 0 && (
+                      <span className="rm-tag rm-tag-warning">
+                        Mech DNF +{(risk.mechDnfProbDelta * 100).toFixed(1)}%/lap
+                      </span>
+                    )}
+                    {fx.lap1StartPenaltySec > 0 && (
+                      <span className="rm-tag rm-tag-warning">Start Lap 1 +{fx.lap1StartPenaltySec}s</span>
+                    )}
+                    {fx.topSpeedDragPenalty > 0 && (
+                      <span className="rm-tag rm-tag-warning">Drag Lurus +{fx.topSpeedDragPenalty}s</span>
+                    )}
+                    {risk.dsqOnFail && (
+                      <span className="rm-tag rm-tag-danger">Gagal Timbang = DSQ</span>
+                    )}
+                  </div>
+
+                  {/* Sinergi Lintas Departemen */}
+                  {(part.synergyMitigations || []).length > 0 && (
+                    <div style={{ fontSize: '10px', color: 'var(--clr-text-muted)', display: 'flex', gap: '4px', flexWrap: 'wrap', alignItems: 'center' }}>
+                      <span>Sinergi:</span>
+                      {(mitInfo?.mitigations || part.synergyMitigations.map((m) => ({ ...m, active: false }))).map((m) => (
+                        <span
+                          key={m.source}
+                          className={`rm-tag ${m.active ? 'rm-tag-success' : ''}`}
+                          style={{
+                            fontSize: '9px',
+                            opacity: m.active ? 1 : 0.65,
+                            border: m.active ? undefined : '1px solid var(--clr-border-subtle)',
+                          }}
+                        >
+                          {m.active ? '✓ ' : ''}{m.label} (-{Math.round(m.factor * 100)}%)
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Tombol Aksi */}
+                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center', marginTop: '4px' }}>
+                  {isBanned ? (
+                    <span className="rm-tag rm-tag-danger" style={{ width: '100%', textAlign: 'center', padding: '6px' }}>
+                      DILARANG FIA (MUSIM INI)
+                    </span>
+                  ) : !isInstalled ? (
+                    <button
+                      type="button"
+                      className="rm-btn rm-btn-primary"
+                      disabled={!canAffordInstall || !installGreyArea}
+                      style={{
+                        width: '100%',
+                        padding: '7px 10px',
+                        fontSize: '11px',
+                        opacity: canAffordInstall ? 1 : 0.5,
+                      }}
+                      onClick={() => {
+                        const res = installGreyArea?.(part.id);
+                        if (res?.ok) {
+                          onFeedback?.({
+                            ok: true,
+                            text: `${part.name} terpasang (-${formatCompactCurrency(part.installCost)}).`,
+                          });
+                        } else if (res) {
+                          onFeedback?.({ ok: false, text: res.reason });
+                        }
+                      }}
+                    >
+                      Pasang Hardware ({formatCompactCurrency(part.installCost)})
+                    </button>
+                  ) : (
+                    <>
+                      {part.toggleable && (
+                        <button
+                          type="button"
+                          className={`rm-btn ${isEngaged ? 'rm-btn-primary' : 'rm-btn-outline'}`}
+                          style={{ flex: 1, padding: '6px 8px', fontSize: '11px' }}
+                          onClick={() => {
+                            const res = toggleGreyAreaForWeekend?.(part.id, !isEngaged);
+                            if (res?.ok) {
+                              onFeedback?.({
+                                ok: true,
+                                text: `${part.name}: ${!isEngaged ? 'DIAKTIFKAN' : 'MODE STAND-BY (aman)'} untuk akhir pekan.`,
+                              });
+                            } else if (res) {
+                              onFeedback?.({ ok: false, text: res.reason });
+                            }
+                          }}
+                        >
+                          {isEngaged ? 'Aktif (Matikan)' : 'Stand-by (Aktifkan)'}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="rm-btn rm-btn-outline"
+                        disabled={!canAffordStrip || !decommissionGreyArea}
+                        title="Mencopot part memberi diskon 40% bobot bukti pada Sidang Post-Season."
+                        style={{
+                          flex: part.toggleable ? 1 : undefined,
+                          width: part.toggleable ? undefined : '100%',
+                          padding: '6px 8px',
+                          fontSize: '11px',
+                          opacity: canAffordStrip ? 1 : 0.5,
+                        }}
+                        onClick={() => {
+                          const res = decommissionGreyArea?.(part.id);
+                          if (res?.ok) {
+                            onFeedback?.({
+                              ok: true,
+                              text: `${part.name} dicopot (-${formatCompactCurrency(part.stripCost)}). Bukti dossier mendapat diskon sidang.`,
+                            });
+                          } else if (res) {
+                            onFeedback?.({ ok: false, text: res.reason });
+                          }
+                        }}
+                      >
+                        Copot / Strip ({formatCompactCurrency(part.stripCost)})
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </div>
 
       {/* Two-Column Politics: Rival Protest vs Regulation Lobby */}

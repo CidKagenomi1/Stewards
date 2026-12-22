@@ -109,6 +109,7 @@ export default function FinancePage() {
       <div className="animate-fadeIn">
         <div className="rm-page-header">
           <div>
+            <div className="rm-page-eyebrow">Finansial · Anggaran</div>
             <h1 className="rm-page-title">
               <Icon name="finance" size={22} className="rm-text-red" />
               <span>KEUANGAN &amp; EKONOMI TIM — {managedTeam.name.toUpperCase()} (MUSIM {season})</span>
@@ -341,8 +342,8 @@ export default function FinancePage() {
           <div className="rm-card">
             <div className="rm-section-head">
               <h2 className="rm-section-title">KONTRAK SPONSOR &amp; PEMASOK MUSIM {season}</h2>
-              <Link to="/" className="rm-inline-link">
-                <span>Kelola di Team HQ</span>
+              <Link to="/hq?hq=team&tab=contracts&sub=sponsors" className="rm-inline-link">
+                <span>Kelola di Kontrak &amp; Sponsor</span>
                 <Icon name="arrow-right" size={12} />
               </Link>
             </div>
@@ -496,6 +497,7 @@ export default function FinancePage() {
       {/* Header */}
       <div className="rm-page-header">
         <div>
+          <div className="rm-page-eyebrow">Finansial · Anggaran</div>
           <h1 className="rm-page-title">
             <Icon name="finance" size={22} className="rm-text-red" />
             <span>KEUANGAN &amp; EKONOMI LIGA (MUSIM {season})</span>

@@ -114,7 +114,7 @@ export default function CircuitsPage() {
   const handleSelectAndRace = (circuitId) => {
     if (isTeamPrincipal) return;
     selectCircuit(circuitId);
-    navigate('/');
+    navigate('/hq?hq=race');
   };
 
   const handleRollProposal = () => {
@@ -157,6 +157,7 @@ export default function CircuitsPage() {
       {/* Page Header */}
       <div className="rm-page-header">
         <div>
+          <div className="rm-page-eyebrow">Race Control · Sirkuit</div>
           <h1 className="rm-page-title">
             <Icon name="globe" size={22} className="rm-text-red" />
             <span>LOKASI SIRKUIT DUNIA (WORLD RACE LOCATIONS)</span>

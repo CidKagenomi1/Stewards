@@ -1,17 +1,21 @@
-import React, { useEffect, useState } from 'react';
-import { Outlet } from 'react-router-dom';
+import React, { useEffect } from 'react';
+import { Outlet, useLocation, useSearchParams } from 'react-router-dom';
 import { useShallow } from 'zustand/react/shallow';
-import Navbar from './Navbar.jsx';
+import Navbar, { SidebarMenu } from './Navbar.jsx';
+import { normalizeTeamHqTab } from './teamHqTabs.js';
 import { useRaceManagerStore } from '../../store/useRaceManagerStore.js';
 import { useRaceTimerStore } from '../../store/useRaceTimerStore.js';
 import '../../styles/layout.css';
 import '../../styles/dashboard.css';
 
 export default function AppLayout() {
+  const location = useLocation();
+  const [searchParams] = useSearchParams();
   const {
     isRacing,
     isFinished,
     isPaused,
+    season,
     isTeamPrincipal,
     pendingFlagProposal,
     activeIncidentId,
@@ -23,6 +27,7 @@ export default function AppLayout() {
       isRacing: state.liveRace.isRacing,
       isFinished: state.liveRace.isFinished,
       isPaused: state.liveRace.isPaused,
+      season: state.season || 1,
       isTeamPrincipal: Boolean(
         (state.teams || []).find(
           (t) => t.id === state.managedTeamId && t.isOwnedByPlayer
@@ -35,35 +40,12 @@ export default function AppLayout() {
       resolveLiveIncident: state.resolveLiveIncident,
     }))
   );
-  const [isScrolled, setIsScrolled] = useState(false);
-
-  useEffect(() => {
-    if (!isTeamPrincipal) {
-      setIsScrolled(false);
-      return;
-    }
-
-    const handleScroll = () => {
-      const y = window.scrollY || window.pageYOffset || 0;
-      setIsScrolled((prev) => {
-        if (!prev && y > 120) return true;
-        if (prev && y < 60) return false;
-        return prev;
-      });
-    };
-
-    handleScroll();
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, [isTeamPrincipal]);
-
-  const isTpScrolled = isTeamPrincipal && isScrolled;
   const startCountdown = useRaceTimerStore((state) => state.startCountdown);
   const decrementStartCountdown = useRaceTimerStore((state) => state.decrementStartCountdown);
 
   // Auto-tick live race timer per 1 detik di level AppLayout agar simulasi tetap berjalan saat berpindah halaman
   useEffect(() => {
-    if (!isRacing || isFinished || isPaused) return;
+    if (!isRacing || isFinished || isPaused) return undefined;
 
     const timer = setInterval(() => {
       if (useRaceTimerStore.getState().startCountdown > 0) {
@@ -102,17 +84,31 @@ export default function AppLayout() {
     return () => window.clearTimeout(timer);
   }, [isRacing, isFinished, isTeamPrincipal, activeIncidentId, resolveLiveIncident]);
 
+  const isLabCompact =
+    isTeamPrincipal &&
+    location.pathname === '/hq' &&
+    normalizeTeamHqTab(searchParams.get('tab')) === 'laboratory';
+
   return (
     <div
-      className={`rm-app-wrapper ${isRacing ? 'theme-grandprix-dark' : 'theme-motorsport-carbon'} ${
-        isTpScrolled ? 'rm-tp-scrolled' : ''
-      }`}
+      className={`rm-app-wrapper ${isRacing ? 'theme-grandprix-dark' : 'theme-motorsport-carbon'}`}
     >
-      <Navbar isTpScrolled={isTpScrolled} />
-      <main className="rm-page-body">
-        <Outlet />
-      </main>
+      <aside className="rm-app-rail" aria-hidden="true">
+        <span className="rm-app-rail-label" translate="no">STEWARD</span>
+        <span className="rm-app-rail-bar" />
+        <span className={`rm-app-rail-label ${isRacing ? 'rm-app-rail-label--live' : ''}`}>
+          {isRacing ? 'LIVE' : `S${String(season).padStart(2, '0')}`}
+        </span>
+      </aside>
+      <div className="rm-app-main-col">
+        <Navbar />
+        <div className="rm-workspace-row">
+          <SidebarMenu />
+          <main className={`rm-page-body${isLabCompact ? ' rm-page-body--lab' : ''}`}>
+            <Outlet />
+          </main>
+        </div>
+      </div>
     </div>
   );
 }
-

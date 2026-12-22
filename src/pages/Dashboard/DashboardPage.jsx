@@ -7,7 +7,6 @@ import PostRaceSummary from './components/PostRaceSummary.jsx';
 import LiveRaceControl from './components/LiveRaceControl.jsx';
 import QualifyingPanel from './components/QualifyingPanel.jsx';
 import RaceControlHQ from './components/RaceControlHQ.jsx';
-import TeamWeekendStrip from './components/TeamWeekendStrip.jsx';
 import TeamHQPage from '../TeamHQ/TeamHQPage.jsx';
 import '../../styles/dashboard.css';
 
@@ -192,25 +191,26 @@ export default function DashboardPage() {
   return (
     <div className="rm-hq-unified animate-fadeIn">
       {activeHqTab === 'team' ? (
-        <div>
-          {managedTeam && (
-            <TeamWeekendStrip
-              season={season}
-              calendar={calendar}
-              currentRoundIndex={currentRoundIndex}
-              seasonFinished={seasonFinished}
-              startNextSeason={startNextSeason}
-              selectedCircuit={selectedCircuit}
-              raceSetup={raceSetup}
-              weekendState={weekendState}
-              isGridValid={isGridValid}
-              startNextWeekendSession={startNextWeekendSession}
-              skipCurrentSession={skipCurrentSession}
-              skipAllThisWeek={skipAllThisWeek}
-            />
-          )}
-          <TeamHQPage />
-        </div>
+        <TeamHQPage
+          weekendProps={
+            managedTeam
+              ? {
+                  season,
+                  calendar,
+                  currentRoundIndex,
+                  seasonFinished,
+                  startNextSeason,
+                  selectedCircuit,
+                  raceSetup,
+                  weekendState,
+                  isGridValid,
+                  startNextWeekendSession,
+                  skipCurrentSession,
+                  skipAllThisWeek,
+                }
+              : null
+          }
+        />
       ) : (
         <RaceControlHQ
           leagueName={leagueName}

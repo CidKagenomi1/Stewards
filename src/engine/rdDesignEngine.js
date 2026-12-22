@@ -3,6 +3,8 @@
  * Standalone module with no store dependencies.
  */
 
+import { evaluateGreyAreaSynergies, getActiveTeamGreyAreaParts } from './greyAreaEngine.js';
+
 export const MIN_DESIGN_LEVEL = 40;
 export const MAX_DESIGN_LEVEL = 105;
 export const MAX_DOMINANT_STAT = 99;
@@ -635,6 +637,185 @@ export const ENGINE_TURBO_COUNT_PARTS = {
     retoolCost: 4_800_000,
   },
 };
+
+export const ENGINE_VOLUME_PARTS = {
+  v16: {
+    id: 'v16',
+    label: '1.6L (Compact Race)',
+    shortLabel: '1.6L',
+    desc: 'Kapasitas ringkas: paling ringan, suhu dingin, dan respon keluar tikungan cepat; tenaga puncak lebih rendah.',
+    hpDelta: -18,
+    weightDeltaKg: -3.0,
+    responseDelta: 3,
+    straightDelta: -2,
+    tempDeltaC: -1.8,
+    engineDelta: -1,
+    legalityOffset: 0,
+    retoolCost: 3_200_000,
+  },
+  v24: {
+    id: 'v24',
+    label: '2.4L (Mid-Capacity Balanced)',
+    shortLabel: '2.4L',
+    desc: 'Kapasitas menengah seimbang antara tenaga, bobot unit daya, respon gas, dan stabilitas termal.',
+    hpDelta: 0,
+    weightDeltaKg: 0,
+    responseDelta: 0,
+    straightDelta: 0,
+    tempDeltaC: 0,
+    engineDelta: 0,
+    legalityOffset: 0,
+    retoolCost: 3_500_000,
+  },
+  v30: {
+    id: 'v30',
+    label: '3.0L (High-Capacity)',
+    shortLabel: '3.0L',
+    desc: 'Kapasitas besar untuk tenaga puncak & tarikan lurusan lebih kuat dengan kenaikan bobot & suhu moderat.',
+    hpDelta: 16,
+    weightDeltaKg: 2.4,
+    responseDelta: -1,
+    straightDelta: 2,
+    tempDeltaC: 1.4,
+    engineDelta: 1,
+    legalityOffset: 0,
+    retoolCost: 4_200_000,
+  },
+  v40: {
+    id: 'v40',
+    label: '4.0L (Big-Block Max Output)',
+    shortLabel: '4.0L',
+    desc: 'Kapasitas ekstrem berdaya maksimal di trek lurus; paling berat, respon lebih lambat, dan suhu kerja paling tinggi.',
+    hpDelta: 32,
+    weightDeltaKg: 5.0,
+    responseDelta: -2,
+    straightDelta: 4,
+    tempDeltaC: 2.8,
+    engineDelta: 2,
+    legalityOffset: 0,
+    retoolCost: 5_200_000,
+  },
+};
+
+export const ENGINE_STANDARD_PRESETS = {
+  balanced: {
+    id: 'balanced',
+    label: 'Balanced / All-Rounder',
+    shortLabel: 'Balanced',
+    badgeTone: 'info',
+    tagline: 'Ideal untuk mayoritas kalender balap.',
+    desc: 'Paket seimbang antara top speed, respon keluar tikungan, bobot unit daya, dan stabilitas suhu kerja.',
+    parts: {
+      intakeType: 'stage2',
+      combustionType: 'square',
+      turboType: 'small_turbo',
+      exhaustType: 'equal_length',
+    },
+    openFormulaTurboCount: 'single',
+  },
+  high_power: {
+    id: 'high_power',
+    label: 'High-Power / Straight-Line Spec',
+    shortLabel: 'High-Power',
+    badgeTone: 'warning',
+    tagline: 'Ideal untuk sirkuit cepat & trek lurus panjang.',
+    desc: 'Memaksimalkan tenaga puncak (HP) dan tarikan lurusan dengan konsekuensi bobot serta suhu kerja lebih tinggi.',
+    parts: {
+      intakeType: 'stage3',
+      combustionType: 'overbore',
+      turboType: 'wide_long_turbo',
+      exhaustType: 'aero_routed',
+    },
+    openFormulaTurboCount: 'twin',
+  },
+  torque_agility: {
+    id: 'torque_agility',
+    label: 'Torque & Agility Spec',
+    shortLabel: 'Torque & Agility',
+    badgeTone: 'purple',
+    tagline: 'Ideal untuk sirkuit teknis & tikungan lambat.',
+    desc: 'Memprioritaskan torsi bawah, respon gas cepat, bobot ringan, dan suhu kerja lebih dingin.',
+    parts: {
+      intakeType: 'stage1',
+      combustionType: 'overstroke',
+      turboType: 'short_turbo',
+      exhaustType: 'short_log',
+    },
+    openFormulaTurboCount: 'single',
+  },
+  cooling_reliability: {
+    id: 'cooling_reliability',
+    label: 'Cooling & Reliability Spec',
+    shortLabel: 'Cooling & Rel.',
+    badgeTone: 'success',
+    tagline: 'Ideal untuk cuaca panas & menjaga margin legalitas.',
+    desc: 'Menekan suhu kerja mesin serendah mungkin sekaligus memberi margin keamanan ekstra terhadap batas regulasi.',
+    parts: {
+      intakeType: 'stage1',
+      combustionType: 'overstroke',
+      turboType: 'short_turbo',
+      exhaustType: 'equal_length',
+    },
+    openFormulaTurboCount: 'na',
+  },
+};
+
+export const RD_STANDARD_PRESETS_BY_DEPT = {
+  engine: ENGINE_STANDARD_PRESETS,
+  aero: null,
+  chassis: null,
+  system: null,
+  reliability: null,
+};
+
+export function getStandardPresetsForDept(department) {
+  return RD_STANDARD_PRESETS_BY_DEPT[department] || null;
+}
+
+export function supportsStandardRdMode(department) {
+  const presets = getStandardPresetsForDept(department);
+  return Boolean(presets && Object.keys(presets).length > 0);
+}
+
+export function applyEngineStandardPreset(engineDesign = {}, presetId, regulations = {}) {
+  const preset = ENGINE_STANDARD_PRESETS[presetId];
+  if (!preset) return { ...engineDesign };
+
+  const isOpenFormula = isOpenEngineFormulaByRegulations(regulations);
+  const nextTurboCount = isOpenFormula ? preset.openFormulaTurboCount : engineDesign.turboCount;
+  const effectiveTurbo =
+    isTurboAllowedByRegulations(regulations) && !(isOpenFormula && nextTurboCount === 'na');
+
+  return {
+    ...engineDesign,
+    engineConfig: engineDesign.engineConfig,
+    engineVolume: engineDesign.engineVolume,
+    turboCount: nextTurboCount,
+    intakeType: preset.parts.intakeType,
+    combustionType: preset.parts.combustionType,
+    turboType: effectiveTurbo ? preset.parts.turboType : engineDesign.turboType,
+    exhaustType: preset.parts.exhaustType,
+  };
+}
+
+export function detectEngineStandardPreset(engineDesign = {}, regulations = {}) {
+  if (!engineDesign || typeof engineDesign !== 'object') return null;
+
+  const isOpenFormula = isOpenEngineFormulaByRegulations(regulations);
+  const effectiveTurbo =
+    isTurboAllowedByRegulations(regulations) && !(isOpenFormula && engineDesign.turboCount === 'na');
+
+  for (const preset of Object.values(ENGINE_STANDARD_PRESETS)) {
+    if (engineDesign.intakeType !== preset.parts.intakeType) continue;
+    if (engineDesign.combustionType !== preset.parts.combustionType) continue;
+    if (engineDesign.exhaustType !== preset.parts.exhaustType) continue;
+    if (isOpenFormula && engineDesign.turboCount !== preset.openFormulaTurboCount) continue;
+    if (effectiveTurbo && engineDesign.turboType !== preset.parts.turboType) continue;
+    return preset.id;
+  }
+
+  return null;
+}
 
 export const RELIABILITY_COOLING_PARTS = {
   compact: {
@@ -1443,6 +1624,7 @@ export function createCarDesignFromPerformance(performance = {}, overrides = {})
     : 'balanced_flap';
 
   const engineConfig = ENGINE_CONFIG_PARTS[overrides.engineConfig] ? overrides.engineConfig : 'v6';
+  const engineVolume = ENGINE_VOLUME_PARTS[overrides.engineVolume] ? overrides.engineVolume : 'v24';
   const turboCount = ENGINE_TURBO_COUNT_PARTS[overrides.turboCount] ? overrides.turboCount : 'single';
   const intakeType = ENGINE_INTAKE_PARTS[overrides.intakeType] ? overrides.intakeType : 'stage2';
   const combustionType = ENGINE_COMBUSTION_PARTS[overrides.combustionType]
@@ -1455,6 +1637,7 @@ export function createCarDesignFromPerformance(performance = {}, overrides = {})
 
   const partEngineOffset =
     ENGINE_CONFIG_PARTS[engineConfig].engineDelta +
+    ENGINE_VOLUME_PARTS[engineVolume].engineDelta +
     ENGINE_TURBO_COUNT_PARTS[turboCount].engineDelta +
     ENGINE_INTAKE_PARTS[intakeType].engineDelta +
     ENGINE_COMBUSTION_PARTS[combustionType].engineDelta +
@@ -1562,6 +1745,7 @@ export function createCarDesignFromPerformance(performance = {}, overrides = {})
     },
     engine: {
       engineConfig,
+      engineVolume,
       turboCount,
       intakeType,
       combustionType,
@@ -1685,6 +1869,9 @@ function normalizeCarDesign(carDesign, fallbackPerformance = {}) {
       engineConfig: ENGINE_CONFIG_PARTS[engine.engineConfig]
         ? engine.engineConfig
         : fallback.engine.engineConfig,
+      engineVolume: ENGINE_VOLUME_PARTS[engine.engineVolume]
+        ? engine.engineVolume
+        : fallback.engine.engineVolume,
       turboCount: ENGINE_TURBO_COUNT_PARTS[engine.turboCount]
         ? engine.turboCount
         : fallback.engine.turboCount,
@@ -1809,6 +1996,7 @@ export function evaluateCarDesign(carDesign, regulations = {}) {
     turboSize,
     exhaustHeader,
     engineConfig,
+    engineVolume,
     turboCount,
     intakeType,
     combustionType,
@@ -1816,6 +2004,7 @@ export function evaluateCarDesign(carDesign, regulations = {}) {
     exhaustType,
   } = design.engine;
   const configPart = ENGINE_CONFIG_PARTS[engineConfig] || ENGINE_CONFIG_PARTS.v6;
+  const volumePart = ENGINE_VOLUME_PARTS[engineVolume] || ENGINE_VOLUME_PARTS.v24;
   const turboCountPart = ENGINE_TURBO_COUNT_PARTS[turboCount] || ENGINE_TURBO_COUNT_PARTS.single;
   const turboEnabled =
     isTurboAllowedByRegulations(regulations) && !(isOpenFormula && turboCountPart.id === 'na');
@@ -1898,17 +2087,23 @@ export function evaluateCarDesign(carDesign, regulations = {}) {
     energyMapping: baseAllowances.energyMapping,
   };
 
-  const openConfigEngineDelta = isOpenFormula ? configPart.engineDelta + turboCountPart.engineDelta : 0;
-  const openConfigHpDelta = isOpenFormula ? configPart.hpDelta + turboCountPart.hpDelta : 0;
-  const openConfigWeightDeltaKg = isOpenFormula
-    ? configPart.weightDeltaKg + turboCountPart.weightDeltaKg
+  const openConfigEngineDelta = isOpenFormula
+    ? configPart.engineDelta + volumePart.engineDelta + turboCountPart.engineDelta
     : 0;
-  const openConfigTempDeltaC = isOpenFormula ? configPart.tempDeltaC + turboCountPart.tempDeltaC : 0;
+  const openConfigHpDelta = isOpenFormula
+    ? configPart.hpDelta + volumePart.hpDelta + turboCountPart.hpDelta
+    : 0;
+  const openConfigWeightDeltaKg = isOpenFormula
+    ? configPart.weightDeltaKg + volumePart.weightDeltaKg + turboCountPart.weightDeltaKg
+    : 0;
+  const openConfigTempDeltaC = isOpenFormula
+    ? configPart.tempDeltaC + volumePart.tempDeltaC + turboCountPart.tempDeltaC
+    : 0;
   const openConfigResponseDelta = isOpenFormula
-    ? configPart.responseDelta + turboCountPart.responseDelta
+    ? configPart.responseDelta + volumePart.responseDelta + turboCountPart.responseDelta
     : 0;
   const openConfigStraightDelta = isOpenFormula
-    ? configPart.straightDelta + turboCountPart.straightDelta
+    ? configPart.straightDelta + volumePart.straightDelta + turboCountPart.straightDelta
     : 0;
 
   const partEngineDelta = isElectric
@@ -2392,6 +2587,7 @@ export function evaluateCarDesign(carDesign, regulations = {}) {
     straightSpeedScore,
     parts: {
       engineConfig: configPart.id,
+      engineVolume: volumePart.id,
       turboCount: turboCountPart.id,
       intakeType: intakePart.id,
       combustionType: combustionPart.id,
@@ -2800,6 +2996,9 @@ export function applySubsystemValueToCarDesign(
     if (ENGINE_CONFIG_PARTS[override.engineConfig]) {
       nextDesign.engine.engineConfig = override.engineConfig;
     }
+    if (ENGINE_VOLUME_PARTS[override.engineVolume]) {
+      nextDesign.engine.engineVolume = override.engineVolume;
+    }
     if (ENGINE_TURBO_COUNT_PARTS[override.turboCount]) {
       nextDesign.engine.turboCount = override.turboCount;
     }
@@ -2900,6 +3099,9 @@ function mergeDepartmentDesign(currentDesign, department, targetDepartmentDesign
       engineConfig: ENGINE_CONFIG_PARTS[patch.engineConfig]
         ? patch.engineConfig
         : curDept.engineConfig,
+      engineVolume: ENGINE_VOLUME_PARTS[patch.engineVolume]
+        ? patch.engineVolume
+        : curDept.engineVolume,
       turboCount: ENGINE_TURBO_COUNT_PARTS[patch.turboCount]
         ? patch.turboCount
         : curDept.turboCount,
@@ -2997,6 +3199,7 @@ export function quoteDesignRdProject(team, department, targetDepartmentDesign, r
   const nextDept = mergeDepartmentDesign(currentDesign, department, targetDepartmentDesign);
   if (department === 'engine' && !isOpenFormula) {
     nextDept.engineConfig = currentDesign.engine.engineConfig;
+    nextDept.engineVolume = currentDesign.engine.engineVolume;
     nextDept.turboCount = currentDesign.engine.turboCount;
   }
   const effectiveTurboAllowed =
@@ -3102,6 +3305,7 @@ export function quoteDesignRdProject(team, department, targetDepartmentDesign, r
         ...(isOpenFormula
           ? [
               { key: 'engineConfig', catalog: ENGINE_CONFIG_PARTS, title: 'Konfigurasi Mesin' },
+              { key: 'engineVolume', catalog: ENGINE_VOLUME_PARTS, title: 'Volume Mesin' },
               { key: 'turboCount', catalog: ENGINE_TURBO_COUNT_PARTS, title: 'Jumlah Turbo' },
             ]
           : []),
@@ -3679,7 +3883,7 @@ export function formatSubsystemDelta(subId, fromLevel, toLevel) {
 /**
  * Audit a carDesign's current technical health, active penalties, and actionable fixes.
  */
-export function diagnoseCarDesignHealth(carDesign, regulations = {}) {
+export function diagnoseCarDesignHealth(carDesign, regulations = {}, teamContext = null) {
   const evalRes = evaluateCarDesign(carDesign, regulations);
   const issues = [];
   let deduction = 0;
@@ -3752,6 +3956,14 @@ export function diagnoseCarDesignHealth(carDesign, regulations = {}) {
     deduction += evalRes.totalExcess * 5;
   }
 
+  if (teamContext && getActiveTeamGreyAreaParts(teamContext).length > 0) {
+    const gaSynergy = evaluateGreyAreaSynergies(teamContext, evalRes);
+    gaSynergy.summaryWarnings.forEach((warn) => {
+      issues.push(warn);
+      deduction += warn.severity === 'high' ? 8 : warn.severity === 'warning' ? 6 : 4;
+    });
+  }
+
   return {
     issues,
     healthScore: Math.max(0, Math.min(100, Math.round(100 - deduction))),
@@ -3786,6 +3998,7 @@ export function diagnoseCarDesignChange(currentDesign, draftDesign, regulations 
   );
   const enginePartChanged = [
     'engineConfig',
+    'engineVolume',
     'turboCount',
     'intakeType',
     'combustionType',

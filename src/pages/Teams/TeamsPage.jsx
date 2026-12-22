@@ -256,7 +256,7 @@ export default function TeamsPage() {
     setCreateModalOpen(false);
     setCustomName('');
     setCreateError(null);
-    navigate('/team-hq');
+    navigate('/hq?hq=team&tab=overview');
   };
 
   return (
@@ -264,6 +264,7 @@ export default function TeamsPage() {
       {/* Header */}
       <div className="rm-page-header">
         <div>
+          <div className="rm-page-eyebrow">Race Control · Grid &amp; Bursa</div>
           <h1 className="rm-page-title">
             <Icon name="teams" size={22} className="rm-text-red" />
             <span>GRID TIM BALAP &amp; BURSA FRANCHISE</span>
@@ -711,7 +712,7 @@ export default function TeamsPage() {
                     className="rm-btn rm-btn-primary"
                     onClick={() => {
                       setManagedTeam(activeTeam.id);
-                      navigate('/team-hq');
+                      navigate('/hq?hq=team&tab=overview');
                     }}
                     style={{ width: '100%' }}
                   >
