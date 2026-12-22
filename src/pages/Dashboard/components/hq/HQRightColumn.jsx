@@ -11,117 +11,126 @@ const PROTOCOL_STEPS = [
 ];
 
 /**
- * Kolom Kanan — Info Liga: Klasemen Top 3 (tab), Berita Paddock, Protokol Race Director.
+ * Panel Paddock News (kanan atas workspace, berbagi baris dengan Setup Cepat).
  */
-export default function HQRightColumn({
+export default function HQRightColumn({ newsFeed = [] }) {
+  return (
+    <section className="rm-rc-panel rm-rc-news-panel">
+      <div className="rm-rc-panel-head">
+        <h2 className="rm-rc-panel-title">Paddock News</h2>
+        <span className="rm-rc-count-pill">{newsFeed.length} Berita</span>
+      </div>
+
+      <div className="rm-rc-news-list">
+        {newsFeed.slice(0, 6).map((item) => (
+          <article key={item.id} className="rm-rc-news-item">
+            <div className="rm-rc-news-meta">
+              <span className="rm-rc-news-cat">{item.category}</span>
+              <span className="rm-rc-news-week">Pekan {item.week}</span>
+            </div>
+            <div className="rm-rc-news-headline">{item.headline}</div>
+            <div className="rm-rc-news-body">{item.content}</div>
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/**
+ * Baris penuh di bawah Setup Cepat + Paddock News:
+ * Klasemen Top 3 melebar 3 kolom + Protokol Race Director (collapsible).
+ */
+export function HQStandingsBand({
   season,
   topDrivers = [],
   topConstructors = [],
-  newsFeed = [],
 }) {
   const [standingsTab, setStandingsTab] = useState('drivers');
   const [showProtocol, setShowProtocol] = useState(false);
 
   return (
-    <div className="rm-hq-col rm-hq-col-right">
-      {/* Klasemen Top 3 */}
-      <section className="rm-card rm-hq-card">
-        <div className="rm-hq-card-head">
-          <h2 className="rm-hq-card-title">Klasemen M{season} (Top 3)</h2>
-          <Link to="/standings" className="rm-inline-link">
-            <span>Lengkap</span>
-            <Icon name="arrow-right" size={12} />
-          </Link>
+    <>
+      <section className="rm-rc-panel">
+        <div className="rm-rc-panel-head rm-rc-panel-head--wrap">
+          <h2 className="rm-rc-panel-title">Klasemen M{season}</h2>
+          <div className="rm-rc-panel-head-actions">
+            <div
+              className="rm-rc-micro-tabs rm-rc-micro-tabs--inline"
+              role="tablist"
+              aria-label="Pilih klasemen"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={standingsTab === 'drivers'}
+                className={`rm-rc-micro-tab ${standingsTab === 'drivers' ? 'active' : ''}`}
+                onClick={() => setStandingsTab('drivers')}
+              >
+                Pembalap
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={standingsTab === 'constructors'}
+                className={`rm-rc-micro-tab ${standingsTab === 'constructors' ? 'active' : ''}`}
+                onClick={() => setStandingsTab('constructors')}
+              >
+                Konstruktor
+              </button>
+            </div>
+            <Link to="/standings" className="rm-rc-inline-link">
+              <span>Lengkap</span>
+              <Icon name="arrow-right" size={12} />
+            </Link>
+          </div>
         </div>
 
-        <div className="rm-hq-micro-tabs" role="tablist" aria-label="Pilih klasemen">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={standingsTab === 'drivers'}
-            className={`rm-hq-micro-tab ${standingsTab === 'drivers' ? 'active' : ''}`}
-            onClick={() => setStandingsTab('drivers')}
-          >
-            Pembalap
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={standingsTab === 'constructors'}
-            className={`rm-hq-micro-tab ${standingsTab === 'constructors' ? 'active' : ''}`}
-            onClick={() => setStandingsTab('constructors')}
-          >
-            Konstruktor
-          </button>
-        </div>
-
-        <div className="rm-snap-list">
+        <div className="rm-rc-snap-list rm-rc-snap-list--wide">
           {standingsTab === 'drivers'
             ? topDrivers.map((d, idx) => (
-                <div key={d.driverId} className="rm-snap-row">
-                  <div className="rm-snap-left">
-                    <span className={`rm-standings-pos rm-standings-pos--p${idx + 1}`}>
+                <div key={d.driverId} className="rm-rc-snap-row">
+                  <div className="rm-rc-snap-left">
+                    <span className={`rm-rc-pos rm-rc-pos--p${idx + 1}`}>
                       {idx + 1}
                     </span>
-                    <TeamLogo teamId={d.teamId} teamName={d.teamName} color={d.teamColor} size={22} />
-                    <div style={{ minWidth: 0 }}>
-                      <div className="rm-snap-name">{d.name}</div>
-                      <div className="rm-snap-sub">{d.teamName}</div>
+                    <TeamLogo teamId={d.teamId} teamName={d.teamName} color={d.teamColor} size={24} />
+                    <div className="rm-rc-snap-info">
+                      <div className="rm-rc-snap-name">{d.name}</div>
+                      <div className="rm-rc-snap-sub">{d.teamName}</div>
                     </div>
                   </div>
-                  <div className="rm-snap-pts">{d.points} PTS</div>
+                  <div className="rm-rc-snap-pts">{d.points} PTS</div>
                 </div>
               ))
             : topConstructors.map((c, idx) => (
-                <div key={c.teamId} className="rm-snap-row">
-                  <div className="rm-snap-left">
-                    <span className={`rm-standings-pos rm-standings-pos--p${idx + 1}`}>
+                <div key={c.teamId} className="rm-rc-snap-row">
+                  <div className="rm-rc-snap-left">
+                    <span className={`rm-rc-pos rm-rc-pos--p${idx + 1}`}>
                       {idx + 1}
                     </span>
-                    <TeamLogo teamId={c.teamId} teamName={c.teamName} color={c.color} size={22} />
-                    <div style={{ minWidth: 0 }}>
-                      <div className="rm-snap-name">{c.teamName}</div>
-                      <div className="rm-snap-sub">
-                        {c.wins} Menang • {c.podiums} Podium
+                    <TeamLogo teamId={c.teamId} teamName={c.teamName} color={c.color} size={24} />
+                    <div className="rm-rc-snap-info">
+                      <div className="rm-rc-snap-name">{c.teamName}</div>
+                      <div className="rm-rc-snap-sub">
+                        {c.wins} Menang · {c.podiums} Podium
                       </div>
                     </div>
                   </div>
-                  <div className="rm-snap-pts">{c.points} PTS</div>
+                  <div className="rm-rc-snap-pts">{c.points} PTS</div>
                 </div>
               ))}
         </div>
       </section>
 
-      {/* Berita Paddock */}
-      <section className="rm-card rm-hq-card rm-hq-card--grow">
-        <div className="rm-hq-card-head">
-          <h2 className="rm-hq-card-title">Paddock News</h2>
-          <span className="rm-tag rm-tag-info">{newsFeed.length} Berita</span>
-        </div>
-
-        <div className="rm-hq-news-list">
-          {newsFeed.slice(0, 6).map((item) => (
-            <article key={item.id} className="rm-hq-news-item">
-              <div className="rm-news-meta">
-                <span className="rm-tag rm-tag-warning">{item.category}</span>
-                <span className="rm-news-week">Pekan {item.week}</span>
-              </div>
-              <div className="rm-news-headline">{item.headline}</div>
-              <div className="rm-news-body rm-hq-clamp-2">{item.content}</div>
-            </article>
-          ))}
-        </div>
-      </section>
-
-      {/* Protokol Race Director (collapsible) */}
-      <section className="rm-card rm-hq-card">
+      <section className="rm-rc-panel">
         <button
           type="button"
-          className="rm-hq-collapse-head"
+          className="rm-rc-collapse-head"
           onClick={() => setShowProtocol((v) => !v)}
           aria-expanded={showProtocol}
         >
-          <h2 className="rm-hq-card-title">Protokol Race Director</h2>
+          <h2 className="rm-rc-panel-title">Protokol Race Director</h2>
           <Icon name={showProtocol ? 'chevron-up' : 'chevron-down'} size={14} />
         </button>
 
@@ -138,6 +147,6 @@ export default function HQRightColumn({
           </div>
         )}
       </section>
-    </div>
+    </>
   );
 }

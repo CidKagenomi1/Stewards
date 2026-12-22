@@ -5,7 +5,7 @@ import { getWeekendSessions, getSprintLapCount } from '../../../engine/weekendEn
 import HQCommandBar from './hq/HQCommandBar.jsx';
 import HQLeftColumn from './hq/HQLeftColumn.jsx';
 import HQCenterColumn from './hq/HQCenterColumn.jsx';
-import HQRightColumn from './hq/HQRightColumn.jsx';
+import HQRightColumn, { HQStandingsBand } from './hq/HQRightColumn.jsx';
 
 export default function RaceControlHQ({
   season,
@@ -27,7 +27,6 @@ export default function RaceControlHQ({
   startNextWeekendSession,
   skipCurrentSession,
   skipAllThisWeek,
-  teams,
   activeTeamsCount,
   newsFeed,
   regulations,
@@ -88,19 +87,48 @@ export default function RaceControlHQ({
     : 'MULAI BALAPAN (START GRAND PRIX)';
 
   return (
-    <div className="rm-hq-shell animate-fadeIn">
+    <div className="rm-rc-shell animate-fadeIn">
       <HQCommandBar
         sessionMode={sessionMode}
         setSessionMode={setSessionMode}
         isGridValid={isGridValid}
         activeTeamsCount={activeTeamsCount}
         gridHeat={gridHeat}
-        season={season}
-        currentRoundNum={currentRoundNum}
-        totalRounds={totalRounds}
       />
 
-      <div className="rm-hq-3col">
+      <HQCenterColumn
+        isSeasonMode={isSeasonMode}
+        isSingleMode={isSingleMode}
+        isTestMode={isTestMode}
+        seasonFinished={seasonFinished}
+        season={season}
+        totalRounds={totalRounds}
+        currentRoundNum={currentRoundNum}
+        driverChamp={topDrivers[0]}
+        constructorChamp={topConstructors[0]}
+        startNextSeason={startNextSeason}
+        selectedCircuit={selectedCircuit}
+        circuitsCount={circuitsCount}
+        raceSetup={raceSetup}
+        totalRaceKm={totalRaceKm}
+        isGridValid={isGridValid}
+        activeTeamsCount={activeTeamsCount}
+        primaryCtaLabel={primaryCtaLabel}
+        onPrimaryStart={() => startNextWeekendSession?.()}
+        skipCurrentSession={skipCurrentSession}
+        skipAllThisWeek={skipAllThisWeek}
+        isSprintWeekend={isSprintWeekend}
+        sprintLaps={sprintLaps}
+        sessions={sessions}
+        currentStepIndex={currentStepIndex}
+        regulations={regulations}
+        qualiResult={qualiResult}
+        sprintQualiResult={sprintQualiResult}
+        sprintResult={sprintResult}
+        previewGrid={previewGrid}
+      />
+
+      <div className="rm-rc-workspace">
         <HQLeftColumn
           isSeasonMode={isSeasonMode}
           isTestMode={isTestMode}
@@ -118,49 +146,16 @@ export default function RaceControlHQ({
           raceDistancePct={raceDistancePct}
           regulations={regulations}
           characteristics={characteristics}
-          teams={teams}
-          activeTeamsCount={activeTeamsCount}
         />
 
-        <HQCenterColumn
-          isSeasonMode={isSeasonMode}
-          isSingleMode={isSingleMode}
-          isTestMode={isTestMode}
-          seasonFinished={seasonFinished}
-          season={season}
-          totalRounds={totalRounds}
-          currentRoundNum={currentRoundNum}
-          driverChamp={topDrivers[0]}
-          constructorChamp={topConstructors[0]}
-          startNextSeason={startNextSeason}
-          selectedCircuit={selectedCircuit}
-          circuitsCount={circuitsCount}
-          raceSetup={raceSetup}
-          totalRaceKm={totalRaceKm}
-          isGridValid={isGridValid}
-          activeTeamsCount={activeTeamsCount}
-          primaryCtaLabel={primaryCtaLabel}
-          onPrimaryStart={() => startNextWeekendSession?.()}
-          skipCurrentSession={skipCurrentSession}
-          skipAllThisWeek={skipAllThisWeek}
-          isSprintWeekend={isSprintWeekend}
-          sprintLaps={sprintLaps}
-          sessions={sessions}
-          currentStepIndex={currentStepIndex}
-          regulations={regulations}
-          qualiResult={qualiResult}
-          sprintQualiResult={sprintQualiResult}
-          sprintResult={sprintResult}
-          previewGrid={previewGrid}
-        />
-
-        <HQRightColumn
-          season={season}
-          topDrivers={topDrivers}
-          topConstructors={topConstructors}
-          newsFeed={newsFeed || []}
-        />
+        <HQRightColumn newsFeed={newsFeed || []} />
       </div>
+
+      <HQStandingsBand
+        season={season}
+        topDrivers={topDrivers}
+        topConstructors={topConstructors}
+      />
     </div>
   );
 }

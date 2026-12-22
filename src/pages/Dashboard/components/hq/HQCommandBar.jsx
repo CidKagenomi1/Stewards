@@ -9,7 +9,8 @@ const MODES = [
 ];
 
 /**
- * Bar tipis di atas 3 kolom: pemilih mode sesi (kiri) + status grid & musim (kanan).
+ * Bar komando Broadcast Kinetic v3.1:
+ * pemilih mode sesi berbentuk pill (kiri) + indikator status grid ringkas (kanan).
  */
 export default function HQCommandBar({
   sessionMode,
@@ -17,13 +18,14 @@ export default function HQCommandBar({
   isGridValid,
   activeTeamsCount,
   gridHeat,
-  season,
-  currentRoundNum,
-  totalRounds,
 }) {
+  const cleanHeatLabel = gridHeat?.label
+    ? String(gridHeat.label).replace(/^[^\p{L}\p{N}]+/u, '').trim()
+    : '';
+
   return (
-    <div className="rm-hq-commandbar">
-      <div className="rm-hq-mode-pills" role="tablist" aria-label="Pilih mode sesi balap">
+    <div className="rm-rc-commandbar">
+      <div className="rm-rc-mode-pills" role="tablist" aria-label="Pilih mode sesi balap">
         {MODES.map((mode) => {
           const active = sessionMode === mode.id;
           return (
@@ -34,7 +36,7 @@ export default function HQCommandBar({
               aria-selected={active}
               title={mode.hint}
               onClick={() => setSessionMode?.(mode.id)}
-              className={`rm-hq-mode-pill ${active ? 'active' : ''}`}
+              className={`rm-rc-mode-pill ${active ? 'active' : ''}`}
             >
               <Icon name={mode.icon} size={13} />
               <span>{mode.label}</span>
@@ -43,23 +45,22 @@ export default function HQCommandBar({
         })}
       </div>
 
-      <div className="rm-hq-commandbar-status">
-        {sessionMode === 'season' && (
-          <span className="rm-tag rm-tag-warning">
-            Musim {season} • Seri {currentRoundNum}/{totalRounds}
+      <div className="rm-rc-commandbar-status">
+        <span className={`rm-rc-status-pill ${isGridValid ? 'is-valid' : 'is-invalid'}`}>
+          <span className="rm-rc-status-dot" aria-hidden="true" />
+          <span>
+            {isGridValid
+              ? `Grid Siap · ${activeTeamsCount}/${MAX_ACTIVE_GRID_TEAMS} Tim`
+              : `Butuh ${MIN_ACTIVE_GRID_TEAMS}–${MAX_ACTIVE_GRID_TEAMS} Tim (${activeTeamsCount})`}
           </span>
-        )}
-        <span className={`rm-tag ${isGridValid ? 'rm-tag-success' : 'rm-tag-danger'}`}>
-          {isGridValid
-            ? `Grid Siap (${activeTeamsCount}/${MAX_ACTIVE_GRID_TEAMS} Tim)`
-            : `Butuh ${MIN_ACTIVE_GRID_TEAMS}–${MAX_ACTIVE_GRID_TEAMS} Tim Aktif (${activeTeamsCount})`}
         </span>
-        {isGridValid && gridHeat && (
+        {isGridValid && cleanHeatLabel && (
           <span
-            className="rm-tag rm-tag-purple"
+            className="rm-rc-status-pill"
             title="Semakin sedikit tim di grid, semakin panas balapannya"
           >
-            {gridHeat.label}
+            <Icon name="zap" size={12} />
+            <span>{cleanHeatLabel}</span>
           </span>
         )}
       </div>
