@@ -103,7 +103,7 @@ export default function AppLayout() {
       <div className="rm-app-main-col">
         <Navbar />
         <div className="rm-workspace-row">
-          <SidebarMenu />
+          {!(isRacing && !isFinished) && <SidebarMenu />}
           <main className={`rm-page-body${isLabCompact ? ' rm-page-body--lab' : ''}`}>
             <Outlet />
           </main>

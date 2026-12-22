@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useShallow } from 'zustand/react/shallow';
 import RMLogo from '../../components/common/RMLogo.jsx';
@@ -31,6 +31,84 @@ export default function MainMenuPage() {
   const [pendingNewGame, setPendingNewGame] = useState(null); // { role, teamId, label }
   const [exitModalOpen, setExitModalOpen] = useState(false);
 
+  const menuTrackRef = useRef(null);
+  const menuItemRefs = useRef(new Map());
+  const [menuPill, setMenuPill] = useState({
+    visible: false,
+    left: 0,
+    top: 0,
+    width: 0,
+    height: 0,
+    isSecondary: false,
+    isDisabled: false,
+    ready: false,
+  });
+
+  const measureMenuItem = useCallback((id) => {
+    const track = menuTrackRef.current;
+    const el = id ? menuItemRefs.current.get(id) : null;
+    if (!track || !el) return null;
+    const trackRect = track.getBoundingClientRect();
+    const itemRect = el.getBoundingClientRect();
+    return {
+      left: itemRect.left - trackRect.left,
+      top: itemRect.top - trackRect.top,
+      width: itemRect.width,
+      height: itemRect.height,
+    };
+  }, []);
+
+  const registerMenuItemRef = useCallback(
+    (id) => (node) => {
+      if (node) {
+        menuItemRefs.current.set(id, node);
+      } else {
+        menuItemRefs.current.delete(id);
+      }
+    },
+    []
+  );
+
+  useLayoutEffect(() => {
+    if (view !== 'menu') {
+      setMenuPill((prev) => (prev.visible ? { ...prev, visible: false, ready: false } : prev));
+      return;
+    }
+    const rect = measureMenuItem(activeId);
+    if (!rect) return;
+    setMenuPill((prev) => ({
+      visible: true,
+      left: rect.left,
+      top: rect.top,
+      width: rect.width,
+      height: rect.height,
+      isSecondary: activeId === 'setting' || activeId === 'exit',
+      isDisabled: activeId === 'save' && !savedSummary.exists,
+      ready: prev.visible,
+    }));
+  }, [view, activeId, savedSummary.exists, measureMenuItem]);
+
+  useEffect(() => {
+    if (view !== 'menu') return undefined;
+    const track = menuTrackRef.current;
+    if (!track || typeof ResizeObserver === 'undefined') return undefined;
+
+    const observer = new ResizeObserver(() => {
+      const rect = measureMenuItem(activeId);
+      if (!rect) return;
+      setMenuPill((prev) => ({
+        ...prev,
+        visible: true,
+        left: rect.left,
+        top: rect.top,
+        width: rect.width,
+        height: rect.height,
+      }));
+    });
+    observer.observe(track);
+    return () => observer.disconnect();
+  }, [view, activeId, measureMenuItem]);
+
   const descriptions = useMemo(
     () => ({
       save: savedSummary.exists
@@ -48,8 +126,12 @@ export default function MainMenuPage() {
   );
 
   const executeNewGame = useCallback(
-    ({ role, teamId }) => {
-      startNewGame({ role, teamId });
+    ({ role, teamId, customTeam = null }) => {
+      const res = startNewGame({ role, teamId, customTeam });
+      if (res?.ok === false) {
+        setStatusMessage(res.reason || 'Gagal memulai permainan baru.');
+        return;
+      }
       if (role === 'team_principal') {
         navigate('/hq?hq=team&tab=overview');
       } else {
@@ -184,9 +266,27 @@ export default function MainMenuPage() {
         <main className="rm-mm-main">
           {view === 'menu' ? (
             <div>
-              <nav aria-label="Menu Utama">
+              <nav className="rm-mm-nav-track" ref={menuTrackRef} aria-label="Menu Utama">
+                <span
+                  aria-hidden="true"
+                  className={`rm-mm-liquid-pill${menuPill.visible ? ' is-visible' : ''}${
+                    menuPill.ready ? ' is-ready' : ''
+                  }${menuPill.isSecondary ? ' is-secondary' : ''}${
+                    menuPill.isDisabled ? ' is-disabled' : ''
+                  }`}
+                  style={{
+                    width: `${menuPill.width}px`,
+                    height: `${menuPill.height}px`,
+                    transform: `translate3d(${menuPill.left}px, ${menuPill.top}px, 0)`,
+                  }}
+                >
+                  <span className="rm-mm-liquid-sheen" />
+                  <span className="rm-mm-liquid-dot" />
+                </span>
+
                 <div className="rm-mm-menu-group">
                   <button
+                    ref={registerMenuItemRef('save')}
                     type="button"
                     disabled={!savedSummary.exists}
                     className={`rm-mm-item-primary ${activeId === 'save' ? 'is-active' : ''}`}
@@ -199,6 +299,7 @@ export default function MainMenuPage() {
                   </button>
 
                   <button
+                    ref={registerMenuItemRef('new')}
                     type="button"
                     className={`rm-mm-item-primary ${activeId === 'new' ? 'is-active' : ''}`}
                     onMouseEnter={() => setActiveId('new')}
@@ -214,6 +315,7 @@ export default function MainMenuPage() {
 
                 <div className="rm-mm-menu-group rm-mm-menu-group--secondary">
                   <button
+                    ref={registerMenuItemRef('setting')}
                     type="button"
                     className={`rm-mm-item-secondary ${activeId === 'setting' ? 'is-active' : ''}`}
                     onMouseEnter={() => setActiveId('setting')}
@@ -225,6 +327,7 @@ export default function MainMenuPage() {
                   </button>
 
                   <button
+                    ref={registerMenuItemRef('exit')}
                     type="button"
                     className={`rm-mm-item-secondary ${activeId === 'exit' ? 'is-active' : ''}`}
                     onMouseEnter={() => setActiveId('exit')}
@@ -253,7 +356,16 @@ export default function MainMenuPage() {
                 requestNewGame({
                   role: 'team_principal',
                   teamId,
+                  customTeam: null,
                   label: `Team Principal (${teamName})`,
+                })
+              }
+              onCreateCustomTeam={(customTeam) =>
+                requestNewGame({
+                  role: 'team_principal',
+                  teamId: null,
+                  customTeam,
+                  label: `Team Principal (${customTeam.name})`,
                 })
               }
             />

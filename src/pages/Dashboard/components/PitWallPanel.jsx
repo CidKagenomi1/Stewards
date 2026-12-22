@@ -116,35 +116,26 @@ export default function PitWallPanel({
       }}
     >
       {/* Header */}
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          gap: '10px',
-          flexWrap: 'wrap',
-          marginBottom: '10px',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+      <div className="rm-pitwall-head">
+        <div className="rm-pitwall-head-id">
           <TeamLogo
             teamId={managedTeam.id}
             teamName={managedTeam.name}
             color={managedTeam.color}
             size={28}
           />
-          <div>
-            <div style={{ fontSize: '13px', fontWeight: 800, color: 'var(--clr-heading)', letterSpacing: '0.04em' }}>
+          <div style={{ minWidth: 0 }}>
+            <div className="rm-pitwall-title">
               PIT WALL CONSOLE — {managedTeam.name.toUpperCase()}
             </div>
-            <div style={{ fontSize: '11px', color: 'var(--clr-text-secondary)' }}>
+            <div className="rm-pitwall-sub">
               Pit Wajib Regulasi: {caps.mandatoryPitStops}x
               {caps.requireTwoCompounds ? ' • Wajib 2 Kompon Kering Berbeda' : ''}
             </div>
           </div>
         </div>
 
-        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+        <div className="rm-pitwall-tags">
           <span className={`rm-tag ${caps.ersEnabled ? 'rm-tag-info' : 'rm-tag-warning'}`}>
             {caps.ersLabel}
           </span>
@@ -169,21 +160,24 @@ export default function PitWallPanel({
               className={`rm-btn rm-pitwall-order-btn ${currentTeamOrder === 'free' ? 'rm-btn-primary' : 'rm-btn-outline'}`}
               onClick={() => handleTeamOrder('free')}
             >
-              Free to Race
+              <span className="rm-pw-lbl-full">Free to Race</span>
+              <span className="rm-pw-lbl-short">Free Race</span>
             </button>
             <button
               type="button"
               className={`rm-btn rm-pitwall-order-btn ${currentTeamOrder === 'hold' ? 'rm-btn-primary' : 'rm-btn-outline'}`}
               onClick={() => handleTeamOrder('hold')}
             >
-              Hold Position
+              <span className="rm-pw-lbl-full">Hold Position</span>
+              <span className="rm-pw-lbl-short">Hold Pos</span>
             </button>
             <button
               type="button"
               className={`rm-btn rm-pitwall-order-btn ${currentTeamOrder === 'swap' ? 'rm-btn-danger' : 'rm-btn-outline'}`}
               onClick={() => handleTeamOrder('swap')}
             >
-              Swap Positions
+              <span className="rm-pw-lbl-full">Swap Positions</span>
+              <span className="rm-pw-lbl-short">Swap Pos</span>
             </button>
           </div>
         </div>
@@ -232,7 +226,7 @@ export default function PitWallPanel({
             ? 'DNF'
             : d.position === 1
             ? 'LEADER'
-            : `+${formatTimeGap(d.gapToLeader)}`;
+            : formatTimeGap(d.gapToLeader);
 
           return (
             <div

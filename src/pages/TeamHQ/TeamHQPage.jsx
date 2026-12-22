@@ -12,6 +12,7 @@ import TeamSponsorsTab from './components/TeamSponsorsTab.jsx';
 import PoliticsGreyAreaTab from './components/PoliticsGreyAreaTab.jsx';
 import RdWorkbenchTab from './components/RdWorkbenchTab.jsx';
 import CarSetupCard from './components/CarSetupCard.jsx';
+import PressConferencePopCard from './components/PressConferencePopCard.jsx';
 import TeamWeekendStrip from '../Dashboard/components/TeamWeekendStrip.jsx';
 import { formatCurrency, formatCompactCurrency } from '../../utils/formatters.js';
 import { getTeamPrincipalTeamState } from '../../domain/teamPrincipalState.js';
@@ -82,6 +83,8 @@ const MODULE_HEADERS = {
     desc: 'Ringkasan kas operasional tim dan buku besar transaksi musim berjalan.',
   },
 };
+
+const dismissedPressSessionKeys = new Set();
 
 export default function TeamHQPage({ weekendProps = null } = {}) {
   const {
@@ -209,6 +212,7 @@ export default function TeamHQPage({ weekendProps = null } = {}) {
   };
   const [feedback, setFeedback] = useState(null); // { ok, text }
   const [bailoutConfirmOpen, setBailoutConfirmOpen] = useState(false);
+  const [, setPressDismissTick] = useState(0);
 
   const ownedTeams = teams.filter((t) => t.isOwnedByPlayer);
   const activeTeam =
@@ -274,6 +278,12 @@ export default function TeamHQPage({ weekendProps = null } = {}) {
   const pressPending = Boolean(
     lastRaceSummary && (teamScope.lastPressRound || 0) < lastRaceSummary.round
   );
+  const pressRoundKey =
+    pressPending && lastRaceSummary ? `${activeTeam.id}:${lastRaceSummary.round}` : null;
+  const isPressDismissed = Boolean(pressRoundKey && dismissedPressSessionKeys.has(pressRoundKey));
+  const isPressPopCardOpen = Boolean(
+    activeTab === 'overview' && pressRoundKey && !isPressDismissed
+  );
   const factoryEval = !isFactoryTeam(activeTeam)
     ? evaluateFactoryUpgradeEligibility(activeTeam, {
         racesCompleted,
@@ -322,6 +332,11 @@ export default function TeamHQPage({ weekendProps = null } = {}) {
       : boardTier.tone === 'warning'
       ? 'var(--clr-status-yellow)'
       : 'var(--clr-status-red)';
+
+  const boardPct = Math.max(0, Math.min(100, Number(boardConfidence) || 0));
+  const boardGaugeRadius = 44;
+  const boardGaugeCircumference = 2 * Math.PI * boardGaugeRadius;
+  const boardGaugeOffset = boardGaugeCircumference * (1 - boardPct / 100);
 
   const handlePress = (choice) => {
     const res = submitPressResponse(choice);
@@ -480,58 +495,9 @@ export default function TeamHQPage({ weekendProps = null } = {}) {
       {/* TAB 1: OVERVIEW (Balanced Pit-Wall Race Dossier) */}
       {activeTab === 'overview' && (
         <div className="rm-thq-overview-stack">
-          {/* Actionable Post-Race Press Conference (surfaces at top when pending) */}
-          {pressPending && (
-            <section className="rm-card-featured" aria-label="Konferensi pers pasca balapan">
-              <div className="rm-section-head">
-                <div>
-                  <h2 className="rm-section-title">Konferensi Pers Pasca-GP</h2>
-                  <p className="rm-thq-card-sub">
-                    Wartawan paddock menunggu tanggapan Anda setelah {lastRaceSummary.raceName}. Opsional.
-                  </p>
-                </div>
-                <span className="rm-tag rm-tag-info">Seri #{lastRaceSummary.round}</span>
-              </div>
-              <div className="rm-thq-press-grid">
-                <button
-                  type="button"
-                  className="rm-btn rm-btn-outline rm-thq-action-tile"
-                  onClick={() => handlePress('praise')}
-                >
-                  <span className="rm-thq-action-title">Puji Pembalap &amp; Kru</span>
-                  <span className="rm-thq-action-meta">+4% moral pembalap, +15K fans</span>
-                </button>
-                <button
-                  type="button"
-                  className="rm-btn rm-btn-outline rm-thq-action-tile"
-                  onClick={() => handlePress('mind_games')}
-                >
-                  <span className="rm-thq-action-title">Mind Games ke Rival</span>
-                  <span className="rm-thq-action-meta">+35K fans, panaskan paddock</span>
-                </button>
-                <button
-                  type="button"
-                  className="rm-btn rm-btn-outline rm-thq-action-tile"
-                  onClick={() => handlePress('fair_play')}
-                >
-                  <span className="rm-thq-action-title">Komitmen Fair Play</span>
-                  <span className="rm-thq-action-meta">-4% kecurigaan, +3% dewan</span>
-                </button>
-                <button
-                  type="button"
-                  className="rm-btn rm-btn-ghost rm-thq-action-tile"
-                  onClick={() => handlePress('no_comment')}
-                >
-                  <span className="rm-thq-action-title">No Comment</span>
-                  <span className="rm-thq-action-meta">Lewati pers tanpa efek</span>
-                </button>
-              </div>
-            </section>
-          )}
-
           {/* Band 1: Car Performance & Active Team Pulse */}
           <div className="rm-thq-band-primary">
-            {/* Left: Car Performance + Setup Mobil */}
+            {/* Left: Car Performance */}
             <div className="rm-thq-col">
               <section className="rm-card rm-thq-car-card" aria-label="Performa teknis mobil">
               <div className="rm-section-head">
@@ -632,14 +598,6 @@ export default function TeamHQPage({ weekendProps = null } = {}) {
                 )}
               </div>
               </section>
-
-              <CarSetupCard
-                activeTeam={activeTeam}
-                nextCircuit={nextCircuit}
-                regulations={regulations}
-                updateTeamCarSetup={updateTeamCarSetup}
-                onFeedback={setFeedback}
-              />
             </div>
 
             {/* Right: Driver Lineup + Board Confidence + Last Race Report */}
@@ -706,25 +664,59 @@ export default function TeamHQPage({ weekendProps = null } = {}) {
                   <h2 className="rm-section-title">Kepercayaan Dewan</h2>
                   <span className={`rm-tag ${boardTagClass}`}>{boardTier.label}</span>
                 </div>
-                <div className="rm-thq-board-row">
-                  <strong className="rm-thq-board-num" style={{ color: boardBarColor }}>
-                    {boardConfidence}%
-                  </strong>
-                  <span className="rm-thq-card-sub">
-                    Target standar Tier {activeTeam.tier}
-                  </span>
-                </div>
-                <div className="rm-thq-meter-track rm-thq-meter-track--lg" style={{ margin: '8px 0 10px' }}>
+                <div className="rm-thq-board-gauge-layout">
                   <div
-                    className="rm-thq-meter-fill"
-                    style={{ width: `${boardConfidence}%`, background: boardBarColor }}
-                  />
+                    className="rm-thq-board-gauge"
+                    role="meter"
+                    aria-label="Kepercayaan Dewan"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={boardPct}
+                  >
+                    <svg
+                      className="rm-thq-board-gauge-svg"
+                      viewBox="0 0 112 112"
+                      aria-hidden="true"
+                    >
+                      <circle
+                        cx="56"
+                        cy="56"
+                        r={boardGaugeRadius}
+                        className="rm-thq-board-gauge-track"
+                      />
+                      <circle
+                        cx="56"
+                        cy="56"
+                        r="35"
+                        className="rm-thq-board-gauge-inner"
+                      />
+                      <circle
+                        cx="56"
+                        cy="56"
+                        r={boardGaugeRadius}
+                        className="rm-thq-board-gauge-arc"
+                        stroke={boardBarColor}
+                        strokeDasharray={boardGaugeCircumference}
+                        strokeDashoffset={boardGaugeOffset}
+                        transform="rotate(-90 56 56)"
+                      />
+                    </svg>
+                    <div className="rm-thq-board-gauge-center">
+                      <strong className="rm-thq-board-gauge-val" style={{ color: boardBarColor }}>
+                        {boardPct}%
+                      </strong>
+                      <span className="rm-thq-board-gauge-unit">DEWAN</span>
+                    </div>
+                  </div>
+                  <div className="rm-thq-board-info">
+                    <div className="rm-thq-board-target">Target standar Tier {activeTeam.tier}</div>
+                    <p className="rm-thq-empty-copy">
+                      {boardConfidence < 20
+                        ? 'Krisis: dewan meminta peningkatan hasil segera agar posisi Anda tetap aman.'
+                        : 'Dewan menilai hasil finis balapan, keutuhan mobil, dan kesehatan kas tim.'}
+                    </p>
+                  </div>
                 </div>
-                <p className="rm-thq-empty-copy">
-                  {boardConfidence < 20
-                    ? 'Krisis: dewan meminta peningkatan hasil segera agar posisi Anda tetap aman.'
-                    : 'Dewan menilai hasil finis balapan, keutuhan mobil, dan kesehatan kas tim.'}
-                </p>
               </section>
 
               {/* Last Race Report */}
@@ -825,6 +817,14 @@ export default function TeamHQPage({ weekendProps = null } = {}) {
               </section>
             </div>
           </div>
+
+          <CarSetupCard
+            activeTeam={activeTeam}
+            nextCircuit={nextCircuit}
+            regulations={regulations}
+            updateTeamCarSetup={updateTeamCarSetup}
+            onFeedback={setFeedback}
+          />
 
           {/* Band 2: Governance & Team Operations (Always Balanced 2-Column) */}
           <div className="rm-thq-band-secondary">
@@ -1276,6 +1276,21 @@ export default function TeamHQPage({ weekendProps = null } = {}) {
           </div>
         </div>
       )}
+
+      <PressConferencePopCard
+        isOpen={isPressPopCardOpen}
+        pressPending={pressPending}
+        lastRaceSummary={lastRaceSummary}
+        onSelectChoice={handlePress}
+        onClose={() => {
+          if (pressRoundKey) dismissedPressSessionKeys.add(pressRoundKey);
+          setPressDismissTick((n) => n + 1);
+        }}
+        onReopen={() => {
+          if (pressRoundKey) dismissedPressSessionKeys.delete(pressRoundKey);
+          setPressDismissTick((n) => n + 1);
+        }}
+      />
 
       <ConfirmModal
         isOpen={bailoutConfirmOpen}

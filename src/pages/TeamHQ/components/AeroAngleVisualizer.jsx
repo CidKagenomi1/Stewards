@@ -60,6 +60,7 @@ export default function AeroAngleVisualizer({
   isGreyArea = false,
   variant = 'front',
   compact = false,
+  height = null,
 }) {
   const canvasRef = useRef(null);
   const stateRef = useRef({
@@ -100,7 +101,7 @@ export default function AeroAngleVisualizer({
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
 
-    const drawBackgroundAndFlow = (w, h, activeDeg, fiaLimit, time, greyFlag) => {
+    const drawBackgroundAndFlow = (w, h, activeDeg, fiaLimit, time, greyFlag, isCompactMode) => {
       const bgGrad = ctx.createLinearGradient(0, 0, w, h);
       bgGrad.addColorStop(0, '#092542');
       bgGrad.addColorStop(0.55, '#08355e');
@@ -108,8 +109,8 @@ export default function AeroAngleVisualizer({
       ctx.fillStyle = bgGrad;
       ctx.fillRect(0, 0, w, h);
 
-      const pivotX = w * 0.19;
-      const pivotY = h * 0.75;
+      const pivotX = w * (isCompactMode ? 0.14 : 0.18);
+      const pivotY = h * (isCompactMode ? 0.8 : 0.75);
       const overLimit = greyFlag || activeDeg > fiaLimit;
 
       const lineCount = 5;
@@ -146,7 +147,17 @@ export default function AeroAngleVisualizer({
       const w = canvas.clientWidth;
       const h = canvas.clientHeight;
       if (w > 0 && h > 0) {
+        const dpr = window.devicePixelRatio || 1;
+        const targetW = Math.max(1, Math.floor(w * dpr));
+        const targetH = Math.max(1, Math.floor(h * dpr));
+        if (canvas.width !== targetW || canvas.height !== targetH) {
+          canvas.width = targetW;
+          canvas.height = targetH;
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+
         const s = stateRef.current;
+        const isCompact = Boolean(s.compact);
         const targetAngle = Math.max(2, Math.min(24, Number(s.angleDeg) || 15));
         const fiaLimit = Math.max(2, Math.min(24, Number(s.allowanceDeg) || 17.5));
         const committed =
@@ -158,12 +169,11 @@ export default function AeroAngleVisualizer({
         phase += 0.016;
         displayAngle += (targetAngle - displayAngle) * 0.18;
 
-        drawBackgroundAndFlow(w, h, displayAngle, fiaLimit, phase, s.isGreyArea);
+        drawBackgroundAndFlow(w, h, displayAngle, fiaLimit, phase, s.isGreyArea, isCompact);
 
-        const isCompact = Boolean(s.compact);
-        const pivotX = w * (isCompact ? 0.14 : 0.19);
+        const pivotX = w * (isCompact ? 0.14 : 0.18);
         const pivotY = h * (isCompact ? 0.8 : 0.75);
-        const chordLen = isCompact ? Math.min(w * 0.46, 126) : Math.min(w * 0.44, 180);
+        const chordLen = isCompact ? Math.min(w * 0.46, 126) : Math.min(w * 0.48, 200);
         const angleRad = (-displayAngle * Math.PI) / 180;
         const limitRad = (-fiaLimit * Math.PI) / 180;
 
@@ -229,14 +239,16 @@ export default function AeroAngleVisualizer({
           Math.max(isCompact ? 24 : 30, limitTipY - 3)
         );
 
-        // Label derajat sudut aktif
+        // Label derajat sudut aktif di luar busur agar tidak menabrak airfoil
         ctx.fillStyle = '#ffffff';
         ctx.font = `700 ${isCompact ? 10 : 12}px ui-monospace, SFMono-Regular, monospace`;
+        ctx.textBaseline = 'middle';
         const midRad = angleRad * 0.5;
+        const labelR = arcR + (isCompact ? 12 : 16);
         ctx.fillText(
           `${displayAngle.toFixed(1)}°`,
-          pivotX + Math.cos(midRad) * (arcR * 0.64) - 12,
-          pivotY + Math.sin(midRad) * (arcR * 0.64) + 3
+          pivotX + Math.cos(midRad) * labelR,
+          pivotY + Math.sin(midRad) * labelR
         );
         ctx.restore();
 
@@ -285,7 +297,11 @@ export default function AeroAngleVisualizer({
         ctx.save();
         ctx.fillStyle = '#bae6fd';
         ctx.font = `700 ${isCompact ? 9 : 10}px ui-sans-serif, system-ui, sans-serif`;
-        ctx.fillText(getVariantLabel(s.variant), isCompact ? 8 : 12, isCompact ? 14 : 18);
+        ctx.fillText(
+          `${getVariantLabel(s.variant)} · ${displayAngle.toFixed(1)}°`,
+          isCompact ? 8 : 12,
+          isCompact ? 14 : 18
+        );
 
         ctx.textAlign = 'right';
         ctx.fillStyle = overLimit ? '#fca5a5' : '#86efac';
@@ -295,17 +311,22 @@ export default function AeroAngleVisualizer({
       rafId = window.requestAnimationFrame(draw);
     };
 
+    const observer =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null;
+    if (observer) observer.observe(canvas);
     window.addEventListener('resize', resize);
     resize();
     rafId = window.requestAnimationFrame(draw);
 
     return () => {
+      if (observer) observer.disconnect();
       window.removeEventListener('resize', resize);
       window.cancelAnimationFrame(rafId);
     };
   }, []);
 
   const clampedDisplay = Number(angleDeg) || 15;
+  const resolvedHeight = height != null ? height : compact ? 104 : 176;
 
   return (
     <div
@@ -314,7 +335,7 @@ export default function AeroAngleVisualizer({
         overflow: 'hidden',
         border: `1px solid ${isGreyArea ? 'var(--clr-status-red)' : 'rgba(56, 189, 248, 0.35)'}`,
         background: compact ? 'rgba(6, 29, 54, 0.88)' : '#061d36',
-        height: compact ? '104px' : '176px',
+        height: typeof resolvedHeight === 'number' ? `${resolvedHeight}px` : resolvedHeight,
       }}
     >
       <canvas

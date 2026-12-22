@@ -1418,15 +1418,19 @@ export const createTeamPrincipalSlice = (set, get) => ({
       return { ok: false, reason: 'Tidak ada tim milik Anda yang aktif dikelola.' };
     }
     const tp = state.teamPrincipalState || INITIAL_TEAM_PRINCIPAL_STATE;
-    const summaryRound = tp.lastRaceSummary?.round || 0;
-    if (!summaryRound || (tp.lastPressRound || 0) >= summaryRound) {
+    const teamScope = getTeamPrincipalTeamState(tp, team.id);
+    const summaryRound = teamScope.lastRaceSummary?.round || 0;
+    if (!summaryRound || (teamScope.lastPressRound || 0) >= summaryRound) {
       return { ok: false, reason: 'Tidak ada sesi pers baru yang tersedia.' };
     }
 
     if (choice === 'no_comment') {
+      const nextTp = patchTeamPrincipalTeamState(tp, team.id, {
+        lastPressRound: summaryRound,
+      });
       set({
         teamPrincipalState: {
-          ...tp,
+          ...nextTp,
           lastPressRound: summaryRound,
         },
       });
@@ -1436,7 +1440,7 @@ export const createTeamPrincipalSlice = (set, get) => ({
     let nextTeams = state.teams;
     let nextFans = state.fans ?? 2_450_000;
     let nextSuspicion = tp.integritySuspicion ?? 0;
-    let nextBoard = tp.boardConfidence ?? 75;
+    let nextBoard = teamScope.boardConfidence ?? 75;
     let headline = '';
     let content = '';
     let summaryText = '';
@@ -1478,11 +1482,16 @@ export const createTeamPrincipalSlice = (set, get) => ({
       content,
     };
 
+    const nextTp = patchTeamPrincipalTeamState(tp, team.id, {
+      boardConfidence: nextBoard,
+      lastPressRound: summaryRound,
+    });
+
     set({
       teams: nextTeams,
       fans: nextFans,
       teamPrincipalState: {
-        ...tp,
+        ...nextTp,
         integritySuspicion: nextSuspicion,
         boardConfidence: nextBoard,
         lastPressRound: summaryRound,

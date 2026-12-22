@@ -13,7 +13,7 @@ import {
   getDriverTrackPosition,
   getDriverShortCode,
 } from './liveRace/liveRaceHelpers.js';
-import { formatLapTime, formatPreciseLapTime, formatTimeGap } from '../../../utils/formatters.js';
+import { formatLapTime, formatTimeGap } from '../../../utils/formatters.js';
 import { getRedFlagFinishRule } from '../../../engine/raceSimulationEngine.js';
 import { buildIncidentBriefing } from '../../../engine/raceAssistantEngine.js';
 
@@ -53,7 +53,9 @@ export default function LiveRaceControl({
   const seekToRaceLoopStart = useAudioStore((state) => state.seekToRaceLoopStart);
   const [selectedSector, setSelectedSector] = useState(1);
   const [confirmAction, setConfirmAction] = useState(null); // 'abort' | 'red_flag_finish' | null
-  const [rightLogTab, setRightLogTab] = useState('radio'); // 'radio' | 'pit' | 'stewards'
+  const [rightLogTab, setRightLogTab] = useState(() =>
+    managedTeam ? 'team_radio' : 'incidents'
+  ); // 'team_radio' | 'all_team' | 'incidents' | 'stewards'
   const [mobileSection, setMobileSection] = useState('timing'); // 'timing' | 'controls'
   const [actionsMenuOpen, setActionsMenuOpen] = useState(false);
   const [timingView, setTimingView] = useState('time'); // 'time' | 'tyre'
@@ -99,15 +101,6 @@ export default function LiveRaceControl({
   const radioFeed = liveRace.radioFeed || [];
   const timeRemainingSec = Math.max(0, Math.round((liveRace.lapDuration || 72) - (lapElapsed || 0)));
   const progressPct = Math.min(100, Math.max(0, ((lapElapsed || 0) / (liveRace.lapDuration || 72)) * 100));
-
-  const flagProgressVariant =
-    liveRace.safetyCar === 'Safety Car' || liveRace.safetyCar === 'Red Flag'
-      ? 'red'
-      : liveRace.safetyCar === 'Virtual Safety Car' ||
-        liveRace.safetyCar?.startsWith('Yellow') ||
-        liveRace.safetyCar?.startsWith('Double Yellow')
-      ? 'yellow'
-      : 'green';
 
   const sessionMode = liveRace.sessionMode || 'season';
   const trackCondition = liveRace.trackCondition || (liveRace.weather === 'Wet' ? 'Wet' : 'Dry');
@@ -376,42 +369,7 @@ export default function LiveRaceControl({
         </div>
       </header>
 
-      {/* 2. Slim Leader & Telemetry Strip */}
-      <div className="rm-lr-substrip">
-        <div className="rm-lr-substrip-row">
-          <div className="rm-lr-sub-leader">
-            <span className="rm-pos-badge rm-pos-badge--p1">P1</span>
-            <strong className="rm-lr-sub-name">{leader ? leader.name : '-'}</strong>
-            <span className="rm-lr-sub-meta">
-              ({Math.round(progressPct)}%) • {runningDrivers.length} Mobil
-            </span>
-          </div>
-
-          <div className="rm-lr-sub-timer">
-            <Icon name="clock" size={13} className="rm-lap-timer-icon" />
-            <span>
-              {formatLapTime(lapElapsed)} / {formatLapTime(liveRace.lapDuration)}
-            </span>
-            <span className={`rm-lap-remaining ${timeRemainingSec <= 15 ? 'rm-lap-remaining--urgent' : ''}`}>
-              (Sisa {timeRemainingSec}s)
-            </span>
-          </div>
-
-          <div className="rm-lr-sub-pace">
-            <span>{flagPaceNote}</span>
-          </div>
-        </div>
-
-        <div className="rm-lap-progress-track rm-lr-sub-progress">
-          <div
-            key={`prog-${liveRace.lap}`}
-            className={`rm-lap-progress-fill rm-lap-progress-fill--${flagProgressVariant}`}
-            style={{ width: `${progressPct}%` }}
-          />
-        </div>
-      </div>
-
-      {/* 3. Critical Alert Banners */}
+      {/* 2. Critical Alert Banners */}
       {startCountdown > 0 && (
         <div className="rm-start-lights-banner" role="status" aria-live="polite">
           <div className="rm-start-lights-left">
@@ -586,15 +544,101 @@ export default function LiveRaceControl({
           activeIncident && activeBriefing ? 'has-active-incident' : ''
         }`.trim()}
       >
-        {/* Column 1: Timing Tower */}
-        <LiveTimingTower
-          drivers={liveRace.drivers}
-          timingView={timingView}
-          setTimingView={setTimingView}
-          managedTeam={managedTeam}
-        />
+        {/* Full-Width Top Bar: Unified Live Sector & Lap Timing Strip */}
+        <div className="rm-sector-track-strip rm-lr-sector-bar">
+          <div className="rm-sector-track-head rm-lr-sector-head">
+            <span className="rm-lr-sector-title">STATUS SEKTOR LINTASAN LIVE</span>
+            <div className="rm-lr-sector-clock">
+              <span className="rm-lr-sub-timer">
+                <Icon name="clock" size={13} className="rm-lap-timer-icon" />
+                <span>
+                  {formatLapTime(lapElapsed)} / {formatLapTime(liveRace.lapDuration)}
+                </span>
+                <span className={`rm-lap-remaining ${timeRemainingSec <= 15 ? 'rm-lap-remaining--urgent' : ''}`}>
+                  (Sisa {timeRemainingSec}s)
+                </span>
+              </span>
+              <span className="rm-lr-sector-pace">{flagPaceNote}</span>
+            </div>
+            <div className="rm-lr-sector-leader">
+              <span className="rm-pos-badge rm-pos-badge--p1">P1</span>
+              <strong>{leader ? leader.name : '-'}</strong>
+              <span className="rm-lr-sector-meta">
+                ({Math.round(progressPct)}%) • {runningDrivers.length} Mobil
+              </span>
+            </div>
+          </div>
+          <div className="rm-sector-track-bar">
+            {[1, 2, 3].map((secNum) => {
+              const secState = getLiveSectorState(secNum, liveRace.safetyCar);
+              const hasSectorDebris = debrisPct >= 20 && debrisSector === secNum;
+              return (
+                <div key={secNum} className={`rm-sector-seg rm-sector-seg--${secState.cls}`}>
+                  <span>
+                    SECTOR {secNum}
+                    {hasSectorDebris && (
+                      <span className="rm-sector-debris-badge">DEBRIS {debrisPct}%</span>
+                    )}
+                  </span>
+                  <span>{secState.label}</span>
+                </div>
+              );
+            })}
+            <div
+              key={`lead-${liveRace.lap}`}
+              className="rm-sector-lead-marker"
+              style={{ left: `calc(${progressPct}% - 1px)` }}
+              title={`Lead telemetry position: ${Math.round(progressPct)}%`}
+            />
+          </div>
 
-        {/* Column 2: Hero Track Stage & Bottom Telemetry Dock */}
+          <div
+            className="rm-sector-drivers-lane"
+            aria-label="Posisi pembalap di lintasan berdasarkan time gap"
+          >
+            <span className="rm-sector-lane-divider" style={{ left: '33.3333%' }} />
+            <span className="rm-sector-lane-divider" style={{ left: '66.6667%' }} />
+
+            {[...runningDrivers].reverse().map((d) => {
+              const { trackPct, lapBucket } = getDriverTrackPosition(
+                liveRace.lap,
+                progressPct,
+                d.gapToLeader,
+                liveRace.lapDuration
+              );
+              const sectorNum = trackPct < 33.34 ? 1 : trackPct < 66.67 ? 2 : 3;
+              const isTop3 = d.position <= 3;
+              const gapLabel =
+                d.position === 1 ? 'LEADER' : formatTimeGap(d.gapToLeader);
+              const tooltip = `P${d.position} ${d.name} (${d.teamName}) • ${gapLabel} • Sektor ${sectorNum}`;
+
+              return (
+                <div
+                  key={`${d.id}-${lapBucket}`}
+                  className={`rm-track-driver-marker ${
+                    isTop3 ? 'rm-track-driver-marker--top' : 'rm-track-driver-marker--dot'
+                  } ${d.justPitted ? 'is-pit' : ''}`}
+                  style={{
+                    left: `${trackPct.toFixed(2)}%`,
+                    '--team-color': d.teamColor || '#38BDF8',
+                    zIndex: Math.max(2, 40 - (d.position || 20)),
+                  }}
+                  title={tooltip}
+                >
+                  {isTop3 ? (
+                    <span>
+                      P{d.position} {getDriverShortCode(d.name)}
+                    </span>
+                  ) : (
+                    <span className="rm-track-driver-dot-inner" />
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Left Top: Hero Track Stage & Bottom Telemetry Dock */}
         <div className="rm-lr-col-stage">
           <div className="rm-lr-stage-canvas">
             <RaceCircuitVisual
@@ -609,114 +653,27 @@ export default function LiveRaceControl({
               debrisPct={debrisPct}
               debrisSector={debrisSector}
             />
-
-            {/* Compact 3-Sector Live Telemetry Strip */}
-            <div className="rm-sector-track-strip rm-sector-track-strip--stage">
-              <div className="rm-sector-track-head">
-                <span>STATUS SEKTOR LINTASAN LIVE</span>
-                <span>
-                  LEADER: {leader ? leader.name : '-'} ({Math.round(progressPct)}%) • {runningDrivers.length} MOBIL
-                </span>
-              </div>
-              <div className="rm-sector-track-bar">
-                {[1, 2, 3].map((secNum) => {
-                  const secState = getLiveSectorState(secNum, liveRace.safetyCar);
-                  const hasSectorDebris = debrisPct >= 20 && debrisSector === secNum;
-                  return (
-                    <div key={secNum} className={`rm-sector-seg rm-sector-seg--${secState.cls}`}>
-                      <span>
-                        SECTOR {secNum}
-                        {hasSectorDebris && (
-                          <span className="rm-sector-debris-badge">DEBRIS {debrisPct}%</span>
-                        )}
-                      </span>
-                      <span>{secState.label}</span>
-                    </div>
-                  );
-                })}
-                <div
-                  key={`lead-${liveRace.lap}`}
-                  className="rm-sector-lead-marker"
-                  style={{ left: `calc(${progressPct}% - 1px)` }}
-                  title={`Lead telemetry position: ${Math.round(progressPct)}%`}
-                />
-              </div>
-
-              <div
-                className="rm-sector-drivers-lane"
-                aria-label="Posisi pembalap di lintasan berdasarkan time gap"
-              >
-                <span className="rm-sector-lane-divider" style={{ left: '33.3333%' }} />
-                <span className="rm-sector-lane-divider" style={{ left: '66.6667%' }} />
-
-                {[...runningDrivers].reverse().map((d) => {
-                  const { trackPct, lapBucket } = getDriverTrackPosition(
-                    liveRace.lap,
-                    progressPct,
-                    d.gapToLeader,
-                    liveRace.lapDuration
-                  );
-                  const sectorNum = trackPct < 33.34 ? 1 : trackPct < 66.67 ? 2 : 3;
-                  const isTop3 = d.position <= 3;
-                  const gapLabel =
-                    d.position === 1 ? 'LEADER' : formatTimeGap(d.gapToLeader);
-                  const tooltip = `P${d.position} ${d.name} (${d.teamName}) • ${gapLabel} • Sektor ${sectorNum}`;
-
-                  return (
-                    <div
-                      key={`${d.id}-${lapBucket}`}
-                      className={`rm-track-driver-marker ${
-                        isTop3 ? 'rm-track-driver-marker--top' : 'rm-track-driver-marker--dot'
-                      } ${d.justPitted ? 'is-pit' : ''}`}
-                      style={{
-                        left: `${trackPct.toFixed(2)}%`,
-                        '--team-color': d.teamColor || '#38BDF8',
-                        zIndex: Math.max(2, 40 - (d.position || 20)),
-                      }}
-                      title={tooltip}
-                    >
-                      {isTop3 ? (
-                        <span>
-                          P{d.position} {getDriverShortCode(d.name)}
-                        </span>
-                      ) : (
-                        <span className="rm-track-driver-dot-inner" />
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
           </div>
 
-          {/* Pinned Bottom Telemetry Readout Dock */}
-          <div className="rm-lr-bottom-dock">
-            <div className="rm-lr-dock-readout">
-              <div className="rm-lr-dock-time-block">
-                <span className="rm-lr-dock-kicker">CURRENT LAP TIME</span>
-                <div className="rm-lr-dock-big-time">{formatLapTime(lapElapsed)}</div>
-                <div className="rm-lr-dock-sub">
-                  <span>Leader: <strong>{leader ? leader.name : '-'}</strong></span>
-                  <span>Last: <strong>{leader ? formatPreciseLapTime(leader.lastLapTimeSec) : '-'}</strong></span>
-                </div>
-              </div>
-
-              <div className="rm-lr-dock-lap-block">
-                <div className="rm-lr-dock-lap-val">
-                  <span className="rm-lr-dock-kicker">LAP</span>
-                  <div>
-                    <strong>{liveRace.lap}</strong>
-                    <span>/ {liveRace.totalLaps}</span>
-                  </div>
-                </div>
-                <span className={`rm-flag-indicator rm-lr-dock-flag ${flagIndicatorClass}`}>
-                  <Icon name="flag" size={12} />
-                  <span>{liveRace.safetyCar}</span>
-                </span>
-              </div>
-            </div>
-          </div>
+          {/* Live Radio Feed below Track Map */}
+          <LiveRaceFeedPanel
+            rightLogTab={rightLogTab}
+            setRightLogTab={setRightLogTab}
+            radioFeed={radioFeed}
+            pitStopHistory={pitStopHistory}
+            incidentHistory={liveRace.incidentHistory}
+            managedTeam={managedTeam}
+            drivers={liveRace.drivers}
+          />
         </div>
+
+        {/* Full-Width Bottom: Timing Tower */}
+        <LiveTimingTower
+          drivers={liveRace.drivers}
+          timingView={timingView}
+          setTimingView={setTimingView}
+          managedTeam={managedTeam}
+        />
 
         {/* Mobile 2-Tab Switcher below Track View (<= 768px) */}
         <div className="rm-live-mobile-tabs" role="tablist" aria-label="Tampilan cepat balapan mobile">
@@ -874,7 +831,8 @@ export default function LiveRaceControl({
             )}
           </div>
 
-          {/* 2x2 Segmented Telemetry Grid */}
+          {/* 2x2 Segmented Telemetry Grid (Race Control only) */}
+          {!isTeamPrincipal && (
           <div className="rm-lr-seg-grid">
             <div className={`rm-director-cell rm-lr-seg-card rm-director-cell--wx-${trackCondition.toLowerCase()}`}>
               <div className="rm-director-cell-label">HUJAN &amp; GENANGAN AIR</div>
@@ -967,8 +925,10 @@ export default function LiveRaceControl({
               </span>
             </div>
           </div>
+          )}
 
-          {/* Active Incident Consultation or Track Clear Card */}
+          {/* Active Incident Consultation or Track Clear Card (Race Control only) */}
+          {!isTeamPrincipal && (
           <div className="rm-stewards-col">
             {activeIncident && activeBriefing ? (
               <div className="rm-card-featured rm-radio-brief-card">
@@ -1079,16 +1039,8 @@ export default function LiveRaceControl({
                 </div>
               </div>
             )}
-
-            {/* Compact Tabbed Feed: Live Radio & Duel / Aktivitas Pit / Log Stewards */}
-            <LiveRaceFeedPanel
-              rightLogTab={rightLogTab}
-              setRightLogTab={setRightLogTab}
-              radioFeed={radioFeed}
-              pitStopHistory={pitStopHistory}
-              incidentHistory={liveRace.incidentHistory}
-            />
           </div>
+          )}
         </div>
       </div>
 

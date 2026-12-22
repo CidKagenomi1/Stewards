@@ -1,11 +1,14 @@
 import React from 'react';
+import AeroAngleVisualizer from './AeroAngleVisualizer.jsx';
 import {
   DEFAULT_CAR_SETUP,
   normalizeCarSetup,
   ensureTeamCarDesign,
+  evaluateCarDesign,
   getRecommendedCarSetup,
   evaluateTrackMatch,
   isErsAllowedByRegulations,
+  levelToWingAngleDeg,
 } from '../../../engine/rdDesignEngine.js';
 
 const START_ENGINE_OPTIONS = [
@@ -75,6 +78,14 @@ export default function CarSetupCard({
 }) {
   const setup = normalizeCarSetup(activeTeam?.carSetup);
   const design = ensureTeamCarDesign(activeTeam);
+  const designEval = evaluateCarDesign(design, regulations);
+  const wingTrimDeg = (Number(setup.wingTrim) || 0) * 0.5;
+  const baseFrontWingDeg = levelToWingAngleDeg(design.aero.frontWingAngle);
+  const baseRearWingDeg = levelToWingAngleDeg(design.aero.rearWingAngle);
+  const activeFrontWingDeg = Number((baseFrontWingDeg + wingTrimDeg).toFixed(2));
+  const activeRearWingDeg = Number((baseRearWingDeg + wingTrimDeg).toFixed(2));
+  const frontAllowanceDeg = levelToWingAngleDeg(designEval.effectiveAllowances.frontWingAngle);
+  const rearAllowanceDeg = levelToWingAngleDeg(designEval.effectiveAllowances.rearWingAngle);
   const match = evaluateTrackMatch(activeTeam, nextCircuit, regulations, setup);
   const deltaSign = match.effectiveCarScoreDelta >= 0 ? '+' : '';
   const tierClass =
@@ -132,18 +143,7 @@ export default function CarSetupCard({
       </div>
 
       {/* Summary Banner: Base AVG + Track Match = Effective Rating */}
-      <div
-        style={{
-          background: 'var(--clr-bg-elevated)',
-          border: '1px solid var(--clr-border-subtle)',
-          borderRadius: 'var(--rm-radius-sharp)',
-          padding: '10px 12px',
-          marginBottom: '12px',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '6px',
-        }}
-      >
+      <div className="rm-setup-summary">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
           <span style={{ fontSize: '12px', color: 'var(--clr-text-secondary)' }}>
             AVG Mobil <strong style={{ color: 'var(--clr-heading)' }}>{match.baseAvgRating}</strong> • Track Match{' '}
@@ -178,164 +178,187 @@ export default function CarSetupCard({
         )}
       </div>
 
-      {/* 3 Instant Setup Sliders */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginBottom: '12px' }}>
-        <div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', marginBottom: '4px' }}>
-            <span style={{ fontWeight: 600, color: 'var(--clr-heading)' }}>Trim Sayap / Aero (AoA)</span>
-            <span className="rm-text-blue" style={{ fontWeight: 700, fontFeatureSettings: "'tnum' 1" }}>
-              {formatWingTrimDeg(setup.wingTrim, WING_LABELS)}
-            </span>
+      {/* Wide 2-Column Grid: Setup Controls (left) + Wing Animations (right) */}
+      <div className="rm-setup-wide-grid">
+        <div className="rm-setup-controls-col">
+          {/* 3 Instant Setup Sliders */}
+          <div className="rm-setup-sliders-panel">
+            <div className="rm-setup-slider-row">
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', marginBottom: '4px' }}>
+                <span style={{ fontWeight: 600, color: 'var(--clr-heading)' }}>Trim Sayap / Aero (AoA)</span>
+                <span className="rm-text-blue" style={{ fontWeight: 700, fontFeatureSettings: "'tnum' 1" }}>
+                  {formatWingTrimDeg(setup.wingTrim, WING_LABELS)}
+                </span>
+              </div>
+              <input
+                type="range"
+                min="-3"
+                max="3"
+                step="1"
+                value={setup.wingTrim}
+                onChange={(e) => handlePatch({ wingTrim: Number(e.target.value) })}
+                className="rm-range"
+                aria-label="Trim Sayap Aero"
+              />
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '10px', color: 'var(--clr-text-muted)' }}>
+                <span>-1.5° Low Drag</span>
+                <span>0.0° Seimbang</span>
+                <span>+1.5° High Downforce</span>
+              </div>
+            </div>
+
+            <div className="rm-setup-slider-row">
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', marginBottom: '4px' }}>
+                <span style={{ fontWeight: 600, color: 'var(--clr-heading)' }}>Trim Ride Height</span>
+                <span className="rm-text-purple" style={{ fontWeight: 700, fontFeatureSettings: "'tnum' 1" }}>
+                  {formatRideHeightTrimMm(setup.rideHeightTrim, RIDE_HEIGHT_LABELS)}
+                </span>
+              </div>
+              <input
+                type="range"
+                min="-2"
+                max="2"
+                step="1"
+                value={setup.rideHeightTrim}
+                onChange={(e) => handlePatch({ rideHeightTrim: Number(e.target.value) })}
+                className="rm-range"
+                aria-label="Trim Ride Height"
+              />
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '10px', color: 'var(--clr-text-muted)' }}>
+                <span>-4 mm Rendah (Agresif)</span>
+                <span>0 mm Standar</span>
+                <span>+4 mm Tinggi (Aman)</span>
+              </div>
+            </div>
+
+            <div className="rm-setup-slider-row">
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', marginBottom: '4px' }}>
+                <span style={{ fontWeight: 600, color: 'var(--clr-heading)' }}>Bukaan Pendinginan</span>
+                <span className="rm-text-green" style={{ fontWeight: 700, fontFeatureSettings: "'tnum' 1" }}>
+                  {formatTrimValue(setup.coolingTrim, COOLING_LABELS)}
+                </span>
+              </div>
+              <input
+                type="range"
+                min="-2"
+                max="2"
+                step="1"
+                value={setup.coolingTrim}
+                onChange={(e) => handlePatch({ coolingTrim: Number(e.target.value) })}
+                className="rm-range"
+                aria-label="Bukaan Pendinginan"
+              />
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '10px', color: 'var(--clr-text-muted)' }}>
+                <span>-2 Tertutup (Top Speed)</span>
+                <span>0 Standar</span>
+                <span>+2 Max Cooling</span>
+              </div>
+            </div>
           </div>
-          <input
-            type="range"
-            min="-3"
-            max="3"
-            step="1"
-            value={setup.wingTrim}
-            onChange={(e) => handlePatch({ wingTrim: Number(e.target.value) })}
-            className="rm-range"
-            aria-label="Trim Sayap Aero"
-          />
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '10px', color: 'var(--clr-text-muted)' }}>
-            <span>-1.5° Low Drag</span>
-            <span>0.0° Seimbang</span>
-            <span>+1.5° High Downforce</span>
+
+          {/* Start ECU & Energy Mapping Selectors */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: '10px' }}>
+            <div style={{ background: 'var(--clr-bg-elevated)', border: '1px solid var(--clr-border-subtle)', borderRadius: 'var(--rm-radius-sharp)', padding: '8px 10px' }}>
+              <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--clr-heading)', marginBottom: '6px' }}>
+                Start Engine Mapping
+              </div>
+              <div style={{ display: 'flex', gap: '6px' }}>
+                {START_ENGINE_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    className={`rm-btn ${setup.startEngineMode === opt.id ? 'rm-btn-primary' : 'rm-btn-outline'}`}
+                    onClick={() => handlePatch({ startEngineMode: opt.id })}
+                    style={{ flex: 1, padding: '5px 8px', fontSize: '11px' }}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div style={{ background: 'var(--clr-bg-elevated)', border: '1px solid var(--clr-border-subtle)', borderRadius: 'var(--rm-radius-sharp)', padding: '8px 10px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--clr-heading)' }}>
+                  Start Energy Mapping (ERS)
+                </span>
+                {!ersEnabled && (
+                  <span style={{ fontSize: '10px', color: 'var(--clr-text-muted)' }}>Nonaktif (Pure ICE)</span>
+                )}
+              </div>
+              <div style={{ display: 'flex', gap: '6px' }}>
+                {START_ENERGY_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    disabled={!ersEnabled}
+                    className={`rm-btn ${setup.startEnergyMode === opt.id ? 'rm-btn-primary' : 'rm-btn-outline'}`}
+                    onClick={() => handlePatch({ startEnergyMode: opt.id })}
+                    style={{
+                      flex: 1,
+                      padding: '5px 8px',
+                      fontSize: '11px',
+                      opacity: ersEnabled ? 1 : 0.45,
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
         </div>
 
-        <div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', marginBottom: '4px' }}>
-            <span style={{ fontWeight: 600, color: 'var(--clr-heading)' }}>Trim Ride Height</span>
-            <span className="rm-text-purple" style={{ fontWeight: 700, fontFeatureSettings: "'tnum' 1" }}>
-              {formatRideHeightTrimMm(setup.rideHeightTrim, RIDE_HEIGHT_LABELS)}
-            </span>
-          </div>
-          <input
-            type="range"
-            min="-2"
-            max="2"
-            step="1"
-            value={setup.rideHeightTrim}
-            onChange={(e) => handlePatch({ rideHeightTrim: Number(e.target.value) })}
-            className="rm-range"
-            aria-label="Trim Ride Height"
+        <div className="rm-setup-wings-col" aria-label="Visualisasi animasi sayap depan dan belakang">
+          <AeroAngleVisualizer
+            angleDeg={activeFrontWingDeg}
+            allowanceDeg={frontAllowanceDeg}
+            committedDeg={baseFrontWingDeg}
+            isGreyArea={activeFrontWingDeg > frontAllowanceDeg}
+            variant="front"
+            height={168}
           />
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '10px', color: 'var(--clr-text-muted)' }}>
-            <span>-4 mm Rendah (Agresif)</span>
-            <span>0 mm Standar</span>
-            <span>+4 mm Tinggi (Aman)</span>
-          </div>
-        </div>
-
-        <div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', marginBottom: '4px' }}>
-            <span style={{ fontWeight: 600, color: 'var(--clr-heading)' }}>Bukaan Pendinginan</span>
-            <span className="rm-text-green" style={{ fontWeight: 700, fontFeatureSettings: "'tnum' 1" }}>
-              {formatTrimValue(setup.coolingTrim, COOLING_LABELS)}
-            </span>
-          </div>
-          <input
-            type="range"
-            min="-2"
-            max="2"
-            step="1"
-            value={setup.coolingTrim}
-            onChange={(e) => handlePatch({ coolingTrim: Number(e.target.value) })}
-            className="rm-range"
-            aria-label="Bukaan Pendinginan"
+          <AeroAngleVisualizer
+            angleDeg={activeRearWingDeg}
+            allowanceDeg={rearAllowanceDeg}
+            committedDeg={baseRearWingDeg}
+            isGreyArea={activeRearWingDeg > rearAllowanceDeg}
+            variant="rear"
+            height={168}
           />
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '10px', color: 'var(--clr-text-muted)' }}>
-            <span>-2 Tertutup (Top Speed)</span>
-            <span>0 Standar</span>
-            <span>+2 Max Cooling</span>
-          </div>
         </div>
       </div>
 
-      {/* Start ECU & Energy Mapping Selectors */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: '10px', marginBottom: '12px' }}>
-        <div style={{ background: 'var(--clr-bg-elevated)', border: '1px solid var(--clr-border-subtle)', borderRadius: 'var(--rm-radius-sharp)', padding: '8px 10px' }}>
-          <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--clr-heading)', marginBottom: '6px' }}>
-            Start Engine Mapping
-          </div>
-          <div style={{ display: 'flex', gap: '6px' }}>
-            {START_ENGINE_OPTIONS.map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                className={`rm-btn ${setup.startEngineMode === opt.id ? 'rm-btn-primary' : 'rm-btn-outline'}`}
-                onClick={() => handlePatch({ startEngineMode: opt.id })}
-                style={{ flex: 1, padding: '5px 8px', fontSize: '11px' }}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
+      {/* Full-width Footer: Impact Chips (left) + Action Buttons (right) */}
+      <div className="rm-setup-footer">
+        <div className="rm-setup-impacts">
+          <span className={`rm-tag ${wearDeltaPct <= 0 ? 'rm-tag-success' : 'rm-tag-warning'}`}>
+            Aus Ban: {wearDeltaPct >= 0 ? `+${wearDeltaPct}` : wearDeltaPct}%
+          </span>
+          <span className={`rm-tag ${mechDeltaPct <= 0 ? 'rm-tag-success' : 'rm-tag-warning'}`}>
+            Risiko Mekanis: {mechDeltaPct >= 0 ? `+${mechDeltaPct}` : mechDeltaPct}%
+          </span>
+          <span className={`rm-tag ${overtakePct >= 0 ? 'rm-tag-info' : 'rm-tag-purple'}`}>
+            Overtake / Dirty Air: {overtakePct >= 0 ? `+${overtakePct}` : overtakePct}%
+          </span>
         </div>
 
-        <div style={{ background: 'var(--clr-bg-elevated)', border: '1px solid var(--clr-border-subtle)', borderRadius: 'var(--rm-radius-sharp)', padding: '8px 10px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-            <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--clr-heading)' }}>
-              Start Energy Mapping (ERS)
-            </span>
-            {!ersEnabled && (
-              <span style={{ fontSize: '10px', color: 'var(--clr-text-muted)' }}>Nonaktif (Pure ICE)</span>
-            )}
-          </div>
-          <div style={{ display: 'flex', gap: '6px' }}>
-            {START_ENERGY_OPTIONS.map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                disabled={!ersEnabled}
-                className={`rm-btn ${setup.startEnergyMode === opt.id ? 'rm-btn-primary' : 'rm-btn-outline'}`}
-                onClick={() => handlePatch({ startEnergyMode: opt.id })}
-                style={{
-                  flex: 1,
-                  padding: '5px 8px',
-                  fontSize: '11px',
-                  opacity: ersEnabled ? 1 : 0.45,
-                }}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
+        <div className="rm-setup-actions">
+          <button
+            type="button"
+            className="rm-btn rm-btn-outline"
+            onClick={handleResetSetup}
+          >
+            Reset Netral
+          </button>
+          <button
+            type="button"
+            className="rm-btn rm-btn-primary"
+            onClick={handleAutoSetup}
+          >
+            Rekomendasi Insinyur
+          </button>
         </div>
-      </div>
-
-      {/* Impact Chips */}
-      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '12px' }}>
-        <span className={`rm-tag ${wearDeltaPct <= 0 ? 'rm-tag-success' : 'rm-tag-warning'}`}>
-          Aus Ban: {wearDeltaPct >= 0 ? `+${wearDeltaPct}` : wearDeltaPct}%
-        </span>
-        <span className={`rm-tag ${mechDeltaPct <= 0 ? 'rm-tag-success' : 'rm-tag-warning'}`}>
-          Risiko Mekanis: {mechDeltaPct >= 0 ? `+${mechDeltaPct}` : mechDeltaPct}%
-        </span>
-        <span className={`rm-tag ${overtakePct >= 0 ? 'rm-tag-info' : 'rm-tag-purple'}`}>
-          Overtake / Dirty Air: {overtakePct >= 0 ? `+${overtakePct}` : overtakePct}%
-        </span>
-      </div>
-
-      {/* Action Buttons */}
-      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-        <button
-          type="button"
-          className="rm-btn rm-btn-primary"
-          onClick={handleAutoSetup}
-          style={{ flex: '1 1 170px', padding: '7px 12px', fontSize: '12px' }}
-        >
-          Rekomendasi Insinyur
-        </button>
-        <button
-          type="button"
-          className="rm-btn rm-btn-outline"
-          onClick={handleResetSetup}
-          style={{ flex: '0 1 auto', padding: '7px 12px', fontSize: '12px' }}
-        >
-          Reset Netral
-        </button>
       </div>
     </div>
   );

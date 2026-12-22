@@ -39,23 +39,16 @@ export default function LiveTimingTower({
         </div>
 
         <div className="rm-table-scroll">
-          <table className="rm-table rm-table--compact-timing">
+          <table className="rm-table rm-table--compact-timing" data-timing-view={timingView}>
             <thead>
               <tr>
                 <th className="rm-timing-col-pos">Pos</th>
                 <th className="rm-timing-col-drv">Pembalap</th>
-                {timingView === 'time' ? (
-                  <>
-                    <th className="rm-timing-col-num">Last</th>
-                    <th className="rm-timing-col-gap">Gap</th>
-                  </>
-                ) : (
-                  <>
-                    <th className="rm-timing-col-tyre">Ban</th>
-                    <th className="rm-timing-col-wear">Kondisi</th>
-                    <th className="rm-timing-col-pit">Pit</th>
-                  </>
-                )}
+                <th className="rm-timing-col-num rm-timing-grp-time">Last</th>
+                <th className="rm-timing-col-gap rm-timing-grp-time">Gap</th>
+                <th className="rm-timing-col-tyre rm-timing-grp-tyre">Ban</th>
+                <th className="rm-timing-col-wear rm-timing-grp-tyre">Kondisi</th>
+                <th className="rm-timing-col-pit rm-timing-grp-tyre">Pit</th>
               </tr>
             </thead>
             <tbody>
@@ -112,64 +105,58 @@ export default function LiveTimingTower({
                       <div className="rm-driver-cell" title={driverTooltip}>
                         <TeamLogo teamId={d.teamId} teamName={d.teamName} color={d.teamColor} size={18} />
                         <div className="rm-driver-name">{d.name}</div>
+                        <span className="rm-timing-team-sub">{d.teamName}</span>
                       </div>
                     </td>
-                    {timingView === 'time' ? (
-                      <>
-                        <td className="rm-lap-time-cell rm-timing-col-num">
-                          {d.dnf ? '-' : formatPreciseLapTime(d.lastLapTimeSec)}
-                        </td>
-                        <td className="rm-gap-cell rm-timing-col-gap">
-                          {d.dnf ? (
-                            <span className="rm-tag rm-tag-danger" title={d.dnfReason || 'Retired'}>
-                              DNF
-                            </span>
-                          ) : d.position === 1 ? (
-                            <span className="rm-gap-leader">LEADER</span>
-                          ) : (
-                            <span>{formatTimeGap(d.gapToLeader)}</span>
-                          )}
-                          {d.penaltySeconds > 0 && (
-                            <span className="rm-pen-mini" title={`Penalti waktu +${d.penaltySeconds}s`}>
-                              +{d.penaltySeconds}s
-                            </span>
-                          )}
-                        </td>
-                      </>
-                    ) : (
-                      <>
-                        <td className="rm-timing-col-tyre">
-                          <span
-                            className={`rm-tyre-pill rm-tyre-pill--compact rm-tyre-pill--${tyre.modifier}`}
-                            title={d.tyre}
-                          >
-                            <span className="rm-tyre-ring">{tyre.letter}</span>
-                          </span>
-                        </td>
-                        <td className="rm-timing-col-wear">
-                          <div className="rm-tyre-wear-wrap">
-                            <div className="rm-tyre-wear-bar">
-                              <div
-                                className={`rm-tyre-wear-fill rm-tyre-wear-fill--${wearLevel}`}
-                                style={{ width: `${d.tyreWear}%` }}
-                              />
-                            </div>
-                            <span className={`rm-tyre-wear-pct rm-tyre-wear-pct--${wearLevel}`}>
-                              {d.tyreWear}%
-                            </span>
-                          </div>
-                        </td>
-                        <td className="rm-timing-col-pit">
-                          {d.justPitted ? (
-                            <span className="rm-pit-pill rm-pit-pill--live">PIT</span>
-                          ) : (d.pitStops || 0) > 0 ? (
-                            <span className="rm-pit-pill">{d.pitStops}x</span>
-                          ) : (
-                            <span className="rm-muted-dash">-</span>
-                          )}
-                        </td>
-                      </>
-                    )}
+                    <td className="rm-lap-time-cell rm-timing-col-num rm-timing-grp-time">
+                      {d.dnf ? '-' : formatPreciseLapTime(d.lastLapTimeSec)}
+                    </td>
+                    <td className="rm-gap-cell rm-timing-col-gap rm-timing-grp-time">
+                      {d.dnf ? (
+                        <span className="rm-tag rm-tag-danger" title={d.dnfReason || 'Retired'}>
+                          DNF
+                        </span>
+                      ) : d.position === 1 ? (
+                        <span className="rm-gap-leader">LEADER</span>
+                      ) : (
+                        <span>{formatTimeGap(d.gapToLeader)}</span>
+                      )}
+                      {d.penaltySeconds > 0 && (
+                        <span className="rm-pen-mini" title={`Penalti waktu +${d.penaltySeconds}s`}>
+                          +{d.penaltySeconds}s
+                        </span>
+                      )}
+                    </td>
+                    <td className="rm-timing-col-tyre rm-timing-grp-tyre">
+                      <span
+                        className={`rm-tyre-pill rm-tyre-pill--compact rm-tyre-pill--${tyre.modifier}`}
+                        title={d.tyre}
+                      >
+                        <span className="rm-tyre-ring">{tyre.letter}</span>
+                      </span>
+                    </td>
+                    <td className="rm-timing-col-wear rm-timing-grp-tyre">
+                      <div className="rm-tyre-wear-wrap">
+                        <div className="rm-tyre-wear-bar">
+                          <div
+                            className={`rm-tyre-wear-fill rm-tyre-wear-fill--${wearLevel}`}
+                            style={{ width: `${d.tyreWear}%` }}
+                          />
+                        </div>
+                        <span className={`rm-tyre-wear-pct rm-tyre-wear-pct--${wearLevel}`}>
+                          {d.tyreWear}%
+                        </span>
+                      </div>
+                    </td>
+                    <td className="rm-timing-col-pit rm-timing-grp-tyre">
+                      {d.justPitted ? (
+                        <span className="rm-pit-pill rm-pit-pill--live">PIT</span>
+                      ) : (d.pitStops || 0) > 0 ? (
+                        <span className="rm-pit-pill">{d.pitStops}x</span>
+                      ) : (
+                        <span className="rm-muted-dash">-</span>
+                      )}
+                    </td>
                   </tr>
                 );
               })}
