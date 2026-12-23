@@ -58,6 +58,11 @@ import {
   buildOvertakeCommentary,
   buildDramaRadioEntries,
   buildStewardsReactionRadio,
+  pickSectorIncidentForm,
+  getSectorFlagLabel,
+  createSubLapVscPlan,
+  createSectorYellowPlan,
+  advanceCautionTimer,
 } from '../../engine/raceAssistantEngine.js';
 import {
   executeSetDriverPaceMode,
@@ -182,12 +187,18 @@ function sortDriversByCumulativeTime(drivers) {
   return [...ranked, ...dnfs];
 }
 
-function applySafetyCarTransition(state, status) {
+function applySafetyCarTransition(state, status, options = {}) {
   const { liveRace } = state;
   if (liveRace.safetyCar === status) return state;
 
   const isRed = status === 'Red Flag';
-  const isCautionOrRed = status !== 'Green Flag';
+  const isGreen = status === 'Green Flag';
+  const isVsc = status === 'Virtual Safety Car';
+  const isSc = status === 'Safety Car';
+  const isSectorYellow =
+    typeof status === 'string' &&
+    (status.startsWith('Yellow Flag') || status.startsWith('Double Yellow'));
+  const isCautionOrRed = !isGreen;
   const currentDebrisPct = liveRace.debrisPct ?? 0;
   const hadDebris = currentDebrisPct >= 20 || (liveRace.trackHazardLevel ?? 0) > 0;
 
@@ -198,9 +209,9 @@ function applySafetyCarTransition(state, status) {
     nextDebrisSector = null;
   } else if (isCautionOrRed && currentDebrisPct > 0) {
     const clearAmt =
-      status === 'Safety Car'
+      isSc
         ? 70
-        : status === 'Virtual Safety Car'
+        : isVsc
         ? 45
         : 30;
     nextDebrisPct = Math.max(0, currentDebrisPct - clearAmt);
@@ -216,6 +227,45 @@ function applySafetyCarTransition(state, status) {
   const newDuration = calcLapDuration(status, mods.lapPaceMultiplier);
   const newElapsed = Math.min(newDuration - 2, Math.round(currentProgress * newDuration));
   useRaceTimerStore.getState().setLapElapsed(Math.max(0, newElapsed));
+
+  let vscFields = {
+    vscElapsedSec: 0,
+    vscTargetSec: 0,
+    vscEndingSoon: false,
+    vscEscalationPlan: null,
+  };
+  let nextSectorYellowTimer = null;
+  let nextActiveSectorIncident = liveRace.activeSectorIncident ?? null;
+  let nextLastEscalationNotice = liveRace.lastEscalationNotice ?? null;
+
+  if (isVsc) {
+    const vscPlan = createSubLapVscPlan({
+      lapDuration: newDuration,
+      incident: options.incident || liveRace.activeSectorIncident || null,
+      sector: options.sector ?? nextDebrisSector ?? liveRace.activeSectorIncident?.sector ?? 2,
+      trackCondition: activeCondition,
+      debrisPct: nextDebrisPct,
+      lap: liveRace.lap || 1,
+      totalLaps: liveRace.totalLaps || 15,
+    });
+    vscFields = {
+      vscElapsedSec: vscPlan.vscElapsedSec,
+      vscTargetSec: vscPlan.vscTargetSec,
+      vscEndingSoon: vscPlan.vscEndingSoon,
+      vscEscalationPlan: vscPlan.escalationPlan,
+    };
+  } else if (isSectorYellow && options.managedByAssistant) {
+    const matchSec = status.match(/Sector (\d)/);
+    const secNum = matchSec ? Number(matchSec[1]) : nextDebrisSector || 1;
+    nextSectorYellowTimer = createSectorYellowPlan({
+      lapDuration: newDuration,
+      sector: secNum,
+      isDouble: status.startsWith('Double Yellow'),
+    });
+  } else if (isGreen) {
+    nextActiveSectorIncident = null;
+    nextLastEscalationNotice = null;
+  }
 
   const extraLogs = [];
   if (isRed) {
@@ -262,6 +312,10 @@ function applySafetyCarTransition(state, status) {
       debrisSector: nextDebrisSector,
       trackGripPct: nextTrackGripPct,
       trackHazardLevel: nextHazardLevel,
+      ...vscFields,
+      sectorYellowTimer: nextSectorYellowTimer,
+      activeSectorIncident: nextActiveSectorIncident,
+      lastEscalationNotice: nextLastEscalationNotice,
       reputationDelta: isSeasonSession ? nextRepDelta : liveRace.reputationDelta || 0,
       incidentHistory:
         extraLogs.length > 0
@@ -1829,6 +1883,13 @@ function launchLiveSession(state, set, { raceType = 'gp', customGrid = null } = 
       trackHazardLevel: 0,
       unnecessaryNeutralizationLaps: 0,
       lapsUnderCaution: 0,
+      vscElapsedSec: 0,
+      vscTargetSec: 0,
+      vscEndingSoon: false,
+      vscEscalationPlan: null,
+      sectorYellowTimer: null,
+      activeSectorIncident: null,
+      lastEscalationNotice: null,
       rainConsulted: initialTrackCondition === 'Wet',
       raceExcitement: Math.min(100, 78 + gridHeat.excitementBonus),
       gridHeat,
@@ -2476,18 +2537,128 @@ export const createRaceSlice = (set, get) => ({
           ].slice(0, 30)
         : liveRace.pitStopHistory || [];
 
+    const isActiveSectorYellow =
+      typeof activeSafetyCar === 'string' &&
+      (activeSafetyCar.startsWith('Yellow Flag') || activeSafetyCar.startsWith('Double Yellow'));
     const nextLapsUnderCaution =
-      activeSafetyCar === 'Safety Car' || activeSafetyCar === 'Virtual Safety Car'
+      activeSafetyCar === 'Safety Car' ||
+      activeSafetyCar === 'Virtual Safety Car' ||
+      isActiveSectorYellow
         ? (liveRace.lapsUnderCaution ?? 0) + 1
         : 0;
     let updatedLapsUnderCaution = nextLapsUnderCaution;
+
+    let nextVscElapsedSec = liveRace.vscElapsedSec || 0;
+    let nextVscTargetSec = liveRace.vscTargetSec || 0;
+    let nextVscEndingSoon = Boolean(liveRace.vscEndingSoon);
+    let nextVscEscalationPlan = liveRace.vscEscalationPlan || null;
+    let nextSectorYellowTimer = liveRace.sectorYellowTimer || null;
+    let nextActiveSectorIncident = liveRace.activeSectorIncident || null;
+    let nextLastEscalationNotice = liveRace.lastEscalationNotice || null;
 
     const isTpRacing =
       Boolean(state.managedTeamId) &&
       activeDrivers.some((d) => d.teamId === state.managedTeamId);
 
-    // In Mode Santai or Team Principal mode (FIA AI), automatically return to Green Flag once debris is cleared
-    if (
+    // Guarantee VSC never exceeds 1 full lap (handles +1 Lap skips or end-of-lap ticks)
+    if (activeSafetyCar === 'Virtual Safety Car') {
+      if (liveRace.vscEscalationPlan) {
+        const plan = liveRace.vscEscalationPlan;
+        const escSector = plan.sector ?? nextDebrisSector ?? nextActiveSectorIncident?.sector ?? 2;
+        const escBoost = plan.excitementBoost ?? 9;
+        activeSafetyCar = 'Safety Car';
+        updatedLapsUnderCaution = 1;
+        nextVscElapsedSec = 0;
+        nextVscTargetSec = 0;
+        nextVscEndingSoon = false;
+        nextVscEscalationPlan = null;
+        nextRaceExcitement = Math.min(100, nextRaceExcitement + escBoost);
+        nextLastEscalationNotice = {
+          sector: escSector,
+          reason: plan.reason,
+          excitementBoost: escBoost,
+          lap: nextLap,
+        };
+        if (nextActiveSectorIncident) {
+          nextActiveSectorIncident = {
+            ...nextActiveSectorIncident,
+            stage: 'escalated_sc',
+          };
+        }
+        nextGaTelemetry.safetyCarCount = (nextGaTelemetry.safetyCarCount || 0) + 1;
+        nextHistory = [
+          {
+            id: nextUid('esc'),
+            lap: nextLap,
+            title: `ESKALASI VSC → SAFETY CAR (Sektor ${escSector})`,
+            decisionLog: `DEPUTY ELENA: ${plan.reason} Netralisasi dinaikkan ke Full Safety Car (+${escBoost}% Drama Lintasan).`,
+          },
+          ...nextHistory,
+        ];
+        nextDramaHighlights = [
+          {
+            id: nextUid('dr_esc'),
+            lap: nextLap,
+            category: 'SAFETY',
+            title: `ESKALASI VSC → SC di Sektor ${escSector}!`,
+            detail: plan.reason,
+          },
+          ...nextDramaHighlights,
+        ].slice(0, 8);
+        nextRadioFeed = appendRadioEntries(nextRadioFeed, [
+          {
+            lap: nextLap,
+            category: 'SAFETY',
+            text: `🚨 Deputy Elena: ESKALASI VSC → SAFETY CAR! Situasi di Sektor ${escSector} memburuk — ${plan.reason} Safety Car langsung keluar dari pit lane!`,
+          },
+          {
+            lap: nextLap,
+            category: 'DRAMA',
+            text: `📻 Pit Wall: "Safety Car turun mendadak saat VSC! Semua tim berebut panggil pembalap masuk pit (+${escBoost}% Drama)!"`,
+          },
+        ]);
+      } else {
+        const escSector = nextDebrisSector ?? nextActiveSectorIncident?.sector ?? 2;
+        activeSafetyCar = 'Green Flag';
+        updatedLapsUnderCaution = 0;
+        nextVscElapsedSec = 0;
+        nextVscTargetSec = 0;
+        nextVscEndingSoon = false;
+        nextVscEscalationPlan = null;
+        nextActiveSectorIncident = null;
+        nextLastEscalationNotice = null;
+        if (nextDebrisPct > 0 || nextHazardLevel > 0) {
+          nextDebrisPct = Math.max(0, nextDebrisPct - 45);
+          nextHazardLevel = debrisPctToHazardLevel(nextDebrisPct);
+          if (nextDebrisPct < 20) nextDebrisSector = null;
+        }
+        nextRadioFeed = appendRadioEntries(nextRadioFeed, [
+          {
+            lap: nextLap,
+            category: 'DEPUTY',
+            text: `Deputy Elena: VSC dituntaskan di bawah 1 lap! Jalur Sektor ${escSector} aman — balapan kembali ke Green Flag!`,
+          },
+        ]);
+      }
+    } else if (isActiveSectorYellow && nextLapsUnderCaution >= 1) {
+      const clearSector = nextSectorYellowTimer?.sector ?? nextDebrisSector ?? 1;
+      activeSafetyCar = 'Green Flag';
+      updatedLapsUnderCaution = 0;
+      nextSectorYellowTimer = null;
+      nextActiveSectorIncident = null;
+      if (nextDebrisPct > 0 || nextHazardLevel > 0) {
+        nextDebrisPct = Math.max(0, nextDebrisPct - 35);
+        nextHazardLevel = debrisPctToHazardLevel(nextDebrisPct);
+        if (nextDebrisPct < 20) nextDebrisSector = null;
+      }
+      nextRadioFeed = appendRadioEntries(nextRadioFeed, [
+        {
+          lap: nextLap,
+          category: 'DEPUTY',
+          text: `Deputy Elena: Bendera kuning Sektor ${clearSector} dicabut — seluruh sektor kembali Green Flag!`,
+        },
+      ]);
+    } else if (
       shouldControlAutoResumeGreenFlag({
         assistantMode: state.assistantMode,
         isTpRacing,
@@ -2499,6 +2670,8 @@ export const createRaceSlice = (set, get) => ({
     ) {
       activeSafetyCar = 'Green Flag';
       updatedLapsUnderCaution = 0;
+      nextActiveSectorIncident = null;
+      nextLastEscalationNotice = null;
       nextRadioFeed = appendRadioEntries(nextRadioFeed, [
         {
           lap: nextLap,
@@ -2570,6 +2743,7 @@ export const createRaceSlice = (set, get) => ({
           },
         ]);
 
+        const lap1Form = pickSectorIncidentForm(1, { incidentType: 'lap1_chaos' });
         candidateIncident = {
           id: nextUid('inc'),
           lap: nextLap,
@@ -2577,6 +2751,14 @@ export const createRaceSlice = (set, get) => ({
           title: chaosTitle,
           severity: 'Critical',
           hazardLevel: 3,
+          sector: 1,
+          sectorFormId: lap1Form.formId,
+          sectorFormLabel: lap1Form.label,
+          sectorZone: lap1Form.zoneName,
+          offLine: false,
+          defaultFlag: lap1Form.defaultFlag,
+          canEscalateToSc: lap1Form.canEscalateToSc,
+          escalationReason: lap1Form.escalationReason,
           desc: `Start padat memicu senggolan beruntun antara ${involvedNames.join(', ')} di Tikungan 1. Puing karbon menutup racing line.`,
           involved: involvedNames,
           driver1Id: c1.id,
@@ -2624,6 +2806,9 @@ export const createRaceSlice = (set, get) => ({
       nextDebrisPct = Math.min(100, nextDebrisPct + 25);
       nextDebrisSector = nextDebrisSector || Math.floor(Math.random() * 3) + 1;
       nextHazardLevel = debrisPctToHazardLevel(nextDebrisPct);
+      const mechForm = pickSectorIncidentForm(nextDebrisSector, {
+        incidentType: 'mechanical_blowout',
+      });
       candidateIncident = {
         id: nextUid('inc'),
         lap: nextLap,
@@ -2632,7 +2817,15 @@ export const createRaceSlice = (set, get) => ({
         severity: 'High',
         hazardLevel: nextHazardLevel,
         failureReason: m.reason,
-        desc: `${m.driverName} (${m.teamName}) berhenti di pinggir trek Sektor ${nextDebrisSector} akibat ${m.reason} (serpihan/oli ${nextDebrisPct}%).`,
+        sector: nextDebrisSector,
+        sectorFormId: mechForm.formId,
+        sectorFormLabel: mechForm.label,
+        sectorZone: mechForm.zoneName,
+        offLine: mechForm.offLine,
+        defaultFlag: mechForm.defaultFlag,
+        canEscalateToSc: mechForm.canEscalateToSc,
+        escalationReason: mechForm.escalationReason,
+        desc: `${m.driverName} (${m.teamName}) berhenti di ${mechForm.zoneName} akibat ${m.reason} (serpihan/oli ${nextDebrisPct}%).`,
         involved: [m.driverName],
         driver1Id: m.driverId,
         teamId: m.teamId,
@@ -2655,14 +2848,25 @@ export const createRaceSlice = (set, get) => ({
       nextDebrisPct = Math.min(100, nextDebrisPct + 22);
       nextDebrisSector = nextDebrisSector || Math.floor(Math.random() * 3) + 1;
       nextHazardLevel = debrisPctToHazardLevel(nextDebrisPct);
+      const punctureForm = pickSectorIncidentForm(nextDebrisSector, {
+        incidentType: 'tyre_puncture',
+      });
       candidateIncident = {
         id: nextUid('inc'),
         lap: nextLap,
         type: 'tyre_puncture',
-        title: `Ban Pecah Mendadak: ${p.driverName}`,
+        title: `Ban Pecah Mendadak di Sektor ${nextDebrisSector}: ${p.driverName}`,
         severity: 'Medium',
         hazardLevel: nextHazardLevel,
-        desc: `Ban ${p.driverName} (${p.teamName}) pecah di Sektor ${nextDebrisSector}, meninggalkan serpihan karet di racing line (serpihan ${nextDebrisPct}%).`,
+        sector: nextDebrisSector,
+        sectorFormId: punctureForm.formId,
+        sectorFormLabel: punctureForm.label,
+        sectorZone: punctureForm.zoneName,
+        offLine: punctureForm.offLine,
+        defaultFlag: punctureForm.defaultFlag,
+        canEscalateToSc: punctureForm.canEscalateToSc,
+        escalationReason: punctureForm.escalationReason,
+        desc: `Ban ${p.driverName} (${p.teamName}) pecah di ${punctureForm.zoneName}, meninggalkan serpihan karet di racing line (serpihan ${nextDebrisPct}%).`,
         involved: [p.driverName],
         driver1Id: p.driverId,
         teamId: p.teamId,
@@ -2758,18 +2962,32 @@ export const createRaceSlice = (set, get) => ({
             nextDebrisSector = nextDebrisSector || Math.floor(Math.random() * 3) + 1;
             nextHazardLevel = debrisPctToHazardLevel(nextDebrisPct);
           }
+          const clashSec = nextDebrisSector || Math.floor(Math.random() * 3) + 1;
+          const clashForm = pickSectorIncidentForm(clashSec, { incidentType: 'teammate_clash' });
           chosen = {
             type: 'teammate_clash',
             title: `PERANG SAUDARA ${tm1.teamName}: ${tm1.name} vs ${tm2.name}!`,
             severity: 'High',
             hazardLevel: hasDebris ? nextHazardLevel : 0,
-            desc: `${tm2.name} mengabaikan team orders dan mencoba menyalip rekan setimnya ${tm1.name} hingga keduanya bersenggolan roda!`,
+            sector: clashSec,
+            sectorFormId: clashForm.formId,
+            sectorFormLabel: clashForm.label,
+            sectorZone: clashForm.zoneName,
+            offLine: clashForm.offLine,
+            defaultFlag: clashForm.defaultFlag,
+            canEscalateToSc: clashForm.canEscalateToSc,
+            escalationReason: clashForm.escalationReason,
+            desc: `${tm2.name} mengabaikan team orders di ${clashForm.zoneName} dan mencoba menyalip rekan setimnya ${tm1.name} hingga keduanya bersenggolan roda!`,
             involved: [tm2.name, tm1.name],
             driver1Id: tm2.id,
             driver2Id: tm1.id,
             teamId: tm1.teamId,
             teamName: tm1.teamName,
-            suggestedSC: hasDebris ? 'Virtual Safety Car' : 'Green Flag',
+            suggestedSC: hasDebris
+              ? clashForm.offLine
+                ? `Yellow Flag (Sector ${clashSec})`
+                : 'Virtual Safety Car'
+              : 'Green Flag',
           };
           nextSeasonCivilWars[tm1.teamId] = (nextSeasonCivilWars[tm1.teamId] || 0) + 1;
           nextDramaHighlights = [
@@ -2784,7 +3002,7 @@ export const createRaceSlice = (set, get) => ({
           ].slice(0, 8);
         } else {
           const roll = Math.random();
-          if (roll < 0.18 && activeOnes.length > 14) {
+          if (roll < 0.16 && activeOnes.length > 14) {
             // Heavy crash with barrier damage
             const crashIdx = Math.min(
               activeOnes.length - 1,
@@ -2802,11 +3020,22 @@ export const createRaceSlice = (set, get) => ({
             nextDebrisSector = Math.floor(Math.random() * 3) + 1;
             nextHazardLevel = debrisPctToHazardLevel(nextDebrisPct);
             nextRaceExcitement = Math.min(100, nextRaceExcitement + 5);
+            const heavyForm = pickSectorIncidentForm(nextDebrisSector, {
+              incidentType: 'heavy_crash',
+            });
             chosen = {
               type: 'heavy_crash',
               title: `KECELAKAAN BERAT: ${crashCar.name} Menghantam Pembatas!`,
               severity: 'Critical',
               hazardLevel: nextHazardLevel,
+              sector: nextDebrisSector,
+              sectorFormId: heavyForm.formId,
+              sectorFormLabel: heavyForm.label,
+              sectorZone: heavyForm.zoneName,
+              offLine: false,
+              defaultFlag: heavyForm.defaultFlag,
+              canEscalateToSc: heavyForm.canEscalateToSc,
+              escalationReason: heavyForm.escalationReason,
               desc: `${crashCar.name} (${crashCar.teamName}) kehilangan kendali di Sektor ${nextDebrisSector} dan menghantam barrier TechPro! Serpihan menutup lintasan (${nextDebrisPct}%).`,
               involved: [crashCar.name],
               driver1Id: crashCar.id,
@@ -2828,26 +3057,79 @@ export const createRaceSlice = (set, get) => ({
               {
                 lap: nextLap,
                 category: 'CRASH',
-                text: `💥 HEAVY CRASH! ${crashCar.name} (${crashCar.teamName}) menghantam pembatas di Lap ${nextLap}!`,
+                text: `💥 HEAVY CRASH! ${crashCar.name} (${crashCar.teamName}) menghantam pembatas di Sektor ${nextDebrisSector} pada Lap ${nextLap}!`,
               },
             ]);
-          } else if (roll < 0.65) {
+          } else if (roll < 0.46) {
+            const sec = Math.floor(Math.random() * 3) + 1;
+            const form = pickSectorIncidentForm(sec, { incidentType: 'sector_incident' });
+            nextDebrisSector = sec;
+            nextDebrisPct = Math.min(100, nextDebrisPct + form.debrisDelta);
+            nextHazardLevel = debrisPctToHazardLevel(nextDebrisPct);
+            chosen = {
+              type: 'sector_incident',
+              title: `Sektor ${sec}: ${form.label} (${d1.name})`,
+              severity: form.defaultFlag === 'vsc' ? 'High' : 'Medium',
+              hazardLevel: nextHazardLevel,
+              sector: sec,
+              sectorFormId: form.formId,
+              sectorFormLabel: form.label,
+              sectorZone: form.zoneName,
+              offLine: form.offLine,
+              defaultFlag: form.defaultFlag,
+              canEscalateToSc: form.canEscalateToSc,
+              escalationReason: form.escalationReason,
+              desc: `${d1.name} (${d1.teamName}) memicu insiden "${form.label}" di ${form.zoneName} (serpihan ${nextDebrisPct}%).`,
+              involved: [d1.name],
+              driver1Id: d1.id,
+              teamId: d1.teamId,
+              teamName: d1.teamName,
+              suggestedSC:
+                form.defaultFlag === 'yellow'
+                  ? `Yellow Flag (Sector ${sec})`
+                  : form.defaultFlag === 'double_yellow'
+                  ? `Double Yellow (Sector ${sec})`
+                  : 'Virtual Safety Car',
+            };
+            nextRadioFeed = appendRadioEntries(nextRadioFeed, [
+              {
+                lap: nextLap,
+                category: 'INCIDENT',
+                text: `⚠️ Sektor ${sec} (${form.label}): ${d1.name} (${d1.teamName}) — marshal Sektor ${sec} siaga!`,
+              },
+            ]);
+          } else if (roll < 0.74) {
             nextDebrisPct = Math.min(100, nextDebrisPct + 38);
             nextDebrisSector = nextDebrisSector || Math.floor(Math.random() * 3) + 1;
             nextHazardLevel = debrisPctToHazardLevel(nextDebrisPct);
+            const colForm = pickSectorIncidentForm(nextDebrisSector, {
+              incidentType: 'collision',
+            });
             const pairKey = [d1.id, d2.id].sort().join('|');
             nextRivalries[pairKey] = (nextRivalries[pairKey] || 0) + 1;
             chosen = {
               type: 'collision',
-              title: `Benturan Overtake di Tikungan: ${d1.name} vs ${d2.name}`,
+              title: `Benturan Overtake di Sektor ${nextDebrisSector}: ${d1.name} vs ${d2.name}`,
               severity: 'High',
-              desc: `${d1.name} (${d1.teamName}) mencoba manuver agresif di Sektor ${nextDebrisSector} dan bersenggolan dengan ${d2.name} (${d2.teamName}). Puing sayap depan berserakan (${nextDebrisPct}%)!`,
+              hazardLevel: nextHazardLevel,
+              sector: nextDebrisSector,
+              sectorFormId: colForm.formId,
+              sectorFormLabel: colForm.label,
+              sectorZone: colForm.zoneName,
+              offLine: colForm.offLine,
+              defaultFlag: colForm.defaultFlag,
+              canEscalateToSc: colForm.canEscalateToSc,
+              escalationReason: colForm.escalationReason,
+              desc: `${d1.name} (${d1.teamName}) mencoba manuver agresif di ${colForm.zoneName} (${colForm.label}) dan bersenggolan dengan ${d2.name} (${d2.teamName}). Puing sayap depan berserakan (${nextDebrisPct}%)!`,
               involved: [d1.name, d2.name],
               driver1Id: d1.id,
               driver2Id: d2.id,
               teamId: d1.teamId,
               teamName: d1.teamName,
-              suggestedSC: 'Virtual Safety Car',
+              suggestedSC:
+                colForm.defaultFlag === 'double_yellow'
+                  ? `Double Yellow (Sector ${nextDebrisSector})`
+                  : 'Virtual Safety Car',
             };
           } else {
             chosen = {
@@ -2892,8 +3174,57 @@ export const createRaceSlice = (set, get) => ({
         });
         let penaltySec = 0;
 
-        if (auto.decisionKey === 'deploy_vsc') {
+        if (
+          auto.decisionKey === 'deploy_yellow_sector' ||
+          auto.decisionKey === 'deploy_double_yellow_sector'
+        ) {
+          const isDouble = auto.decisionKey === 'deploy_double_yellow_sector';
+          const sec = candidateIncident.sector || nextDebrisSector || 1;
+          activeSafetyCar = getSectorFlagLabel(auto.decisionKey, sec);
+          const yelDuration = calcLapDuration(activeSafetyCar, mods.lapPaceMultiplier);
+          nextSectorYellowTimer = createSectorYellowPlan({
+            lapDuration: yelDuration,
+            sector: sec,
+            isDouble,
+          });
+          nextVscElapsedSec = 0;
+          nextVscTargetSec = 0;
+          nextVscEndingSoon = false;
+          nextVscEscalationPlan = null;
+          nextActiveSectorIncident = {
+            sector: sec,
+            label: candidateIncident.sectorFormLabel || candidateIncident.title,
+            zoneName: candidateIncident.sectorZone || `Sektor ${sec}`,
+            stage: isDouble ? 'double_yellow' : 'yellow',
+          };
+          if (nextDebrisPct > 0 || nextHazardLevel > 0) {
+            nextDebrisPct = Math.max(0, nextDebrisPct - (isDouble ? 35 : 20));
+            nextHazardLevel = debrisPctToHazardLevel(nextDebrisPct);
+            if (nextDebrisPct < 20) nextDebrisSector = null;
+          }
+        } else if (auto.decisionKey === 'deploy_vsc') {
           activeSafetyCar = 'Virtual Safety Car';
+          const vscDur = calcLapDuration(activeSafetyCar, mods.lapPaceMultiplier);
+          const vscPlan = createSubLapVscPlan({
+            lapDuration: vscDur,
+            incident: candidateIncident,
+            sector: candidateIncident.sector || nextDebrisSector || 2,
+            trackCondition: activeCondition,
+            debrisPct: nextDebrisPct,
+            lap: nextLap,
+            totalLaps: liveRace.totalLaps,
+          });
+          nextVscElapsedSec = vscPlan.vscElapsedSec;
+          nextVscTargetSec = vscPlan.vscTargetSec;
+          nextVscEndingSoon = vscPlan.vscEndingSoon;
+          nextVscEscalationPlan = vscPlan.escalationPlan;
+          nextSectorYellowTimer = null;
+          nextActiveSectorIncident = {
+            sector: candidateIncident.sector || nextDebrisSector || 2,
+            label: candidateIncident.sectorFormLabel || candidateIncident.title,
+            zoneName: candidateIncident.sectorZone || `Sektor ${candidateIncident.sector || 2}`,
+            stage: 'vsc',
+          };
           if (nextDebrisPct > 0 || nextHazardLevel > 0) {
             nextDebrisPct = Math.max(0, nextDebrisPct - 45);
             nextHazardLevel = debrisPctToHazardLevel(nextDebrisPct);
@@ -2902,6 +3233,19 @@ export const createRaceSlice = (set, get) => ({
           }
         } else if (auto.decisionKey === 'deploy_sc') {
           activeSafetyCar = 'Safety Car';
+          nextVscElapsedSec = 0;
+          nextVscTargetSec = 0;
+          nextVscEndingSoon = false;
+          nextVscEscalationPlan = null;
+          nextSectorYellowTimer = null;
+          nextActiveSectorIncident = candidateIncident.sector
+            ? {
+                sector: candidateIncident.sector,
+                label: candidateIncident.sectorFormLabel || candidateIncident.title,
+                zoneName: candidateIncident.sectorZone || `Sektor ${candidateIncident.sector}`,
+                stage: 'sc',
+              }
+            : nextActiveSectorIncident;
           if (nextDebrisPct > 0 || nextHazardLevel > 0) {
             nextDebrisPct = Math.max(0, nextDebrisPct - 70);
             nextHazardLevel = debrisPctToHazardLevel(nextDebrisPct);
@@ -2910,6 +3254,13 @@ export const createRaceSlice = (set, get) => ({
           }
         } else if (auto.decisionKey === 'deploy_red_flag') {
           activeSafetyCar = 'Red Flag';
+          nextVscElapsedSec = 0;
+          nextVscTargetSec = 0;
+          nextVscEndingSoon = false;
+          nextVscEscalationPlan = null;
+          nextSectorYellowTimer = null;
+          nextActiveSectorIncident = null;
+          nextLastEscalationNotice = null;
           if (nextDebrisPct > 0 || nextHazardLevel > 0) {
             nextDebrisPct = 0;
             nextDebrisSector = null;
@@ -3010,6 +3361,13 @@ export const createRaceSlice = (set, get) => ({
         trackHazardLevel: nextHazardLevel,
         unnecessaryNeutralizationLaps: simStep.nextUnnecessaryNeutralizationLaps,
         lapsUnderCaution: updatedLapsUnderCaution,
+        vscElapsedSec: nextVscElapsedSec,
+        vscTargetSec: nextVscTargetSec,
+        vscEndingSoon: nextVscEndingSoon,
+        vscEscalationPlan: nextVscEscalationPlan,
+        sectorYellowTimer: nextSectorYellowTimer,
+        activeSectorIncident: nextActiveSectorIncident,
+        lastEscalationNotice: nextLastEscalationNotice,
         rainConsulted,
         raceExcitement: nextRaceExcitement,
         reputationDelta: cumulativeRepDelta,
@@ -3313,6 +3671,13 @@ export const createRaceSlice = (set, get) => ({
         debrisSector: null,
         trackHazardLevel: 0,
         trackGripPct: nextTrackGripPct,
+        vscElapsedSec: 0,
+        vscTargetSec: 0,
+        vscEndingSoon: false,
+        vscEscalationPlan: null,
+        sectorYellowTimer: null,
+        activeSectorIncident: null,
+        lastEscalationNotice: null,
         lapsUnderCaution: isStanding ? 0 : liveRace.lapsUnderCaution ?? 0,
         raceExcitement: Math.min(100, (liveRace.raceExcitement ?? 78) + 5),
         drivers: restartedDrivers,
@@ -3341,10 +3706,177 @@ export const createRaceSlice = (set, get) => ({
       return;
     }
 
-    const currentElapsed = useRaceTimerStore.getState().lapElapsed || 0;
-    const newElapsed = currentElapsed + delta * mult;
+    const deltaSec = delta * mult;
+    let workingLiveRace = liveRace;
+    const isVscActive = liveRace.safetyCar === 'Virtual Safety Car';
+    const isSectorYellowActive =
+      typeof liveRace.safetyCar === 'string' &&
+      (liveRace.safetyCar.startsWith('Yellow Flag') || liveRace.safetyCar.startsWith('Double Yellow')) &&
+      Boolean(liveRace.sectorYellowTimer);
 
-    if (newElapsed >= (liveRace.lapDuration || 72)) {
+    if (isVscActive || isSectorYellowActive) {
+      const cautionRes = advanceCautionTimer(liveRace, { deltaSec });
+      const activeCondition = liveRace.trackCondition || liveRace.weather || 'Dry';
+      const mods = getSimulationModifiers(state.regulations, state.characteristics, activeCondition);
+      const currentElapsed = useRaceTimerStore.getState().lapElapsed || 0;
+      const currentProgress = liveRace.lapDuration > 0 ? currentElapsed / liveRace.lapDuration : 0;
+
+      if (cautionRes.action === 'escalate_to_sc') {
+        const newDuration = calcLapDuration('Safety Car', mods.lapPaceMultiplier);
+        const rescaledElapsed = Math.min(newDuration - 2, Math.round(currentProgress * newDuration));
+        useRaceTimerStore.getState().setLapElapsed(Math.max(0, rescaledElapsed));
+
+        const prevGaTel = liveRace.greyAreaTelemetry || {
+          safetyCarCount: 0,
+          deployUsageByTeam: {},
+          lowRpmExposureByTeam: {},
+        };
+        const nextExcitement = Math.max(
+          10,
+          Math.min(100, (liveRace.raceExcitement ?? 78) + (cautionRes.excitementBoost ?? 9))
+        );
+        const nextActiveInc = liveRace.activeSectorIncident
+          ? { ...liveRace.activeSectorIncident, stage: 'escalated_sc' }
+          : {
+              sector: cautionRes.sector,
+              label: `Eskalasi Sektor ${cautionRes.sector}`,
+              zoneName: `Sektor ${cautionRes.sector}`,
+              stage: 'escalated_sc',
+            };
+
+        set({
+          liveRace: {
+            ...liveRace,
+            safetyCar: 'Safety Car',
+            lapDuration: newDuration,
+            vscElapsedSec: 0,
+            vscTargetSec: 0,
+            vscEndingSoon: false,
+            vscEscalationPlan: null,
+            sectorYellowTimer: null,
+            activeSectorIncident: nextActiveInc,
+            lastEscalationNotice: {
+              sector: cautionRes.sector,
+              reason: cautionRes.reason,
+              excitementBoost: cautionRes.excitementBoost ?? 9,
+              lap: liveRace.lap,
+            },
+            raceExcitement: nextExcitement,
+            greyAreaTelemetry: {
+              ...prevGaTel,
+              safetyCarCount: (prevGaTel.safetyCarCount || 0) + 1,
+            },
+            incidentHistory: [cautionRes.historyEntry, ...(liveRace.incidentHistory || [])],
+            dramaHighlights: [cautionRes.dramaHighlight, ...(liveRace.dramaHighlights || [])].slice(
+              0,
+              8
+            ),
+            radioFeed: appendRadioEntries(liveRace.radioFeed || [], cautionRes.radioEntries || []),
+          },
+        });
+        return;
+      }
+
+      if (cautionRes.action === 'end_vsc_to_green') {
+        const newDuration = calcLapDuration('Green Flag', mods.lapPaceMultiplier);
+        const rescaledElapsed = Math.min(newDuration - 2, Math.round(currentProgress * newDuration));
+        useRaceTimerStore.getState().setLapElapsed(Math.max(0, rescaledElapsed));
+
+        const nextDebrisPct = Math.max(0, (liveRace.debrisPct ?? 0) - 45);
+        const nextDebrisSector = nextDebrisPct < 20 ? null : liveRace.debrisSector ?? null;
+        const nextHazardLevel = debrisPctToHazardLevel(nextDebrisPct);
+        const nextTrackGripPct = getTrackGripPct({
+          lap: liveRace.lap || 1,
+          totalLaps: liveRace.totalLaps || 53,
+          trackWetnessPct: liveRace.trackWetnessPct ?? 0,
+          debrisPct: nextDebrisPct,
+        });
+
+        set({
+          liveRace: {
+            ...liveRace,
+            safetyCar: 'Green Flag',
+            lapDuration: newDuration,
+            debrisPct: nextDebrisPct,
+            debrisSector: nextDebrisSector,
+            trackHazardLevel: nextHazardLevel,
+            trackGripPct: nextTrackGripPct,
+            lapsUnderCaution: 0,
+            vscElapsedSec: 0,
+            vscTargetSec: 0,
+            vscEndingSoon: false,
+            vscEscalationPlan: null,
+            sectorYellowTimer: null,
+            activeSectorIncident: null,
+            lastEscalationNotice: null,
+            incidentHistory: [cautionRes.historyEntry, ...(liveRace.incidentHistory || [])],
+            radioFeed: appendRadioEntries(liveRace.radioFeed || [], cautionRes.radioEntries || []),
+          },
+        });
+        return;
+      }
+
+      if (cautionRes.action === 'end_sector_yellow_to_green') {
+        const newDuration = calcLapDuration('Green Flag', mods.lapPaceMultiplier);
+        const rescaledElapsed = Math.min(newDuration - 2, Math.round(currentProgress * newDuration));
+        useRaceTimerStore.getState().setLapElapsed(Math.max(0, rescaledElapsed));
+
+        const nextDebrisPct = Math.max(0, (liveRace.debrisPct ?? 0) - 35);
+        const nextDebrisSector = nextDebrisPct < 20 ? null : liveRace.debrisSector ?? null;
+        const nextHazardLevel = debrisPctToHazardLevel(nextDebrisPct);
+        const nextTrackGripPct = getTrackGripPct({
+          lap: liveRace.lap || 1,
+          totalLaps: liveRace.totalLaps || 53,
+          trackWetnessPct: liveRace.trackWetnessPct ?? 0,
+          debrisPct: nextDebrisPct,
+        });
+
+        set({
+          liveRace: {
+            ...liveRace,
+            safetyCar: 'Green Flag',
+            lapDuration: newDuration,
+            debrisPct: nextDebrisPct,
+            debrisSector: nextDebrisSector,
+            trackHazardLevel: nextHazardLevel,
+            trackGripPct: nextTrackGripPct,
+            lapsUnderCaution: 0,
+            sectorYellowTimer: null,
+            activeSectorIncident: null,
+            radioFeed: appendRadioEntries(liveRace.radioFeed || [], cautionRes.radioEntries || []),
+          },
+        });
+        return;
+      }
+
+      if (cautionRes.action === 'vsc_ending_soon') {
+        workingLiveRace = {
+          ...liveRace,
+          vscElapsedSec: cautionRes.vscElapsedSec,
+          vscEndingSoon: true,
+          radioFeed: appendRadioEntries(liveRace.radioFeed || [], cautionRes.radioEntries || []),
+        };
+      } else if (cautionRes.action === 'tick_vsc') {
+        workingLiveRace = {
+          ...liveRace,
+          vscElapsedSec: cautionRes.vscElapsedSec,
+        };
+      } else if (cautionRes.action === 'tick_sector_yellow') {
+        workingLiveRace = {
+          ...liveRace,
+          sectorYellowTimer: cautionRes.sectorYellowTimer,
+        };
+      }
+    }
+
+    const currentElapsed = useRaceTimerStore.getState().lapElapsed || 0;
+    const newElapsed = currentElapsed + deltaSec;
+
+    if (workingLiveRace !== liveRace) {
+      set({ liveRace: workingLiveRace });
+    }
+
+    if (newElapsed >= (workingLiveRace.lapDuration || 72)) {
       get().tickLiveRace();
     } else {
       useRaceTimerStore.getState().setLapElapsed(newElapsed);
@@ -3389,6 +3921,14 @@ export const createRaceSlice = (set, get) => ({
     let excitementDelta = 0;
     let disqualifyDriverId = null;
 
+    let nextVscElapsedSec = liveRace.vscElapsedSec || 0;
+    let nextVscTargetSec = liveRace.vscTargetSec || 0;
+    let nextVscEndingSoon = Boolean(liveRace.vscEndingSoon);
+    let nextVscEscalationPlan = liveRace.vscEscalationPlan || null;
+    let nextSectorYellowTimer = liveRace.sectorYellowTimer || null;
+    let nextActiveSectorIncident = liveRace.activeSectorIncident || null;
+    let nextLastEscalationNotice = liveRace.lastEscalationNotice || null;
+
     if (decisionKey === 'no_action') {
       if ((inc.type === 'collision' || inc.type === 'lap1_chaos') && scToTrigger === 'Green Flag') {
         nextDebrisPct = Math.max(nextDebrisPct, 45);
@@ -3431,10 +3971,64 @@ export const createRaceSlice = (set, get) => ({
       decisionLog = `VONIS STEWARDS: Tim ${inc.teamName || inc.involved[0]} dijatuhi denda sebesar $250,000 disetor ke kas liga.`;
       radioConfirm = `Deputy Elena: Notifikasi denda $250,000 resmi dikirimkan ke ${inc.teamName || inc.involved[0]}.`;
       fineToLeague = 250_000;
+    } else if (
+      decisionKey === 'deploy_yellow_sector' ||
+      decisionKey === 'deploy_double_yellow_sector'
+    ) {
+      const isDouble = decisionKey === 'deploy_double_yellow_sector';
+      const sec = inc.sector || nextDebrisSector || 1;
+      const flagLabel = getSectorFlagLabel(decisionKey, sec);
+      const modsForYel = getSimulationModifiers(state.regulations, state.characteristics, activeCondition);
+      const yelDuration = calcLapDuration(flagLabel, modsForYel.lapPaceMultiplier);
+      decisionLog = `RACE DIRECTOR: ${flagLabel} dikibarkan untuk ${inc.sectorFormLabel || inc.title}.`;
+      radioConfirm = `Deputy Elena: ${flagLabel} aktif di Sektor ${sec}! Sektor lain tetap balapan kecepatan penuh.`;
+      scToTrigger = flagLabel;
+      nextSectorYellowTimer = createSectorYellowPlan({
+        lapDuration: yelDuration,
+        sector: sec,
+        isDouble,
+      });
+      nextVscElapsedSec = 0;
+      nextVscTargetSec = 0;
+      nextVscEndingSoon = false;
+      nextVscEscalationPlan = null;
+      nextActiveSectorIncident = {
+        sector: sec,
+        label: inc.sectorFormLabel || inc.title,
+        zoneName: inc.sectorZone || `Sektor ${sec}`,
+        stage: isDouble ? 'double_yellow' : 'yellow',
+      };
+      if (nextDebrisPct > 0 || nextHazardLevel > 0) {
+        nextDebrisPct = Math.max(0, nextDebrisPct - (isDouble ? 35 : 20));
+        nextHazardLevel = debrisPctToHazardLevel(nextDebrisPct);
+        if (nextDebrisPct < 20) nextDebrisSector = null;
+      }
     } else if (decisionKey === 'deploy_vsc') {
-      decisionLog = `RACE DIRECTOR: Virtual Safety Car (VSC) diaktifkan guna evakuasi lintasan & pembersihan puing.`;
-      radioConfirm = 'Deputy Elena: Virtual Safety Car diaktifkan! Marshal sedang bergerak menyapu lintasan.';
+      const modsForVsc = getSimulationModifiers(state.regulations, state.characteristics, activeCondition);
+      const vscDuration = calcLapDuration('Virtual Safety Car', modsForVsc.lapPaceMultiplier);
+      const vscPlan = createSubLapVscPlan({
+        lapDuration: vscDuration,
+        incident: inc,
+        sector: inc.sector || nextDebrisSector || 2,
+        trackCondition: activeCondition,
+        debrisPct: nextDebrisPct,
+        lap: liveRace.lap || 1,
+        totalLaps: liveRace.totalLaps || 15,
+      });
+      decisionLog = `RACE DIRECTOR: Virtual Safety Car (VSC <1 Lap) diaktifkan (~${vscPlan.vscTargetSec}s) guna evakuasi lintasan & pembersihan puing.`;
+      radioConfirm = `Deputy Elena: VSC singkat diaktifkan (~${vscPlan.vscTargetSec}s, <1 lap)! Marshal sedang bergerak menyapu lintasan.`;
       scToTrigger = 'Virtual Safety Car';
+      nextVscElapsedSec = vscPlan.vscElapsedSec;
+      nextVscTargetSec = vscPlan.vscTargetSec;
+      nextVscEndingSoon = vscPlan.vscEndingSoon;
+      nextVscEscalationPlan = vscPlan.escalationPlan;
+      nextSectorYellowTimer = null;
+      nextActiveSectorIncident = {
+        sector: inc.sector || nextDebrisSector || 2,
+        label: inc.sectorFormLabel || inc.title,
+        zoneName: inc.sectorZone || `Sektor ${inc.sector || 2}`,
+        stage: 'vsc',
+      };
       if (nextDebrisPct > 0 || nextHazardLevel > 0) {
         nextDebrisPct = Math.max(0, nextDebrisPct - 45);
         nextHazardLevel = debrisPctToHazardLevel(nextDebrisPct);
@@ -3445,6 +4039,19 @@ export const createRaceSlice = (set, get) => ({
       decisionLog = `RACE DIRECTOR: Full Safety Car (SC) resmi diterjunkan ke lintasan! Seluruh mobil merapatkan barisan.`;
       radioConfirm = 'Deputy Elena: Safety Car keluar dari pit-lane sekarang, seluruh barisan merapat aman.';
       scToTrigger = 'Safety Car';
+      nextVscElapsedSec = 0;
+      nextVscTargetSec = 0;
+      nextVscEndingSoon = false;
+      nextVscEscalationPlan = null;
+      nextSectorYellowTimer = null;
+      nextActiveSectorIncident = inc.sector
+        ? {
+            sector: inc.sector,
+            label: inc.sectorFormLabel || inc.title,
+            zoneName: inc.sectorZone || `Sektor ${inc.sector}`,
+            stage: 'sc',
+          }
+        : nextActiveSectorIncident;
       if (nextDebrisPct > 0 || nextHazardLevel > 0) {
         nextDebrisPct = Math.max(0, nextDebrisPct - 70);
         nextHazardLevel = debrisPctToHazardLevel(nextDebrisPct);
@@ -3455,6 +4062,13 @@ export const createRaceSlice = (set, get) => ({
       decisionLog = `RACE DIRECTOR: ALL RED — Red Flag resmi dikibarkan! Sesi dihentikan sementara di pit lane.`;
       radioConfirm = 'Deputy Elena: All Red! Bendera merah dikibarkan, seluruh mobil kembali masuk pit lane.';
       scToTrigger = 'Red Flag';
+      nextVscElapsedSec = 0;
+      nextVscTargetSec = 0;
+      nextVscEndingSoon = false;
+      nextVscEscalationPlan = null;
+      nextSectorYellowTimer = null;
+      nextActiveSectorIncident = null;
+      nextLastEscalationNotice = null;
       if (nextDebrisPct > 0 || nextHazardLevel > 0) {
         nextDebrisPct = 0;
         nextDebrisSector = null;
@@ -3605,6 +4219,13 @@ export const createRaceSlice = (set, get) => ({
         debrisSector: nextDebrisSector,
         trackGripPct: nextTrackGripPct,
         trackHazardLevel: nextHazardLevel,
+        vscElapsedSec: nextVscElapsedSec,
+        vscTargetSec: nextVscTargetSec,
+        vscEndingSoon: nextVscEndingSoon,
+        vscEscalationPlan: nextVscEscalationPlan,
+        sectorYellowTimer: nextSectorYellowTimer,
+        activeSectorIncident: nextActiveSectorIncident,
+        lastEscalationNotice: nextLastEscalationNotice,
         raceExcitement: Math.max(10, Math.min(100, (liveRace.raceExcitement ?? 78) + excitementDelta)),
         reputationDelta: isSeasonSession
           ? (liveRace.reputationDelta || 0) + repChange

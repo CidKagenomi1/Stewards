@@ -8,6 +8,12 @@ import {
   buildOvertakeCommentary,
   buildDramaRadioEntries,
   buildStewardsReactionRadio,
+  SECTOR_INCIDENT_FORMS,
+  pickSectorIncidentForm,
+  getSectorFlagLabel,
+  createSubLapVscPlan,
+  createSectorYellowPlan,
+  advanceCautionTimer,
 } from '../src/engine/raceAssistantEngine.js';
 import { simulateRaceLap } from '../src/engine/raceSimulationEngine.js';
 
@@ -266,5 +272,173 @@ describe('raceAssistantEngine', () => {
       }),
       true
     );
+  });
+
+  it('provides distinct incident forms per sector (S1, S2, S3) via pickSectorIncidentForm', () => {
+    [1, 2, 3].forEach((sector) => {
+      assert.ok(Array.isArray(SECTOR_INCIDENT_FORMS[sector]));
+      assert.equal(SECTOR_INCIDENT_FORMS[sector].length, 3);
+      const picked = pickSectorIncidentForm(sector, { incidentType: 'sector_incident' }, () => 0.1);
+      assert.equal(picked.sector, sector);
+      assert.ok(picked.formId && picked.label && picked.zoneName);
+    });
+
+    const mechForm = pickSectorIncidentForm(2, { incidentType: 'mechanical_blowout' });
+    assert.equal(mechForm.defaultFlag, 'vsc');
+    const punctureForm = pickSectorIncidentForm(3, { incidentType: 'tyre_puncture' });
+    assert.equal(punctureForm.defaultFlag, 'double_yellow');
+    const clashForm = pickSectorIncidentForm(1, { incidentType: 'teammate_clash' });
+    assert.equal(clashForm.offLine, true);
+    assert.equal(getSectorFlagLabel('deploy_yellow_sector', 2), 'Yellow Flag (Sector 2)');
+    assert.equal(getSectorFlagLabel('deploy_double_yellow_sector', 3), 'Double Yellow (Sector 3)');
+  });
+
+  it('recommends and auto-deploys per-sector Yellow / Double Yellow flags for localized incidents', () => {
+    const offLineInc = {
+      type: 'sector_incident',
+      sector: 1,
+      sectorFormLabel: 'Lock-up ke Gravel T1',
+      sectorZone: 'Zona Pengereman & Tikungan Pembuka S1',
+      offLine: true,
+      defaultFlag: 'yellow',
+      canEscalateToSc: false,
+      involved: ['Lucas Vance'],
+      hazardLevel: 0,
+    };
+    const offBrief = buildIncidentBriefing(offLineInc, { lap: 5, totalLaps: 20, trackCondition: 'Dry' });
+    assert.equal(offBrief.recommendedDecision, 'deploy_yellow_sector');
+    assert.ok(offBrief.question.includes('Sektor 1'));
+    const offAuto = pickAssistantAutoDecision(offLineInc, { trackCondition: 'Dry' });
+    assert.equal(offAuto.decisionKey, 'deploy_yellow_sector');
+    assert.equal(offAuto.flagStatus, 'Yellow Flag (Sector 1)');
+
+    const dblInc = {
+      type: 'sector_incident',
+      sector: 2,
+      sectorFormLabel: 'Senggol Pagar Esses S2',
+      sectorZone: 'Tikungan Teknis & Esses Cepat S2',
+      offLine: false,
+      defaultFlag: 'double_yellow',
+      canEscalateToSc: true,
+      involved: ['Matteo Rossi'],
+      hazardLevel: 1,
+    };
+    const dblBrief = buildIncidentBriefing(dblInc, { lap: 7, totalLaps: 20, trackCondition: 'Dry' });
+    assert.equal(dblBrief.recommendedDecision, 'deploy_double_yellow_sector');
+    const dblAuto = pickAssistantAutoDecision(dblInc, { trackCondition: 'Dry' });
+    assert.equal(dblAuto.decisionKey, 'deploy_double_yellow_sector');
+    assert.equal(dblAuto.flagStatus, 'Double Yellow (Sector 2)');
+  });
+
+  it('keeps VSC strictly under 1 lap and progresses through vsc_ending_soon to end_vsc_to_green', () => {
+    [55, 74, 105, 130].forEach((dur) => {
+      const plan = createSubLapVscPlan({
+        lapDuration: dur,
+        incident: null,
+        trackCondition: 'Dry',
+        debrisPct: 0,
+        rng: () => 0.99,
+      });
+      assert.ok(plan.vscTargetSec < dur, `Expected ${plan.vscTargetSec} < ${dur}`);
+      assert.equal(plan.escalationPlan, null);
+    });
+
+    const vscPlan = createSubLapVscPlan({
+      lapDuration: 90,
+      incident: { sector: 3, canEscalateToSc: false },
+      trackCondition: 'Dry',
+      debrisPct: 25,
+      rng: () => 0.8,
+    });
+    assert.ok(vscPlan.vscTargetSec < 90);
+    assert.equal(vscPlan.escalationPlan, null);
+
+    const lr = {
+      lap: 6,
+      lapDuration: 90,
+      safetyCar: 'Virtual Safety Car',
+      debrisSector: 3,
+      vscElapsedSec: vscPlan.vscTargetSec - 9,
+      vscTargetSec: vscPlan.vscTargetSec,
+      vscEndingSoon: false,
+      vscEscalationPlan: null,
+    };
+    const warnRes = advanceCautionTimer(lr, { deltaSec: 2 });
+    assert.equal(warnRes.action, 'vsc_ending_soon');
+    assert.ok(warnRes.radioEntries.length >= 1);
+
+    const endRes = advanceCautionTimer(
+      { ...lr, vscElapsedSec: warnRes.vscElapsedSec, vscEndingSoon: true },
+      { deltaSec: 10 }
+    );
+    assert.equal(endRes.action, 'end_vsc_to_green');
+    assert.ok(endRes.durationSec < 90);
+    assert.ok(endRes.historyEntry.title.includes('<1 Lap'));
+  });
+
+  it('escalates VSC to full Safety Car mid-VSC with drama boost and radio highlights', () => {
+    const plan = createSubLapVscPlan({
+      lapDuration: 100,
+      incident: {
+        sector: 2,
+        canEscalateToSc: true,
+        escalationReason: 'Mobil tersangkut di blind apex S2.',
+      },
+      trackCondition: 'Wet',
+      debrisPct: 50,
+      lap: 14,
+      totalLaps: 15,
+      rng: () => 0.1,
+    });
+    assert.ok(plan.escalationPlan !== null);
+    assert.equal(plan.escalationPlan.sector, 2);
+    assert.ok(plan.escalationPlan.triggerAtSec < plan.vscTargetSec);
+    assert.ok(plan.escalationPlan.excitementBoost >= 8 && plan.escalationPlan.excitementBoost <= 12);
+
+    const escRes = advanceCautionTimer(
+      {
+        lap: 14,
+        lapDuration: 100,
+        safetyCar: 'Virtual Safety Car',
+        vscElapsedSec: plan.escalationPlan.triggerAtSec - 1,
+        vscTargetSec: plan.vscTargetSec,
+        vscEndingSoon: false,
+        vscEscalationPlan: plan.escalationPlan,
+      },
+      { deltaSec: 2 }
+    );
+    assert.equal(escRes.action, 'escalate_to_sc');
+    assert.equal(escRes.sector, 2);
+    assert.ok(escRes.excitementBoost > 0);
+    assert.ok(escRes.radioEntries.length >= 2);
+    assert.ok(escRes.dramaHighlight.title.includes('VSC → SC'));
+  });
+
+  it('clears assistant-managed sector Yellow Flag mid-lap via createSectorYellowPlan and advanceCautionTimer', () => {
+    const timer = createSectorYellowPlan({ lapDuration: 80, sector: 1, isDouble: false, rng: () => 0.5 });
+    assert.ok(timer.targetSec > 0 && timer.targetSec < 80);
+
+    const tick = advanceCautionTimer(
+      {
+        lap: 4,
+        safetyCar: 'Yellow Flag (Sector 1)',
+        sectorYellowTimer: timer,
+      },
+      { deltaSec: 5 }
+    );
+    assert.equal(tick.action, 'tick_sector_yellow');
+    assert.equal(tick.sectorYellowTimer.elapsedSec, 5);
+
+    const cleared = advanceCautionTimer(
+      {
+        lap: 4,
+        safetyCar: 'Yellow Flag (Sector 1)',
+        sectorYellowTimer: tick.sectorYellowTimer,
+      },
+      { deltaSec: timer.targetSec }
+    );
+    assert.equal(cleared.action, 'end_sector_yellow_to_green');
+    assert.equal(cleared.sector, 1);
+    assert.ok(cleared.radioEntries[0].text.includes('Green Flag'));
   });
 });

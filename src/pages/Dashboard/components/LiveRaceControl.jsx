@@ -139,13 +139,22 @@ export default function LiveRaceControl({
       })
     : null;
 
+  const vscRemainingSec =
+    liveRace.safetyCar === 'Virtual Safety Car' && (liveRace.vscTargetSec || 0) > 0
+      ? Math.max(0, Math.ceil((liveRace.vscTargetSec || 0) - (liveRace.vscElapsedSec || 0)))
+      : null;
+
   const flagPaceNote =
     liveRace.safetyCar === 'Green Flag'
       ? `Pace: Normal (~${liveRace.lapDuration || 72}s/lap)`
       : liveRace.safetyCar === 'Red Flag'
       ? 'SESI DITANGGUHKAN (Mobil di Jalur Pit)'
       : liveRace.safetyCar === 'Virtual Safety Car'
-      ? `Pace: VSC Delta (~${liveRace.lapDuration || 105}s Lebih Pelan)`
+      ? liveRace.vscEndingSoon
+        ? 'VSC ENDING! Bersiap Green Flag'
+        : vscRemainingSec !== null
+        ? `Pace: VSC Delta • Berakhir ~${vscRemainingSec}s (<1 Lap)`
+        : `Pace: VSC Delta (~${liveRace.lapDuration || 105}s Lebih Pelan)`
       : liveRace.safetyCar === 'Safety Car'
       ? `Pace: SC Konvoi (~${liveRace.lapDuration || 135}s Sangat Pelan)`
       : liveRace.safetyCar?.startsWith('Double Yellow')
@@ -215,6 +224,11 @@ export default function LiveRaceControl({
           <div className={`rm-flag-indicator ${flagIndicatorClass}`}>
             <Icon name="flag" size={14} />
             <span>{liveRace.safetyCar}</span>
+            {liveRace.safetyCar === 'Virtual Safety Car' && vscRemainingSec !== null && (
+              <span className="rm-tag rm-tag-warning" style={{ marginLeft: '4px', padding: '1px 5px', fontSize: '10px' }}>
+                {liveRace.vscEndingSoon ? 'END' : `~${vscRemainingSec}s`}
+              </span>
+            )}
           </div>
           <div className="rm-lr-lap-pill">
             <span>LAP</span>
@@ -404,6 +418,23 @@ export default function LiveRaceControl({
         </div>
       )}
 
+      {liveRace.lastEscalationNotice && liveRace.safetyCar === 'Safety Car' && (
+        <div
+          className="rm-broadcast-warn"
+          role="status"
+          style={{ borderColor: 'var(--clr-status-red)' }}
+        >
+          <Icon name="alert-triangle" size={16} className="rm-text-red" />
+          <span>
+            <strong>
+              ESKALASI VSC → SAFETY CAR (Sektor {liveRace.lastEscalationNotice.sector}):
+            </strong>{' '}
+            {liveRace.lastEscalationNotice.reason}{' '}
+            <strong>+{liveRace.lastEscalationNotice.excitementBoost}% Drama Lintasan</strong>
+          </span>
+        </div>
+      )}
+
       {showBroadcastWarn && (
         <div className="rm-broadcast-warn" role="status">
           <Icon name="alert-triangle" size={16} className="rm-text-yellow" />
@@ -572,10 +603,22 @@ export default function LiveRaceControl({
             {[1, 2, 3].map((secNum) => {
               const secState = getLiveSectorState(secNum, liveRace.safetyCar);
               const hasSectorDebris = debrisPct >= 20 && debrisSector === secNum;
+              const sectorIncident =
+                liveRace.activeSectorIncident?.sector === secNum
+                  ? liveRace.activeSectorIncident
+                  : null;
               return (
                 <div key={secNum} className={`rm-sector-seg rm-sector-seg--${secState.cls}`}>
                   <span>
                     SECTOR {secNum}
+                    {sectorIncident && (
+                      <span
+                        className="rm-sector-debris-badge"
+                        title={sectorIncident.zoneName || sectorIncident.label}
+                      >
+                        {sectorIncident.label}
+                      </span>
+                    )}
                     {hasSectorDebris && (
                       <span className="rm-sector-debris-badge">DEBRIS {debrisPct}%</span>
                     )}

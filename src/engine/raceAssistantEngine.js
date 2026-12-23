@@ -1,12 +1,450 @@
 /**
  * Race Control Deputy Assistant, crew consultation briefings,
- * relaxed auto-handling, and live overtake commentary engine.
+ * relaxed auto-handling, per-sector incident forms, sub-1-lap VSC timers,
+ * staged VSC -> SC escalations, and live overtake commentary engine.
  */
+
+const clamp = (val, min, max) => Math.max(min, Math.min(max, val));
+
+export const SECTOR_INCIDENT_FORMS = {
+  1: [
+    {
+      formId: 's1_lockup_gravel',
+      sector: 1,
+      label: 'Lock-up ke Gravel T1',
+      zoneName: 'Zona Pengereman & Tikungan Pembuka S1',
+      offLine: true,
+      defaultFlag: 'yellow',
+      debrisDelta: 12,
+      canEscalateToSc: false,
+      escalationReason: 'Mobil tertanam terlalu dalam di gravel trap Tikungan 1.',
+    },
+    {
+      formId: 's1_kerb_wing_shatter',
+      sector: 1,
+      label: 'Serpihan Sayap di Kerb S1',
+      zoneName: 'Zona Pengereman & Tikungan Pembuka S1',
+      offLine: false,
+      defaultFlag: 'double_yellow',
+      debrisDelta: 28,
+      canEscalateToSc: true,
+      escalationReason: 'Serpihan karbon tajam menyebar melintasi racing line S1 saat marshal masuk.',
+    },
+    {
+      formId: 's1_braking_contact',
+      sector: 1,
+      label: 'Benturan Zona Pengereman S1',
+      zoneName: 'Zona Pengereman & Tikungan Pembuka S1',
+      offLine: false,
+      defaultFlag: 'vsc',
+      debrisDelta: 36,
+      canEscalateToSc: true,
+      escalationReason: 'Mobil berhenti di dekat apex T1 dan butuh alat berat evakuasi di S1.',
+    },
+  ],
+  2: [
+    {
+      formId: 's2_highspeed_spin',
+      sector: 2,
+      label: 'Melintir di Area Run-Off S2',
+      zoneName: 'Tikungan Teknis & Esses Cepat S2',
+      offLine: true,
+      defaultFlag: 'yellow',
+      debrisDelta: 10,
+      canEscalateToSc: false,
+      escalationReason: 'Mobil gagal menyalakan ulang mesin di run-off Esses S2.',
+    },
+    {
+      formId: 's2_barrier_brush',
+      sector: 2,
+      label: 'Senggol Pagar Esses S2',
+      zoneName: 'Tikungan Teknis & Esses Cepat S2',
+      offLine: false,
+      defaultFlag: 'double_yellow',
+      debrisDelta: 30,
+      canEscalateToSc: true,
+      escalationReason: 'Panel pagar pembatas Esses S2 bergeser dan perlu perbaikan marshal.',
+    },
+    {
+      formId: 's2_blind_apex_stall',
+      sector: 2,
+      label: 'Mobil Mogok di Blind Apex S2',
+      zoneName: 'Tikungan Teknis & Esses Cepat S2',
+      offLine: false,
+      defaultFlag: 'vsc',
+      debrisDelta: 32,
+      canEscalateToSc: true,
+      escalationReason: 'Evakuasi mobil mogok di blind apex S2 terlalu berbahaya tanpa Safety Car.',
+    },
+  ],
+  3: [
+    {
+      formId: 's3_final_corner_wide',
+      sector: 3,
+      label: 'Melebar ke Kerb Akhir S3',
+      zoneName: 'Chicane Akhir & Jalur Masuk Pit S3',
+      offLine: true,
+      defaultFlag: 'yellow',
+      debrisDelta: 12,
+      canEscalateToSc: false,
+      escalationReason: 'Kerikil terbawa penuh ke racing line tikungan akhir S3.',
+    },
+    {
+      formId: 's3_pit_entry_spin',
+      sector: 3,
+      label: 'Spin Dekat Jalur Masuk Pit S3',
+      zoneName: 'Chicane Akhir & Jalur Masuk Pit S3',
+      offLine: false,
+      defaultFlag: 'double_yellow',
+      debrisDelta: 26,
+      canEscalateToSc: true,
+      escalationReason: 'Posisi mobil memblokir jalur masuk pit lane S3 sehingga butuh netralisasi penuh.',
+    },
+    {
+      formId: 's3_straight_oil_smoke',
+      sector: 3,
+      label: 'Asap & Ceceran Oli Trek Lurus S3',
+      zoneName: 'Chicane Akhir & Jalur Masuk Pit S3',
+      offLine: false,
+      defaultFlag: 'vsc',
+      debrisDelta: 34,
+      canEscalateToSc: true,
+      escalationReason: 'Ceceran oli di zona pengereman akhir S3 memicu cengkeraman nol dan butuh Safety Car.',
+    },
+  ],
+};
+
+function normalizeSectorNumber(sector) {
+  const num = Number(sector);
+  if (num === 1 || num === 2 || num === 3) return num;
+  return 2;
+}
+
+export function pickSectorIncidentForm(
+  sector,
+  { incidentType = 'sector_incident' } = {},
+  rng = Math.random
+) {
+  const sec = normalizeSectorNumber(sector);
+  const forms = SECTOR_INCIDENT_FORMS[sec] || SECTOR_INCIDENT_FORMS[1];
+
+  if (incidentType === 'mechanical_blowout') {
+    const preferred = forms.find((f) => f.defaultFlag === 'vsc') || forms[forms.length - 1];
+    return { ...preferred };
+  }
+  if (incidentType === 'tyre_puncture') {
+    const preferred = forms.find((f) => f.defaultFlag === 'double_yellow') || forms[1];
+    return { ...preferred };
+  }
+  if (incidentType === 'heavy_crash' || incidentType === 'lap1_chaos') {
+    const preferred =
+      forms.find((f) => f.canEscalateToSc && f.defaultFlag === 'vsc') || forms[forms.length - 1];
+    return { ...preferred };
+  }
+  if (incidentType === 'teammate_clash') {
+    const preferred = forms.find((f) => f.offLine) || forms[0];
+    return { ...preferred };
+  }
+  if (incidentType === 'collision') {
+    const idx = rng() < 0.45 ? 1 : 2;
+    return { ...(forms[idx] || forms[forms.length - 1]) };
+  }
+
+  const pickIdx = Math.min(forms.length - 1, Math.max(0, Math.floor(rng() * forms.length)));
+  return { ...forms[pickIdx] };
+}
+
+export function getSectorFlagLabel(decisionKey, sector = 1) {
+  const sec = normalizeSectorNumber(sector);
+  if (decisionKey === 'deploy_double_yellow_sector') {
+    return `Double Yellow (Sector ${sec})`;
+  }
+  return `Yellow Flag (Sector ${sec})`;
+}
+
+export function createSubLapVscPlan({
+  lapDuration = 74,
+  incident = null,
+  sector = null,
+  trackCondition = 'Dry',
+  debrisPct = 0,
+  lap = 1,
+  totalLaps = 15,
+  rng = Math.random,
+} = {}) {
+  const safeLapDur = Math.max(30, Number(lapDuration) || 74);
+  const vscTargetSec = clamp(
+    Math.round(safeLapDur * (0.38 + rng() * 0.3)),
+    18,
+    Math.max(20, safeLapDur - 12)
+  );
+
+  const isCleanDryManual = !incident && debrisPct < 20 && trackCondition === 'Dry';
+  let escalationChance = 0.3;
+  if (isCleanDryManual) {
+    escalationChance = 0;
+  } else if (incident?.canEscalateToSc || trackCondition === 'Wet' || debrisPct >= 45) {
+    escalationChance = 0.5;
+  }
+
+  let escalationPlan = null;
+  if (escalationChance > 0 && rng() < escalationChance) {
+    const resolvedSector = normalizeSectorNumber(sector ?? incident?.sector ?? 2);
+    const triggerAtSec = clamp(
+      Math.round(vscTargetSec * (0.42 + rng() * 0.28)),
+      10,
+      Math.max(12, vscTargetSec - 6)
+    );
+    const lateOrWetBonus = trackCondition === 'Wet' || lap >= totalLaps - 3 ? 2 : 0;
+    const excitementBoost = clamp(8 + Math.round(rng() * 2) + lateOrWetBonus, 8, 12);
+    const reason =
+      incident?.escalationReason ||
+      (trackCondition === 'Wet'
+        ? `Genangan air & visibilitas memburuk di Sektor ${resolvedSector} saat evakuasi berlangsung.`
+        : `Marshal melaporkan kerusakan lebih parah di Sektor ${resolvedSector} — alat berat wajib masuk lintasan.`);
+    escalationPlan = {
+      triggerAtSec,
+      sector: resolvedSector,
+      reason,
+      excitementBoost,
+    };
+  }
+
+  return {
+    vscElapsedSec: 0,
+    vscTargetSec,
+    vscEndingSoon: false,
+    escalationPlan,
+  };
+}
+
+export function createSectorYellowPlan({
+  lapDuration = 74,
+  sector = 1,
+  isDouble = false,
+  rng = Math.random,
+} = {}) {
+  const safeLapDur = Math.max(30, Number(lapDuration) || 74);
+  const ratio = isDouble ? 0.32 + rng() * 0.18 : 0.22 + rng() * 0.16;
+  const maxTarget = Math.max(14, safeLapDur - 12);
+  const targetSec = clamp(Math.round(safeLapDur * ratio), 10, maxTarget);
+
+  return {
+    sector: normalizeSectorNumber(sector),
+    isDouble: Boolean(isDouble),
+    elapsedSec: 0,
+    targetSec,
+  };
+}
+
+export function advanceCautionTimer(liveRace = {}, { deltaSec = 1 } = {}) {
+  const step = Math.max(0, Number(deltaSec) || 0);
+  const lap = liveRace.lap || 1;
+  const activeFlag = liveRace.safetyCar || 'Green Flag';
+
+  if (activeFlag === 'Virtual Safety Car') {
+    const nextElapsed = (liveRace.vscElapsedSec || 0) + step;
+    const targetSec =
+      liveRace.vscTargetSec > 0
+        ? liveRace.vscTargetSec
+        : Math.max(18, Math.round((liveRace.lapDuration || 74) * 0.55));
+    const plan = liveRace.vscEscalationPlan || null;
+
+    if (plan && nextElapsed >= plan.triggerAtSec) {
+      const sector = normalizeSectorNumber(plan.sector ?? liveRace.debrisSector ?? 2);
+      const excitementBoost = plan.excitementBoost ?? 9;
+      return {
+        action: 'escalate_to_sc',
+        sector,
+        reason: plan.reason,
+        excitementBoost,
+        radioEntries: [
+          {
+            lap,
+            category: 'SAFETY',
+            text: `🚨 Deputy Elena: ESKALASI VSC → SAFETY CAR! Situasi di Sektor ${sector} memburuk — ${plan.reason} Safety Car langsung keluar dari pit lane!`,
+          },
+          {
+            lap,
+            category: 'DRAMA',
+            text: `📻 Pit Wall: "Safety Car turun mendadak saat VSC! Semua tim berebut panggil pembalap masuk pit — drama balapan memuncak (+${excitementBoost}% Drama)!"`,
+          },
+        ],
+        historyEntry: {
+          id: `esc_${Date.now()}_${lap}`,
+          lap,
+          title: `ESKALASI VSC → SAFETY CAR (Sektor ${sector})`,
+          decisionLog: `DEPUTY ELENA: ${plan.reason} Netralisasi dinaikkan dari VSC ke Full Safety Car (+${excitementBoost}% Drama Lintasan).`,
+        },
+        dramaHighlight: {
+          id: `dr_esc_${Date.now()}_${lap}`,
+          lap,
+          category: 'SAFETY',
+          title: `ESKALASI VSC → SC di Sektor ${sector}!`,
+          detail: plan.reason,
+        },
+      };
+    }
+
+    if (nextElapsed >= targetSec) {
+      const sector = normalizeSectorNumber(
+        liveRace.debrisSector ?? liveRace.activeSectorIncident?.sector ?? 2
+      );
+      const durationSec = Math.round(nextElapsed);
+      return {
+        action: 'end_vsc_to_green',
+        durationSec,
+        sector,
+        radioEntries: [
+          {
+            lap,
+            category: 'DEPUTY',
+            text: `Deputy Elena: VSC selesai dalam ${durationSec}s (<1 lap)! Jalur Sektor ${sector} bersih — Green Flag kembali berkibar!`,
+          },
+        ],
+        historyEntry: {
+          id: `vsc_end_${Date.now()}_${lap}`,
+          lap,
+          title: `VSC BERAKHIR (${durationSec}s • <1 Lap)`,
+          decisionLog: `DEPUTY ELENA: Marshal menyelesaikan evakuasi di Sektor ${sector} hanya dalam ${durationSec} detik. Balapan kembali ke Green Flag.`,
+        },
+      };
+    }
+
+    if (!liveRace.vscEndingSoon && targetSec - nextElapsed <= 8 && targetSec > 10) {
+      return {
+        action: 'vsc_ending_soon',
+        vscElapsedSec: nextElapsed,
+        radioEntries: [
+          {
+            lap,
+            category: 'SAFETY',
+            text: 'Deputy Elena: VSC ENDING! Marshal keluar dari lintasan — seluruh pembalap bersiap kembali ke Green Flag!',
+          },
+        ],
+      };
+    }
+
+    return {
+      action: 'tick_vsc',
+      vscElapsedSec: nextElapsed,
+    };
+  }
+
+  if (
+    typeof activeFlag === 'string' &&
+    (activeFlag.startsWith('Yellow Flag') || activeFlag.startsWith('Double Yellow')) &&
+    liveRace.sectorYellowTimer
+  ) {
+    const timer = liveRace.sectorYellowTimer;
+    const nextElapsed = (timer.elapsedSec || 0) + step;
+    if (nextElapsed >= timer.targetSec) {
+      const sector = normalizeSectorNumber(timer.sector);
+      const flagLabel = timer.isDouble ? 'Double Yellow' : 'Yellow Flag';
+      return {
+        action: 'end_sector_yellow_to_green',
+        sector,
+        isDouble: Boolean(timer.isDouble),
+        radioEntries: [
+          {
+            lap,
+            category: 'DEPUTY',
+            text: `Deputy Elena: ${flagLabel} Sektor ${sector} dicabut — lintasan kembali aman (Green Flag)!`,
+          },
+        ],
+      };
+    }
+    return {
+      action: 'tick_sector_yellow',
+      sectorYellowTimer: {
+        ...timer,
+        elapsedSec: nextElapsed,
+      },
+    };
+  }
+
+  return { action: 'none' };
+}
 
 export function buildIncidentBriefing(incident = {}, context = {}) {
   const { trackCondition = 'Dry', lap = 1, totalLaps = 15 } = context;
   const type = incident.type || 'collision';
   const isWet = trackCondition === 'Wet';
+  const hasSectorMeta =
+    (incident.sector !== undefined && incident.sector !== null) ||
+    Boolean(incident.sectorFormLabel);
+  const sector = normalizeSectorNumber(incident.sector ?? 2);
+  const sectorSuffix = hasSectorMeta
+    ? ` di Sektor ${sector}${incident.sectorFormLabel ? ` (${incident.sectorFormLabel})` : ''}`
+    : '';
+
+  if (type === 'sector_incident') {
+    const formLabel = incident.sectorFormLabel || `Insiden Sektor ${sector}`;
+    const zoneLabel = incident.sectorZone || `Sektor ${sector}`;
+    let recommendedDecision = 'deploy_vsc';
+    if (isWet && (incident.canEscalateToSc || (incident.hazardLevel ?? 1) >= 2)) {
+      recommendedDecision = 'deploy_sc';
+    } else if (incident.offLine && !isWet) {
+      recommendedDecision = 'deploy_yellow_sector';
+    } else if (incident.defaultFlag === 'double_yellow' && !isWet) {
+      recommendedDecision = 'deploy_double_yellow_sector';
+    }
+
+    return {
+      speaker: 'Deputy Elena Vance',
+      role: 'Deputy Race Director',
+      question: `Chief! Laporan marshal di Sektor ${sector} (${zoneLabel}): ${formLabel} melibatkan ${incident.involved?.[0] || 'pembalap'} pada Lap ${lap}/${totalLaps}. Mau cukup Yellow Flag Sektor ${sector}, Double Yellow Sektor ${sector}, VSC singkat (<1 lap), atau langsung SC?`,
+      crewOpinions: [
+        {
+          speaker: 'Marco Bellini',
+          role: 'Chief Track Marshal',
+          tone: incident.canEscalateToSc ? 'warn' : 'info',
+          text: incident.canEscalateToSc
+            ? `Posisi insiden di Sektor ${sector} sensitif dan rawan eskalasi. Jika kita mulai dari VSC singkat (<1 lap), bersiaplah bila marshal meminta naik ke Safety Car.`
+            : `Insiden berada di luar racing line utama Sektor ${sector}. Yellow Flag lokal Sektor ${sector} sudah memadai tanpa menahan seluruh grid.`,
+        },
+        {
+          speaker: 'Hendrik Van Der Berg',
+          role: 'Chief Steward',
+          tone: 'info',
+          text: 'Penanganan per sektor menjaga ritme balapan tetap sengit. VSC singkat (<1 lap) hanya dipakai jika marshal wajib masuk ke racing line.',
+        },
+      ],
+      recommendedDecision,
+      options: [
+        {
+          key: 'deploy_yellow_sector',
+          label: `Yellow Flag (Sektor ${sector})`,
+          sublabel: `Bendera kuning lokal di Sektor ${sector} — ritme balap tetap mengalir`,
+          variant: 'warning',
+        },
+        {
+          key: 'deploy_double_yellow_sector',
+          label: `Double Yellow (Sektor ${sector})`,
+          sublabel: `Marshal siap bekerja di tepi trek Sektor ${sector} dengan perlambatan lokal`,
+          variant: 'warning',
+        },
+        {
+          key: 'deploy_vsc',
+          label: 'Virtual Safety Car (VSC <1 Lap)',
+          sublabel: 'Netralisasi singkat di bawah 1 lap (berpotensi naik ke SC bila memburuk)',
+          variant: 'warning',
+        },
+        {
+          key: 'deploy_sc',
+          label: 'Full Safety Car (SC)',
+          sublabel: 'Kumpulkan seluruh mobil dalam konvoi aman selama evakuasi berat',
+          variant: 'warning',
+        },
+        {
+          key: 'no_action',
+          label: 'Tetap Green Flag (Berisiko)',
+          sublabel: `Biarkan balapan berjalan — risiko serpihan meningkat di Sektor ${sector}`,
+          variant: 'outline',
+        },
+      ],
+    };
+  }
 
   if (type === 'lap1_chaos') {
     const severe = (incident.hazardLevel ?? 3) >= 3 || isWet;
@@ -113,11 +551,15 @@ export function buildIncidentBriefing(incident = {}, context = {}) {
   }
 
   if (type === 'teammate_clash') {
-    const recommendedDecision = (incident.hazardLevel ?? 0) > 0 ? 'deploy_vsc' : 'time_penalty_5s';
+    let recommendedDecision = (incident.hazardLevel ?? 0) > 0 ? 'deploy_vsc' : 'time_penalty_5s';
+    if (!isWet && (incident.hazardLevel ?? 0) > 0) {
+      if (incident.offLine) recommendedDecision = 'deploy_yellow_sector';
+      else if (incident.defaultFlag === 'double_yellow') recommendedDecision = 'deploy_double_yellow_sector';
+    }
     return {
       speaker: 'Deputy Elena Vance',
       role: 'Deputy Race Director',
-      question: `DRAMA PADDOCK! Rekan setim di ${incident.teamName || 'tim'} — ${incident.involved?.[0] || 'Pembalap 1'} dan ${incident.involved?.[1] || 'Pembalap 2'} — saling senggol akibat menolak team orders di Lap ${lap}! Bagaimana sikap Stewards?`,
+      question: `DRAMA PADDOCK! Rekan setim di ${incident.teamName || 'tim'} — ${incident.involved?.[0] || 'Pembalap 1'} dan ${incident.involved?.[1] || 'Pembalap 2'} — saling senggol akibat menolak team orders${sectorSuffix} di Lap ${lap}! Bagaimana sikap Stewards?`,
       crewOpinions: [
         {
           speaker: 'Hendrik Van Der Berg',
@@ -129,7 +571,9 @@ export function buildIncidentBriefing(incident = {}, context = {}) {
           speaker: 'Marco Bellini',
           role: 'Chief Track Marshal',
           tone: 'info',
-          text: 'Ada sedikit serpihan endplate di pinggir apex, namun dapat diatasi dengan VSC singkat bila diperlukan.',
+          text: hasSectorMeta
+            ? `Ada serpihan endplate di ${incident.sectorFormLabel || `Sektor ${sector}`}. Yellow Flag lokal Sektor ${sector} atau VSC singkat (<1 lap) sudah cukup.`
+            : 'Ada sedikit serpihan endplate di pinggir apex, namun dapat diatasi dengan VSC singkat bila diperlukan.',
         },
       ],
       recommendedDecision,
@@ -153,9 +597,21 @@ export function buildIncidentBriefing(incident = {}, context = {}) {
           variant: 'finance',
         },
         {
+          key: 'deploy_yellow_sector',
+          label: `Yellow Flag (Sektor ${sector})`,
+          sublabel: `Bendera kuning lokal di Sektor ${sector} tanpa mengganggu sektor lain`,
+          variant: 'warning',
+        },
+        {
+          key: 'deploy_double_yellow_sector',
+          label: `Double Yellow (Sektor ${sector})`,
+          sublabel: `Perlambatan ketat di Sektor ${sector} untuk sapu endplate`,
+          variant: 'warning',
+        },
+        {
           key: 'deploy_vsc',
-          label: 'Aktifkan VSC Bersihkan Serpihan',
-          sublabel: 'Prioritaskan keselamatan lintasan sambil membiarkan internal tim bereskan',
+          label: 'Aktifkan VSC (<1 Lap)',
+          sublabel: 'Prioritaskan keselamatan lintasan singkat sambil tim bereskan internal',
           variant: 'warning',
         },
         {
@@ -169,24 +625,44 @@ export function buildIncidentBriefing(incident = {}, context = {}) {
   }
 
   if (type === 'mechanical_blowout') {
+    let recommendedDecision = 'deploy_vsc';
+    if (!isWet && incident.offLine) {
+      recommendedDecision = 'deploy_yellow_sector';
+    } else if (!isWet && incident.defaultFlag === 'double_yellow') {
+      recommendedDecision = 'deploy_double_yellow_sector';
+    }
     return {
       speaker: 'Deputy Elena Vance',
       role: 'Deputy Race Director',
-      question: `Chief, mobil ${incident.involved?.[0] || 'pembalap'} (${incident.teamName || 'tim'}) mengalami ${incident.failureReason || 'kerusakan mesin parah'} di Lap ${lap} dan berhenti di pinggir trek dengan asap tebal! Turunkan VSC, SC, atau cukup bendera kuning lokal?`,
+      question: `Chief, mobil ${incident.involved?.[0] || 'pembalap'} (${incident.teamName || 'tim'}) mengalami ${incident.failureReason || 'kerusakan mesin parah'}${sectorSuffix} di Lap ${lap} dan berhenti di pinggir trek dengan asap tebal! Turunkan Yellow S${sector}, Double Yellow S${sector}, VSC (<1 lap), atau SC?`,
       crewOpinions: [
         {
           speaker: 'Marco Bellini',
           role: 'Chief Track Marshal',
           tone: 'warn',
-          text: 'Mobil mogok di dekat jalur cepat dan meninggalkan ceceran oli ringan. VSC sangat ideal agar marshal mendorong mobil keluar dari trek dengan aman.',
+          text: incident.canEscalateToSc
+            ? `Mobil berhenti di area sensitif Sektor ${sector}${incident.sectorFormLabel ? ` (${incident.sectorFormLabel})` : ''}. VSC singkat (<1 lap) berpotensi naik ke SC jika derek berat diperlukan.`
+            : `Mobil mogok di dekat jalur cepat Sektor ${sector}. Yellow Flag lokal atau VSC singkat ideal agar marshal mendorong mobil keluar dengan aman.`,
         },
       ],
-      recommendedDecision: 'deploy_vsc',
+      recommendedDecision,
       options: [
         {
+          key: 'deploy_yellow_sector',
+          label: `Yellow Flag (Sektor ${sector})`,
+          sublabel: `Bendera kuning lokal di Sektor ${sector} untuk mobil menepi`,
+          variant: 'warning',
+        },
+        {
+          key: 'deploy_double_yellow_sector',
+          label: `Double Yellow (Sektor ${sector})`,
+          sublabel: `Perlambatan lokal ketat di Sektor ${sector} saat marshal dorong mobil`,
+          variant: 'warning',
+        },
+        {
           key: 'deploy_vsc',
-          label: 'Virtual Safety Car (VSC)',
-          sublabel: 'Amankan sektor saat marshal mengevakuasi mobil mogok',
+          label: 'Virtual Safety Car (VSC <1 Lap)',
+          sublabel: 'Amankan sektor singkat (bisa eskalasi ke SC bila evakuasi rumit)',
           variant: 'warning',
         },
         {
@@ -197,7 +673,7 @@ export function buildIncidentBriefing(incident = {}, context = {}) {
         },
         {
           key: 'no_action',
-          label: 'Yellow Flag Lokal / Lanjut Green Flag',
+          label: 'Lanjut Green Flag (Berisiko)',
           sublabel: 'Biarkan balapan mengalir tanpa menahan ritme pemimpin lomba',
           variant: 'outline',
         },
@@ -206,24 +682,44 @@ export function buildIncidentBriefing(incident = {}, context = {}) {
   }
 
   if (type === 'tyre_puncture') {
+    let recommendedDecision = 'deploy_vsc';
+    if (!isWet && incident.offLine) {
+      recommendedDecision = 'deploy_yellow_sector';
+    } else if (!isWet && incident.defaultFlag === 'double_yellow') {
+      recommendedDecision = 'deploy_double_yellow_sector';
+    }
     return {
       speaker: 'Deputy Elena Vance',
       role: 'Deputy Race Director',
-      question: `Chief, ban ${incident.involved?.[0] || 'pembalap'} (${incident.teamName || 'tim'}) meledak di trek lurus pada Lap ${lap}! Mobil meluncur lambat ke pit dengan karet ban terkelupas di lintasan.`,
+      question: `Chief, ban ${incident.involved?.[0] || 'pembalap'} (${incident.teamName || 'tim'}) meledak${sectorSuffix} pada Lap ${lap}! Mobil meluncur lambat ke pit dengan karet ban terkelupas di lintasan.`,
       crewOpinions: [
         {
           speaker: 'Marco Bellini',
           role: 'Chief Track Marshal',
           tone: 'warn',
-          text: 'Potongan ban karet di racing line bisa merusak lantai mobil lain. VSC singkat sangat disarankan untuk pembersihan.',
+          text: incident.canEscalateToSc
+            ? `Potongan ban di Sektor ${sector} bisa merusak lantai mobil lain. Double Yellow S${sector} atau VSC singkat (<1 lap) sangat disarankan; waspadai eskalasi ke SC.`
+            : 'Potongan ban karet di racing line bisa merusak lantai mobil lain. Yellow lokal atau VSC singkat sangat disarankan untuk pembersihan.',
         },
       ],
-      recommendedDecision: 'deploy_vsc',
+      recommendedDecision,
       options: [
         {
+          key: 'deploy_yellow_sector',
+          label: `Yellow Flag (Sektor ${sector})`,
+          sublabel: `Bendera kuning lokal di Sektor ${sector} saat marshal memantau serpihan`,
+          variant: 'warning',
+        },
+        {
+          key: 'deploy_double_yellow_sector',
+          label: `Double Yellow (Sektor ${sector})`,
+          sublabel: `Sapu cepat serpihan karet di Sektor ${sector} tanpa VSC penuh`,
+          variant: 'warning',
+        },
+        {
           key: 'deploy_vsc',
-          label: 'Virtual Safety Car (VSC)',
-          sublabel: 'Sapu serpihan ban dari racing line dengan aman',
+          label: 'Virtual Safety Car (VSC <1 Lap)',
+          sublabel: 'Sapu serpihan ban dari racing line secara singkat (<1 lap)',
           variant: 'warning',
         },
         {
@@ -286,11 +782,16 @@ export function buildIncidentBriefing(incident = {}, context = {}) {
   }
 
   if (type === 'collision') {
-    const recommendedDecision = isWet ? 'deploy_sc' : 'deploy_vsc';
+    let recommendedDecision = isWet ? 'deploy_sc' : 'deploy_vsc';
+    if (!isWet && incident.offLine) {
+      recommendedDecision = 'deploy_yellow_sector';
+    } else if (!isWet && incident.defaultFlag === 'double_yellow') {
+      recommendedDecision = 'deploy_double_yellow_sector';
+    }
     return {
       speaker: 'Deputy Elena Vance',
       role: 'Deputy Race Director',
-      question: `Chief, ada crash antara ${incident.involved?.[0] || 'pembalap'} dan ${incident.involved?.[1] || 'lawannya'} di Lap ${lap}/${totalLaps} serta puing berserakan di lintasan — kita turunkan SC, VSC, atau langsung All Red (Red Flag)?`,
+      question: `Chief, ada crash antara ${incident.involved?.[0] || 'pembalap'} dan ${incident.involved?.[1] || 'lawannya'}${sectorSuffix} di Lap ${lap}/${totalLaps} serta puing berserakan di lintasan — kita turunkan SC, VSC, atau langsung All Red (Red Flag)?`,
       crewOpinions: [
         {
           speaker: 'Marco Bellini',
@@ -298,21 +799,35 @@ export function buildIncidentBriefing(incident = {}, context = {}) {
           tone: 'warn',
           text: isWet
             ? 'Aspal sangat licin dan puing di zona pengereman berbahaya. Saran saya turunkan Full Safety Car agar marshal aman membersihkan lintasan.'
+            : incident.canEscalateToSc
+            ? `Ada serpihan sayap depan di racing line Sektor ${sector}. Kita bisa mulai dari VSC singkat (<1 lap) atau Double Yellow S${sector}, tapi waspadai potensi eskalasi ke Safety Car!`
             : 'Ada serpihan sayap depan di racing line. VSC sudah cukup untuk marshal menyapu puing tanpa membuang banyak lap.',
         },
         {
           speaker: 'Hendrik Van Der Berg',
           role: 'Chief Steward',
           tone: 'info',
-          text: 'Bila tidak ada netralisasi sama sekali, mobil di belakang berisiko menghantam puing. Jika ingin balapan tetap mengalir, minimal VSC aman.',
+          text: 'Bila tidak ada netralisasi sama sekali, mobil di belakang berisiko menghantam puing. Jika ingin balapan tetap mengalir, minimal Yellow Flag lokal atau VSC aman.',
         },
       ],
       recommendedDecision,
       options: [
         {
+          key: 'deploy_yellow_sector',
+          label: `Yellow Flag (Sektor ${sector})`,
+          sublabel: `Bendera kuning lokal di Sektor ${sector} untuk insiden pinggir trek`,
+          variant: 'warning',
+        },
+        {
+          key: 'deploy_double_yellow_sector',
+          label: `Double Yellow (Sektor ${sector})`,
+          sublabel: `Perlambatan ketat khusus Sektor ${sector} saat marshal sapu puing`,
+          variant: 'warning',
+        },
+        {
           key: 'deploy_vsc',
-          label: 'Virtual Safety Car (VSC)',
-          sublabel: 'Marshal sapu puing dengan delta kecepatan — duel tetap terjaga',
+          label: 'Virtual Safety Car (VSC <1 Lap)',
+          sublabel: 'Marshal sapu puing singkat (<1 lap) — bisa naik jadi SC bila memburuk',
           variant: 'warning',
         },
         {
@@ -491,10 +1006,50 @@ export function buildIncidentBriefing(incident = {}, context = {}) {
 export function pickAssistantAutoDecision(incident = {}, context = {}) {
   const { trackCondition = 'Dry' } = context;
   const type = incident.type || 'collision';
+  const isWet = trackCondition === 'Wet';
+  const sector = normalizeSectorNumber(incident.sector ?? 2);
+
+  if (type === 'sector_incident') {
+    const formLabel = incident.sectorFormLabel || `insiden Sektor ${sector}`;
+    if (isWet && (incident.canEscalateToSc || (incident.hazardLevel ?? 1) >= 2)) {
+      return {
+        decisionKey: 'deploy_sc',
+        sector,
+        flagStatus: 'Safety Car',
+        radioMessage: `Deputy Elena: ${formLabel} di lintasan basah! Saya langsung terjunkan Full Safety Car demi keamanan Sektor ${sector}.`,
+      };
+    }
+    if (incident.offLine && !isWet) {
+      const flagStatus = getSectorFlagLabel('deploy_yellow_sector', sector);
+      return {
+        decisionKey: 'deploy_yellow_sector',
+        sector,
+        flagStatus,
+        radioMessage: `Deputy Elena: ${formLabel} di luar racing line — saya kibarkan ${flagStatus} agar balapan tetap mengalir!`,
+      };
+    }
+    if (incident.defaultFlag === 'double_yellow' && !isWet) {
+      const flagStatus = getSectorFlagLabel('deploy_double_yellow_sector', sector);
+      return {
+        decisionKey: 'deploy_double_yellow_sector',
+        sector,
+        flagStatus,
+        radioMessage: `Deputy Elena: ${formLabel} butuh penanganan marshal cepat — saya kibarkan ${flagStatus}!`,
+      };
+    }
+    return {
+      decisionKey: 'deploy_vsc',
+      sector,
+      flagStatus: 'Virtual Safety Car',
+      radioMessage: `Deputy Elena: ${formLabel} mengganggu jalur cepat Sektor ${sector}! Saya aktifkan VSC singkat (<1 lap) sambil memantau eskalasi.`,
+    };
+  }
 
   if (type === 'lap1_chaos') {
     return {
       decisionKey: 'deploy_sc',
+      sector,
+      flagStatus: 'Safety Car',
       radioMessage:
         'Deputy Elena: Kekacauan Tikungan 1 Lap 1! Saya langsung terjunkan Full Safety Car agar seluruh grid aman.',
     };
@@ -504,6 +1059,8 @@ export function pickAssistantAutoDecision(incident = {}, context = {}) {
     const decisionKey = (incident.hazardLevel ?? 3) >= 3 ? 'deploy_red_flag' : 'deploy_sc';
     return {
       decisionKey,
+      sector,
+      flagStatus: decisionKey === 'deploy_red_flag' ? 'Red Flag' : 'Safety Car',
       radioMessage:
         decisionKey === 'deploy_red_flag'
           ? `Deputy Elena: Kecelakaan keras ${incident.involved?.[0] || 'pembalap'} merusak pembatas — Red Flag langsung saya kibarkan!`
@@ -513,52 +1070,138 @@ export function pickAssistantAutoDecision(incident = {}, context = {}) {
 
   if (type === 'teammate_clash') {
     if ((incident.hazardLevel ?? 0) > 0) {
+      if (!isWet && incident.offLine) {
+        const flagStatus = getSectorFlagLabel('deploy_yellow_sector', sector);
+        return {
+          decisionKey: 'deploy_yellow_sector',
+          sector,
+          flagStatus,
+          radioMessage: `Deputy Elena: Rekan setim ${incident.teamName || 'tim'} bersenggolan di tepi Sektor ${sector} — cukup ${flagStatus}!`,
+        };
+      }
+      if (!isWet && incident.defaultFlag === 'double_yellow' && (incident.hazardLevel ?? 1) <= 1) {
+        const flagStatus = getSectorFlagLabel('deploy_double_yellow_sector', sector);
+        return {
+          decisionKey: 'deploy_double_yellow_sector',
+          sector,
+          flagStatus,
+          radioMessage: `Deputy Elena: Rekan setim ${incident.teamName || 'tim'} meninggalkan serpihan di Sektor ${sector} — saya aktifkan ${flagStatus}!`,
+        };
+      }
       return {
         decisionKey: 'deploy_vsc',
-        radioMessage: `Deputy Elena: Rekan setim ${incident.teamName || 'tim'} bersenggolan! Saya aktifkan VSC sebentar untuk membersihkan serpihan.`,
+        sector,
+        flagStatus: 'Virtual Safety Car',
+        radioMessage: `Deputy Elena: Rekan setim ${incident.teamName || 'tim'} bersenggolan! Saya aktifkan VSC singkat (<1 lap) untuk membersihkan serpihan.`,
       };
     }
     return {
       decisionKey: 'time_penalty_5s',
+      sector,
+      flagStatus: null,
       radioMessage: `Deputy Elena: Benturan internal tim ${incident.teamName || ''} — saya jatuhkan penalti +5 detik kepada pemicunya.`,
     };
   }
 
   if (type === 'mechanical_blowout') {
+    if (!isWet && incident.offLine) {
+      const flagStatus = getSectorFlagLabel('deploy_yellow_sector', sector);
+      return {
+        decisionKey: 'deploy_yellow_sector',
+        sector,
+        flagStatus,
+        radioMessage: `Deputy Elena: Mobil ${incident.involved?.[0] || 'pembalap'} menepi di luar jalur Sektor ${sector} — ${flagStatus} dikibarkan!`,
+      };
+    }
+    if (!isWet && incident.defaultFlag === 'double_yellow' && (incident.hazardLevel ?? 1) <= 1) {
+      const flagStatus = getSectorFlagLabel('deploy_double_yellow_sector', sector);
+      return {
+        decisionKey: 'deploy_double_yellow_sector',
+        sector,
+        flagStatus,
+        radioMessage: `Deputy Elena: Mobil ${incident.involved?.[0] || 'pembalap'} mogok di Sektor ${sector} — ${flagStatus} dikibarkan untuk evakuasi cepat!`,
+      };
+    }
     return {
       decisionKey: 'deploy_vsc',
-      radioMessage: `Deputy Elena: Mobil ${incident.involved?.[0] || 'pembalap'} mogok di sektor cepat — VSC diaktifkan untuk evakuasi marshal.`,
+      sector,
+      flagStatus: 'Virtual Safety Car',
+      radioMessage: `Deputy Elena: Mobil ${incident.involved?.[0] || 'pembalap'} mogok di sektor cepat — VSC singkat (<1 lap) diaktifkan untuk evakuasi marshal.`,
     };
   }
 
   if (type === 'tyre_puncture') {
+    if (!isWet && incident.offLine) {
+      const flagStatus = getSectorFlagLabel('deploy_yellow_sector', sector);
+      return {
+        decisionKey: 'deploy_yellow_sector',
+        sector,
+        flagStatus,
+        radioMessage: `Deputy Elena: Ban ${incident.involved?.[0] || 'pembalap'} pecah di tepi Sektor ${sector} — ${flagStatus} diaktifkan!`,
+      };
+    }
+    if (!isWet && incident.defaultFlag === 'double_yellow' && (incident.hazardLevel ?? 1) <= 1) {
+      const flagStatus = getSectorFlagLabel('deploy_double_yellow_sector', sector);
+      return {
+        decisionKey: 'deploy_double_yellow_sector',
+        sector,
+        flagStatus,
+        radioMessage: `Deputy Elena: Ban ${incident.involved?.[0] || 'pembalap'} pecah — ${flagStatus} dikibarkan agar marshal sapu karet di Sektor ${sector}!`,
+      };
+    }
     return {
       decisionKey: 'deploy_vsc',
-      radioMessage: `Deputy Elena: Ban ${incident.involved?.[0] || 'pembalap'} pecah! VSC singkat diaktifkan untuk menyapu serpihan karet.`,
+      sector,
+      flagStatus: 'Virtual Safety Car',
+      radioMessage: `Deputy Elena: Ban ${incident.involved?.[0] || 'pembalap'} pecah! VSC singkat (<1 lap) diaktifkan untuk menyapu serpihan karet.`,
     };
   }
 
   if (type === 'pit_disaster') {
     return {
       decisionKey: 'fine_team_250k',
+      sector,
+      flagStatus: null,
       radioMessage: `Deputy Elena: Insiden pit lane ${incident.teamName || 'tim'} saya sanksi denda $250,000 demi keselamatan kru.`,
     };
   }
 
   if (type === 'collision') {
-    const decisionKey = trackCondition === 'Wet' ? 'deploy_sc' : 'deploy_vsc';
+    if (!isWet && incident.offLine) {
+      const flagStatus = getSectorFlagLabel('deploy_yellow_sector', sector);
+      return {
+        decisionKey: 'deploy_yellow_sector',
+        sector,
+        flagStatus,
+        radioMessage: `Deputy Elena: Senggolan di luar racing line Sektor ${sector} — saya kibarkan ${flagStatus} saja!`,
+      };
+    }
+    if (!isWet && incident.defaultFlag === 'double_yellow' && (incident.hazardLevel ?? 1) <= 1) {
+      const flagStatus = getSectorFlagLabel('deploy_double_yellow_sector', sector);
+      return {
+        decisionKey: 'deploy_double_yellow_sector',
+        sector,
+        flagStatus,
+        radioMessage: `Deputy Elena: Serpihan lokal di Sektor ${sector} — ${flagStatus} aktif agar balapan tetap seru!`,
+      };
+    }
+    const decisionKey = isWet ? 'deploy_sc' : 'deploy_vsc';
     return {
       decisionKey,
+      sector,
+      flagStatus: decisionKey === 'deploy_sc' ? 'Safety Car' : 'Virtual Safety Car',
       radioMessage:
         decisionKey === 'deploy_sc'
           ? `Deputy Elena: Crash di lintasan basah! Saya langsung turunkan Full Safety Car agar kondisi aman, Chief.`
-          : `Deputy Elena: Ada senggolan & puing di trek — saya aktifkan VSC sebentar agar marshal menyapu lintasan.`,
+          : `Deputy Elena: Ada senggolan & puing di trek — saya aktifkan VSC singkat (<1 lap) agar marshal menyapu lintasan.`,
     };
   }
 
   if (type === 'heavy_rain') {
     return {
       decisionKey: 'no_action',
+      sector,
+      flagStatus: null,
       radioMessage:
         'Deputy Elena: Hujan turun deras, namun trek aman untuk ban Wet — saya biarkan Green Flag agar tim beradu strategi pit!',
     };
@@ -567,18 +1210,22 @@ export function pickAssistantAutoDecision(incident = {}, context = {}) {
   if (type === 'unsafe_release') {
     return {
       decisionKey: 'fine_team_250k',
+      sector,
+      flagStatus: null,
       radioMessage: `Deputy Elena: Unsafe release ${incident.teamName || 'tim'} saya tindak dengan denda $250,000 agar balapan tetap berjalan lancar.`,
     };
   }
 
   return {
     decisionKey: 'time_penalty_5s',
+    sector,
+    flagStatus: null,
     radioMessage: `Deputy Elena: Track limits berulang oleh ${incident.involved?.[0] || 'pembalap'} langsung saya beri penalti +5 detik.`,
   };
 }
 
 /**
- * Automatically return from Safety Car / VSC to Green Flag in Watch Mode once debris is cleared.
+ * Automatically return from Safety Car / VSC / Sector Yellow to Green Flag in Watch Mode once debris is cleared.
  */
 export function shouldAssistantResumeGreenFlag({
   safetyCar = 'Green Flag',
@@ -586,10 +1233,14 @@ export function shouldAssistantResumeGreenFlag({
   trackCondition = 'Dry',
   lapsUnderCaution = 0,
 } = {}) {
-  const isNeutralized = safetyCar === 'Safety Car' || safetyCar === 'Virtual Safety Car';
+  const isSectorYellow =
+    typeof safetyCar === 'string' &&
+    (safetyCar.startsWith('Yellow Flag') || safetyCar.startsWith('Double Yellow'));
+  const isNeutralized =
+    safetyCar === 'Safety Car' || safetyCar === 'Virtual Safety Car' || isSectorYellow;
   if (!isNeutralized) return false;
   if (trackHazardLevel > 0) return false;
-  if (trackCondition === 'Wet' && lapsUnderCaution < 2) return false;
+  if (trackCondition === 'Wet' && !isSectorYellow && lapsUnderCaution < 2) return false;
   return lapsUnderCaution >= 1;
 }
 
