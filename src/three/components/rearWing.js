@@ -5,12 +5,14 @@ const DRS_OPEN_RAD = {
   conservative_flap: 0.22, // ~12.6° (grip bias, slot ringkas)
   balanced_flap: 0.48,     // ~27.5° (standar seimbang)
   aggressive_flap: 0.77,   // ~44.1° (extreme stall slot, top speed bias)
+  macarena_wing: Math.PI,  // 180° (flip penuh memutus drag)
 };
 
 const MODE_INDICATOR_HEX = {
   conservative_flap: 0x38bdf8,
   balanced_flap: 0xf59e0b,
   aggressive_flap: 0xef4444,
+  macarena_wing: 0xd946ef,
 };
 
 const UP_VEC = new THREE.Vector3(0, 1, 0);
@@ -248,10 +250,18 @@ function buildRearVariant(type, materials, modeIndicatorMat, trackBody) {
     aoaPivot.add(clevis);
   }
 
-  // 2. DRS Flap berengsel lurus di tepi belakang atas
+  // 2. DRS Flap berengsel lurus di tepi belakang atas (geser ke mid-chord saat mode Macarena)
+  const hingePos = { x: spec.drs.hingeX, y: spec.drs.hingeY };
+  const midOffset = {
+    x: spec.drs.chordC * 0.48,
+    y: -spec.drs.camberC * spec.drs.chordC * 0.25,
+  };
   const drsFlapPivot = new THREE.Group();
-  drsFlapPivot.position.set(spec.drs.hingeX, spec.drs.hingeY, 0);
+  drsFlapPivot.position.set(hingePos.x, hingePos.y, 0);
   aoaPivot.add(drsFlapPivot);
+
+  const flapBodyGroup = new THREE.Group();
+  drsFlapPivot.add(flapBodyGroup);
 
   const drsMesh = createSpoonWingElement({
     halfSpan: innerSpan,
@@ -266,7 +276,7 @@ function buildRearVariant(type, materials, modeIndicatorMat, trackBody) {
     material: materials.accentMat,
   });
   trackBody(drsMesh);
-  drsFlapPivot.add(drsMesh);
+  flapBodyGroup.add(drsMesh);
 
   // Gurney flap khusus varian high_downforce
   if (isHigh) {
@@ -275,7 +285,7 @@ function buildRearVariant(type, materials, modeIndicatorMat, trackBody) {
       materials.carbonMat
     );
     gurney.position.set(0.0, 0.014, 0);
-    drsFlapPivot.add(gurney);
+    flapBodyGroup.add(gurney);
   }
 
   // 3. Central DRS Actuator Pod + Piston Teleskopik + Indikator Active Aero
@@ -402,6 +412,18 @@ function buildRearVariant(type, materials, modeIndicatorMat, trackBody) {
   }
   syncPiston(0);
 
+  function setMacarenaMode(enabled) {
+    if (enabled) {
+      drsFlapPivot.position.set(hingePos.x + midOffset.x, hingePos.y + midOffset.y, 0);
+      flapBodyGroup.position.set(-midOffset.x, -midOffset.y, 0);
+      pistonRod.visible = false;
+    } else {
+      drsFlapPivot.position.set(hingePos.x, hingePos.y, 0);
+      flapBodyGroup.position.set(0, 0, 0);
+      pistonRod.visible = true;
+    }
+  }
+
   return {
     group: variantGroup,
     aoaPivot,
@@ -409,6 +431,7 @@ function buildRearVariant(type, materials, modeIndicatorMat, trackBody) {
     aoaBase: spec.aoaBase,
     aoaRange: spec.aoaRange,
     syncPiston,
+    setMacarenaMode,
   };
 }
 
@@ -467,24 +490,33 @@ export function createRearWingComponent({ materials, mountPos = [-1.98, 0.72, 0]
 
   let activeType = 'flow_optimization';
   let activeMode = 'balanced_flap';
+  let macarenaDir = 'cw';
   let drsOpenState = false;
   let currentDrsRad = 0;
 
   function update(rdConfig = {}, drsOpen) {
+    const prevMode = activeMode;
     if (variants[rdConfig.rearWingType]) {
       activeType = rdConfig.rearWingType;
     }
     if (DRS_OPEN_RAD[rdConfig.activeAeroMode] !== undefined) {
       activeMode = rdConfig.activeAeroMode;
     }
+    macarenaDir = rdConfig.macarenaRotationDir === 'ccw' ? 'ccw' : 'cw';
     if (typeof drsOpen === 'boolean') {
       drsOpenState = drsOpen;
     } else if (typeof rdConfig.drsOpen === 'boolean') {
       drsOpenState = rdConfig.drsOpen;
     }
 
+    const isMacarena = activeMode === 'macarena_wing';
+    if (prevMode === 'macarena_wing' && !isMacarena && Math.abs(currentDrsRad) > 1.0) {
+      currentDrsRad = 0;
+    }
+
     Object.entries(variants).forEach(([key, v]) => {
       v.group.visible = key === activeType;
+      v.setMacarenaMode(isMacarena);
     });
 
     // Update sudut mainplane + DRS flap berdasarkan slider rearWingAngle (40..105)
@@ -507,12 +539,19 @@ export function createRearWingComponent({ materials, mountPos = [-1.98, 0.72, 0]
     }
 
     const activeVariant = variants[activeType];
-    const targetOpen = drsOpenState ? (DRS_OPEN_RAD[activeMode] ?? DRS_OPEN_RAD.balanced_flap) : 0;
-    const step = Math.min(1, dt * 10);
+    const isMacarena = activeMode === 'macarena_wing';
+    const targetOpen = drsOpenState
+      ? isMacarena
+        ? (macarenaDir === 'ccw' ? -1 : 1) * Math.PI
+        : (DRS_OPEN_RAD[activeMode] ?? DRS_OPEN_RAD.balanced_flap)
+      : 0;
+    const step = Math.min(1, dt * (isMacarena ? 5.5 : 10));
 
     currentDrsRad += (targetOpen - currentDrsRad) * step;
     activeVariant.drsFlapPivot.rotation.z = currentDrsRad;
-    activeVariant.syncPiston(currentDrsRad);
+    if (!isMacarena) {
+      activeVariant.syncPiston(currentDrsRad);
+    }
   }
 
   function dispose() {

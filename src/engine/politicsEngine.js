@@ -476,13 +476,14 @@ export const LOBBY_REGULATION_FIELDS = [
     options: [
       { value: 'Open Formula (BoP Equivalent)', label: 'Open Formula (BoP)' },
       { value: 'Hybrid-Turbo V6 (1.6L)', label: 'Hybrid-Turbo V6 (1.6L)' },
+      { value: 'Hybrid-Turbo V8 (2.0L)', label: 'Hybrid-Turbo V8 (2.0L)' },
       { value: 'Naturally Aspirated V10 (3.0L)', label: 'NA V10 (3.0L)' },
       { value: 'Naturally Aspirated V12 Screamer (3.5L)', label: 'NA V12 Screamer (3.5L)' },
-      { value: 'Twin-Turbo V8 (4.0L)', label: 'Twin-Turbo V8 (4.0L)' },
+      { value: 'Twin-Turbo V8 (3.0L)', label: 'Twin-Turbo V8 (3.0L)' },
       { value: 'Turbocharged Inline-4 (2.0L)', label: 'Turbo Inline-4 (2.0L)' },
       { value: 'Full Electric E-Drive', label: 'Full Electric E-Drive' },
     ],
-    factoryValues: ['Hybrid-Turbo V6 (1.6L)', 'Twin-Turbo V8 (4.0L)'],
+    factoryValues: ['Hybrid-Turbo V6 (1.6L)', 'Twin-Turbo V8 (3.0L)'],
     privateerValues: ['Turbocharged Inline-4 (2.0L)', 'Open Formula (BoP Equivalent)'],
   },
   {

@@ -227,6 +227,11 @@ export const AERO_VENTURI_PARTS = {
   },
 };
 
+export const MACARENA_ROTATION_DIRS = {
+  cw: { id: 'cw', label: 'Putar Atas (CW)', shortLabel: 'Atas (CW)' },
+  ccw: { id: 'ccw', label: 'Putar Bawah (CCW)', shortLabel: 'Bawah (CCW)' },
+};
+
 export const AERO_ACTIVE_MODE_PARTS = {
   conservative_flap: {
     id: 'conservative_flap',
@@ -267,6 +272,19 @@ export const AERO_ACTIVE_MODE_PARTS = {
     legalityOffset: 0,
     retoolCost: 3_800_000,
   },
+  macarena_wing: {
+    id: 'macarena_wing',
+    label: 'Macarena Wing (180° Flip Flap)',
+    shortLabel: 'Macarena Wing',
+    desc: 'Mekanisme engsel rotasi 180° membalik flap sayap belakang hingga terbalik di lurusan untuk memutus drag secara radikal, dengan bobot aktuator ekstra dan sensitivitas pengereman tinggi.',
+    aeroDelta: -1,
+    straightDelta: 4,
+    responseDelta: -2,
+    vortexIntensity: 0.96,
+    flapOpenDeltaDeg: -24,
+    legalityOffset: 0,
+    retoolCost: 5_200_000,
+  },
 };
 
 export function getActiveAeroRegulationMode(regulations = {}) {
@@ -303,6 +321,11 @@ export function getAeroActiveModeCatalog(regulations = {}) {
         shortLabel: 'Max-Gap DRS',
         desc: 'Desain endplate & engsel DRS bukaan ekstrem untuk top speed agresif di zona DRS, memicu vortex ujung sayap yang tinggi.',
       },
+      macarena_wing: {
+        label: 'Macarena Wing (180° DRS Flip)',
+        shortLabel: 'Macarena Wing',
+        desc: 'Engsel tengah memutar flap belakang 180° penuh di zona DRS untuk memangkas drag secara radikal; arah putar (CW/CCW) bisa dipilih.',
+      },
     },
     active_aero: {
       conservative_flap: {
@@ -320,6 +343,11 @@ export function getAeroActiveModeCatalog(regulations = {}) {
         shortLabel: 'X-Mode Drag',
         desc: 'Mengutamakan penataan sudut mendatar ekstrem di trek lurus (X-Mode) demi kecepatan puncak masif dengan konsekuensi vortex lebih kuat.',
       },
+      macarena_wing: {
+        label: 'Macarena Wing (180° Active Flip)',
+        shortLabel: 'Macarena Wing',
+        desc: 'Mekanisme Active Aero membalik flap belakang 180° penuh saat X-Mode untuk top speed maksimum; arah rotasi (CW/CCW) dapat disesuaikan.',
+      },
     },
     disabled: {
       conservative_flap: {
@@ -333,6 +361,11 @@ export function getAeroActiveModeCatalog(regulations = {}) {
         desc: 'Elemen sayap terkunci permanen oleh regulasi FIA. Perubahan profil flap aktif dinonaktifkan.',
       },
       aggressive_flap: {
+        label: 'Sayap Statis — Terkunci Regulasi',
+        shortLabel: 'Sayap Statis',
+        desc: 'Elemen sayap terkunci permanen oleh regulasi FIA. Perubahan profil flap aktif dinonaktifkan.',
+      },
+      macarena_wing: {
         label: 'Sayap Statis — Terkunci Regulasi',
         shortLabel: 'Sayap Statis',
         desc: 'Elemen sayap terkunci permanen oleh regulasi FIA. Perubahan profil flap aktif dinonaktifkan.',
@@ -1622,6 +1655,7 @@ export function createCarDesignFromPerformance(performance = {}, overrides = {})
   const activeAeroMode = AERO_ACTIVE_MODE_PARTS[overrides.activeAeroMode]
     ? overrides.activeAeroMode
     : 'balanced_flap';
+  const macarenaRotationDir = overrides.macarenaRotationDir === 'ccw' ? 'ccw' : 'cw';
 
   const engineConfig = ENGINE_CONFIG_PARTS[overrides.engineConfig] ? overrides.engineConfig : 'v6';
   const engineVolume = ENGINE_VOLUME_PARTS[overrides.engineVolume] ? overrides.engineVolume : 'v24';
@@ -1730,6 +1764,7 @@ export function createCarDesignFromPerformance(performance = {}, overrides = {})
       rearWingAngle: clampInt(overrides.rearWingAngle ?? baseWing, MIN_DESIGN_LEVEL, MAX_DESIGN_LEVEL),
       venturiType,
       activeAeroMode,
+      macarenaRotationDir,
     },
     chassis: {
       airflowMode,
@@ -1826,6 +1861,11 @@ function normalizeCarDesign(carDesign, fallbackPerformance = {}) {
       activeAeroMode: AERO_ACTIVE_MODE_PARTS[aero.activeAeroMode]
         ? aero.activeAeroMode
         : fallback.aero.activeAeroMode,
+      macarenaRotationDir: aero.macarenaRotationDir === 'ccw'
+        ? 'ccw'
+        : aero.macarenaRotationDir === 'cw'
+        ? 'cw'
+        : fallback.aero.macarenaRotationDir || 'cw',
     },
     chassis: {
       airflowMode: AIRFLOW_MODES[chassis.airflowMode]
@@ -3072,6 +3112,11 @@ function mergeDepartmentDesign(currentDesign, department, targetDepartmentDesign
       activeAeroMode: AERO_ACTIVE_MODE_PARTS[patch.activeAeroMode]
         ? patch.activeAeroMode
         : curDept.activeAeroMode,
+      macarenaRotationDir: patch.macarenaRotationDir === 'ccw'
+        ? 'ccw'
+        : patch.macarenaRotationDir === 'cw'
+        ? 'cw'
+        : curDept.macarenaRotationDir || 'cw',
     };
   }
   if (department === 'chassis') {
@@ -3590,7 +3635,8 @@ export function evaluateTrackMatch(team, circuit = null, regulations = {}, setup
     if (sidepodMeta.dragDelta < 0) delta += 0.65;
     else if (sidepodMeta.dragDelta > 0) delta -= 0.35;
     if (venturiType === 'aggressive_venturi') delta += 0.3;
-    if (activeAeroRegMode !== 'disabled' && activeAeroMode === 'aggressive_flap') delta += 0.45;
+    if (activeAeroRegMode !== 'disabled' && activeAeroMode === 'macarena_wing') delta += 0.55;
+    else if (activeAeroRegMode !== 'disabled' && activeAeroMode === 'aggressive_flap') delta += 0.45;
     if (
       design.aero.rearWingAngle < design.aero.frontWingAngle ||
       evalRes.handlingProfile.straightLineEfficiency >= 88
@@ -4197,7 +4243,17 @@ export function diagnoseCarDesignChange(currentDesign, draftDesign, regulations 
     draftEval.aeroTelemetry?.activeAeroRegMode !== 'disabled' &&
     draftEval.aeroTelemetry?.activeAeroMode !== currentEval.aeroTelemetry?.activeAeroMode
   ) {
-    if (draftEval.aeroTelemetry.activeAeroMode === 'aggressive_flap') {
+    if (draftEval.aeroTelemetry.activeAeroMode === 'macarena_wing') {
+      newMildTradeoff = true;
+      positives.push(
+        `Mode ${draftEval.aeroTelemetry.activeAeroLabel} membalik flap 180° untuk memutus drag ekstrem (+4 Lurusan).`
+      );
+      warnings.push(
+        `Pusaran vortex belakang sangat tinggi (${Math.round(
+          draftEval.aeroTelemetry.vortexIntensity * 100
+        )}%) dan beban aktuator ekstra menuntut pengereman presisi.`
+      );
+    } else if (draftEval.aeroTelemetry.activeAeroMode === 'aggressive_flap') {
       newMildTradeoff = true;
       positives.push(
         `Mode ${draftEval.aeroTelemetry.activeAeroLabel} mendongkrak top speed trek lurus (+3 Lurusan).`

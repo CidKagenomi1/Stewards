@@ -6,6 +6,7 @@ export const DEFAULT_RD_CONFIG = {
   rearWingType: 'flow_optimization',
   venturiType: 'balanced_venturi',
   activeAeroMode: 'balanced_flap',
+  macarenaRotationDir: 'cw',
 
   // 2. CHASSIS
   rideHeight: 65, // 40 - 105
@@ -46,23 +47,29 @@ export const XRAY_KEYS = new Set([
 ]);
 
 // Preset kamera fokus [pos, target] — sumbu panjang mobil: +X (depan) ke -X (belakang)
+// Diseragamkan di sisi -Z agar transisi antar-part mengalir satu arah tanpa flip 180°
+const FRONT_WING_CAM = { pos: [4.1, 0.8, 0], target: [1.85, 0.32, 0] };
+const REAR_WING_CAM = { pos: [-2.0, 0.78, -2.35], target: [-1.75, 0.55, 0] };
+const TOP_DOWN_FULL_CAM = { pos: [0.15, 5.0, 0.08], target: [0.15, 0.2, 0] };
+
 export const RD_CAMERA_PRESETS = {
-  overview: { pos: [4.1, 1.85, 3.85], target: [0.1, 0.35, 0] },
-  frontWingAngle: { pos: [3.2, 0.85, 1.9], target: [1.9, 0.25, 0] },
-  frontWingType: { pos: [3.2, 0.85, 1.9], target: [1.9, 0.25, 0] },
-  rearWingAngle: { pos: [-3.4, 1.45, 1.9], target: [-1.8, 0.75, 0] },
-  rearWingType: { pos: [-3.4, 1.45, 1.9], target: [-1.8, 0.75, 0] },
-  activeAeroMode: { pos: [-3.1, 1.35, 1.6], target: [-1.85, 0.82, 0] },
-  venturiType: { pos: [-2.35, 0.45, 2.45], target: [-0.25, 0.14, 0] },
-  rideHeight: { pos: [0.3, 0.65, 4.3], target: [0, 0.28, 0] },
-  chassisAirflow: { pos: [2.8, 2.4, 2.8], target: [0.4, 0.35, 0] },
-  sidepod: { pos: [0.6, 2.9, 2.1], target: [0, 0.4, 0] },
-  suspensionType: { pos: [2.4, 0.9, 2.1], target: [1.35, 0.35, 0.6] },
-  brakeType: { pos: [1.95, 0.55, 1.6], target: [1.45, 0.34, 0.75] },
-  ballastType: { pos: [0.2, 2.2, 2.8], target: [0, 0.3, 0] },
-  bargeboardStage: { pos: [1.85, 0.82, 2.1], target: [0.95, 0.24, 0.56] },
-  floorEdgeStage: { pos: [-0.35, 0.85, 2.05], target: [-0.22, 0.12, 0.72] },
-  coolingDurability: { pos: [0.5, 1.65, 2.35], target: [0.0, 0.48, 0] },
-  lubricationSystem: { pos: [-1.1, 1.45, 2.1], target: [-0.75, 0.45, 0] },
-  internalForging: { pos: [-1.2, 1.4, 1.9], target: [-0.85, 0.48, 0] },
+  overview: { pos: [0.15, 1.0, -5.0], target: [0.15, 0.35, 0] },
+  frontWingAngle: FRONT_WING_CAM,
+  frontWingType: FRONT_WING_CAM,
+  rearWingAngle: REAR_WING_CAM,
+  rearWingType: REAR_WING_CAM,
+  activeAeroMode: REAR_WING_CAM,
+  venturiType: TOP_DOWN_FULL_CAM,
+  rideHeight: { pos: [0.15, 0.55, -4.4], target: [0.15, 0.28, 0] },
+  chassisAirflow: TOP_DOWN_FULL_CAM,
+  sidepod: { pos: [1.55, 1.25, 1.85], target: [0.0, 0.42, 0.18] },
+  sidepodLevel: { pos: [0.05, 3.0, 0.06], target: [0.05, 0.35, 0] },
+  suspensionType: { pos: [2.7, 1.35, -0.48], target: [1.42, 0.36, 0.2] },
+  brakeType: { pos: [2.05, 0.55, -1.65], target: [1.55, 0.34, -0.7] },
+  ballastType: { pos: [0.15, 2.2, -2.85], target: [0.15, 0.3, 0] },
+  bargeboardStage: TOP_DOWN_FULL_CAM,
+  floorEdgeStage: TOP_DOWN_FULL_CAM,
+  coolingDurability: { pos: [0.5, 1.65, -2.35], target: [0.0, 0.48, 0] },
+  lubricationSystem: { pos: [-1.1, 1.45, -2.1], target: [-0.75, 0.45, 0] },
+  internalForging: { pos: [-1.2, 1.4, -1.9], target: [-0.85, 0.48, 0] },
 };

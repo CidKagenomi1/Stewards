@@ -13,6 +13,17 @@ const LIVERY_COLORS = {
   default: 0x232d42,
 };
 
+const BASE_VFOV = 40;
+const REFERENCE_ASPECT = 1.65;
+const MAX_VFOV = 62;
+
+function computeResponsiveFov(aspect) {
+  if (!aspect || aspect >= REFERENCE_ASPECT) return BASE_VFOV;
+  const baseRad = THREE.MathUtils.degToRad(BASE_VFOV);
+  const adjustedRad = 2 * Math.atan(Math.tan(baseRad / 2) * (REFERENCE_ASPECT / aspect));
+  return Math.min(THREE.MathUtils.radToDeg(adjustedRad), MAX_VFOV);
+}
+
 export function mountF1Viewer(
   container,
   initialConfig = {},
@@ -24,13 +35,15 @@ export function mountF1Viewer(
   const width = container.clientWidth || 640;
   const height = container.clientHeight || 360;
 
-  const camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 100);
+  const camera = new THREE.PerspectiveCamera(computeResponsiveFov(width / height), width / height, 0.1, 100);
   const overview = RD_CAMERA_PRESETS[initialFocusKey] || RD_CAMERA_PRESETS.overview;
   camera.position.set(...overview.pos);
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   renderer.setSize(width, height);
+  renderer.domElement.style.display = 'block';
+  renderer.domElement.style.maxWidth = '100%';
   container.appendChild(renderer.domElement);
 
   const envTex = setupStudioLighting(scene, renderer);
@@ -45,13 +58,53 @@ export function mountF1Viewer(
   let prevConfig = {};
   let prevFocusKey = initialFocusKey;
   let currentDrsOpen = Boolean(initialConfig?.drsOpen);
+  const CAM_TRANSITION_SEC = 0.42;
+  const prefersReducedMotion =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
   const camTargetPos = new THREE.Vector3(...overview.pos);
   const camTargetLook = new THREE.Vector3(...overview.target);
-  let shouldLerpCam = false;
+  const camStartLook = new THREE.Vector3(...overview.target);
+  const camStartSph = new THREE.Spherical();
+  const camEndSph = new THREE.Spherical();
+  const camCurSph = new THREE.Spherical();
+  const _camVec = new THREE.Vector3();
+  let camDeltaTheta = 0;
+  let camTransElapsed = 0;
+  let isTransitioningCam = false;
+
   const onControlsStart = () => {
-    shouldLerpCam = false;
+    isTransitioningCam = false;
   };
   controls.addEventListener('start', onControlsStart);
+
+  function startCamTransition(preset) {
+    camTargetPos.set(...preset.pos);
+    camTargetLook.set(...preset.target);
+
+    if (prefersReducedMotion) {
+      camera.position.copy(camTargetPos);
+      controls.target.copy(camTargetLook);
+      isTransitioningCam = false;
+      return;
+    }
+
+    camStartLook.copy(controls.target);
+    _camVec.subVectors(camera.position, controls.target);
+    camStartSph.setFromVector3(_camVec);
+
+    _camVec.subVectors(camTargetPos, camTargetLook);
+    camEndSph.setFromVector3(_camVec);
+
+    let dTheta = camEndSph.theta - camStartSph.theta;
+    while (dTheta > Math.PI) dTheta -= Math.PI * 2;
+    while (dTheta < -Math.PI) dTheta += Math.PI * 2;
+    camDeltaTheta = dTheta;
+    camTransElapsed = 0;
+    isTransitioningCam = true;
+  }
 
   function applyConfig(cfg = {}, focusKeyArg, forceXrayArg) {
     if (!carRig || !cfg) return;
@@ -64,9 +117,10 @@ export function mountF1Viewer(
     const isFixedCam = cfg.fixedCamera !== undefined ? Boolean(cfg.fixedCamera) : true;
     const wasFixedCam = prevConfig.fixedCamera !== undefined ? Boolean(prevConfig.fixedCamera) : true;
     controls.enabled = !isFixedCam;
+    renderer.domElement.style.touchAction = isFixedCam ? 'pan-y' : 'none';
 
     if (!isFixedCam) {
-      shouldLerpCam = false;
+      isTransitioningCam = false;
     }
 
     if (cfg.drsOpen !== undefined) {
@@ -99,9 +153,7 @@ export function mountF1Viewer(
 
     if (isFixedCam && ((focusKey && focusKey !== prevFocusKey) || !wasFixedCam)) {
       const preset = RD_CAMERA_PRESETS[focusKey] || RD_CAMERA_PRESETS.overview;
-      camTargetPos.set(...preset.pos);
-      camTargetLook.set(...preset.target);
-      shouldLerpCam = true;
+      startCamTransition(preset);
       prevFocusKey = focusKey;
     } else if (focusKey) {
       prevFocusKey = focusKey;
@@ -117,28 +169,40 @@ export function mountF1Viewer(
     const h = container.clientHeight;
     if (!w || !h) return;
     camera.aspect = w / h;
+    camera.fov = computeResponsiveFov(w / h);
     camera.updateProjectionMatrix();
     renderer.setSize(w, h);
   });
   ro.observe(container);
 
-  const clock = new THREE.Clock();
+  const timer = new THREE.Timer();
+  timer.connect(document);
   let rafId = 0;
-  function animate() {
+  function animate(timestamp) {
     rafId = requestAnimationFrame(animate);
-    const dt = Math.min(clock.getDelta(), 0.05);
-    const elapsed = clock.elapsedTime;
+    timer.update(timestamp);
+    const dt = Math.max(0, Math.min(timer.getDelta(), 0.05));
+    const elapsed = timer.getElapsed();
 
     carRig.updateAnimation(dt, elapsed, currentDrsOpen);
 
-    if (shouldLerpCam) {
-      camera.position.lerp(camTargetPos, 0.1);
-      controls.target.lerp(camTargetLook, 0.1);
-      if (
-        camera.position.distanceTo(camTargetPos) < 0.02 &&
-        controls.target.distanceTo(camTargetLook) < 0.02
-      ) {
-        shouldLerpCam = false;
+    if (isTransitioningCam) {
+      camTransElapsed += dt;
+      const t = Math.min(1, camTransElapsed / CAM_TRANSITION_SEC);
+      const ease = 1 - Math.pow(1 - t, 3);
+
+      controls.target.lerpVectors(camStartLook, camTargetLook, ease);
+      camCurSph.radius = THREE.MathUtils.lerp(camStartSph.radius, camEndSph.radius, ease);
+      camCurSph.phi = THREE.MathUtils.lerp(camStartSph.phi, camEndSph.phi, ease);
+      camCurSph.theta = camStartSph.theta + camDeltaTheta * ease;
+
+      _camVec.setFromSpherical(camCurSph);
+      camera.position.copy(controls.target).add(_camVec);
+
+      if (t >= 1) {
+        camera.position.copy(camTargetPos);
+        controls.target.copy(camTargetLook);
+        isTransitioningCam = false;
       }
     }
     controls.update();
@@ -152,6 +216,7 @@ export function mountF1Viewer(
     },
     dispose() {
       cancelAnimationFrame(rafId);
+      timer.dispose();
       ro.disconnect();
       controls.removeEventListener('start', onControlsStart);
       controls.dispose();

@@ -31,6 +31,18 @@ const ENGINE_OPTIONS = [
     ],
   },
   {
+    value: 'Hybrid-Turbo V8 (2.0L)',
+    layout: 'V8',
+    aspiration: 'Single Turbo',
+    displacementL: 2.0,
+    title: 'Hybrid-Turbo V8 2.0L',
+    desc: 'V8 ringkas turbo-hybrid yang lincah, efisiensi tinggi, dan karakter raungan tajam.',
+    badges: [
+      { text: '+Top Speed', tone: 'pos' },
+      { text: 'Seimbang', tone: 'info' },
+    ],
+  },
+  {
     value: 'Naturally Aspirated V10 (3.0L)',
     layout: 'V10',
     aspiration: 'Naturally Aspirated',
@@ -57,11 +69,11 @@ const ENGINE_OPTIONS = [
     ],
   },
   {
-    value: 'Twin-Turbo V8 (4.0L)',
+    value: 'Twin-Turbo V8 (3.0L)',
     layout: 'V8',
     aspiration: 'Twin-Turbo',
-    displacementL: 4.0,
-    title: 'Twin-Turbo V8 4.0L',
+    displacementL: 3.0,
+    title: 'Twin-Turbo V8 3.0L',
     desc: 'Torsi brutal dan kecepatan puncak tertinggi di trek lurus panjang.',
     badges: [
       { text: '+Top Speed', tone: 'pos' },

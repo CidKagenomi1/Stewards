@@ -298,6 +298,7 @@ function extractAeroParams(rdCfg = {}) {
     rdCfg.venturiType === 'high_clearance_floor' ? 0.62 : 1.0;
 
   const drsDropMult =
+    rdCfg.activeAeroMode === 'macarena_wing' ? 1.15 :
     rdCfg.activeAeroMode === 'aggressive_flap' ? 1.0 :
     rdCfg.activeAeroMode === 'conservative_flap' ? 0.45 : 0.74;
 

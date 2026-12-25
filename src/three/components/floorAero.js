@@ -414,8 +414,8 @@ function buildVenturiAssembly(key, materials, venturiGlowMat, trackBody) {
       const topFront = 0.095 + spec.inletArch * (0.95 - f * 0.12);
       const blade = createVerticalCurveBlade({
         pts: [
-          { x: -spec.fenceLen, z: side * (0.04 + f * 0.025), yBot: spec.fenceBotY + 0.01, yTop: 0.088 },
-          { x: -spec.fenceLen * 0.45, z: side * (0.018 + f * 0.012), yBot: spec.fenceBotY, yTop: topFront * 0.88 },
+          { x: -spec.fenceLen, z: 0.04 + f * 0.025, yBot: spec.fenceBotY + 0.01, yTop: 0.088 },
+          { x: -spec.fenceLen * 0.45, z: 0.018 + f * 0.012, yBot: spec.fenceBotY, yTop: topFront * 0.88 },
           { x: 0.0, z: 0.0, yBot: spec.fenceBotY + 0.004, yTop: topFront },
         ],
         side,

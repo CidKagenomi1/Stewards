@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import CustomerPartsPanel from './CustomerPartsPanel.jsx';
 import AeroAngleVisualizer from './AeroAngleVisualizer.jsx';
@@ -30,6 +30,7 @@ import {
   AERO_FRONT_WING_PARTS,
   AERO_REAR_WING_PARTS,
   AERO_VENTURI_PARTS,
+  MACARENA_ROTATION_DIRS,
   getActiveAeroRegulationMode,
   getAeroActiveModeCatalog,
   ENGINE_CONFIG_PARTS,
@@ -367,9 +368,10 @@ function PartSelectorSection({
 
       <div className={`rm-rd-selector-box${isDraftNew ? ' is-dirty' : ''}`}>
         <div
-          className="rm-rd-selector-tabs"
+          className={`rm-rd-selector-tabs${parts.length >= 4 ? ' is-scrollable' : ''}`}
           role="radiogroup"
           aria-label={title}
+          data-tab-count={parts.length}
           style={{ '--tab-count': parts.length }}
         >
           {parts.map((part) => {
@@ -869,7 +871,36 @@ export default function RdWorkbenchTab({
   const [hideGarageHud, setHideGarageHud] = useState(false);
   const [viewerFocusKey, setViewerFocusKey] = useState('frontWingAngle');
   const [garageCategory, setGarageCategory] = useState('front_wing');
+  const [isMobileGarage, setIsMobileGarage] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(max-width: 820px)').matches
+      : false
+  );
+  const [mobileGarageLayer, setMobileGarageLayer] = useState('hub');
+  const [mobileSubPartId, setMobileSubPartId] = useState('wing_design');
+  const [showMobileTelemetryDetail, setShowMobileTelemetryDetail] = useState(false);
+  const [mobileActionCollapsed, setMobileActionCollapsed] = useState(false);
+  const mobileActionDragRef = useRef({ startY: null, didDrag: false, skipClick: false });
   const isGarageMode = selectedDept === 'aero' || selectedDept === 'chassis';
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined;
+    const mq = window.matchMedia('(max-width: 820px)');
+    const handleChange = (e) => setIsMobileGarage(e.matches);
+    setIsMobileGarage(mq.matches);
+    if (typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', handleChange);
+      return () => mq.removeEventListener('change', handleChange);
+    }
+    mq.addListener(handleChange);
+    return () => mq.removeListener(handleChange);
+  }, []);
+
+  useEffect(() => {
+    if (isMobileGarage && isGarageMode && mobileGarageLayer === 'hub') {
+      setViewerFocusKey('overview');
+    }
+  }, [isMobileGarage, isGarageMode, mobileGarageLayer]);
 
   const rideHeightMm = levelToRideHeightMm(draftDesign.chassis.rideHeight);
 
@@ -892,6 +923,7 @@ export default function RdWorkbenchTab({
       rearWingType: draftDesign.aero.rearWingType,
       venturiType: draftDesign.aero.venturiType,
       activeAeroMode: draftDesign.aero.activeAeroMode,
+      macarenaRotationDir: draftDesign.aero.macarenaRotationDir || 'cw',
 
       // 2. CHASSIS
       rideHeight: draftDesign.chassis.rideHeight,
@@ -1291,6 +1323,13 @@ export default function RdWorkbenchTab({
             title: 'Sayap Depan',
             subtitle: AERO_FRONT_WING_PARTS[draftDesign.aero.frontWingType]?.label || 'Front Wing',
             cam: 'frontWingAngle',
+            isDirty:
+              draftDesign.aero.frontWingType !== committedDesign.aero.frontWingType ||
+              draftDesign.aero.frontWingAngle !== committedDesign.aero.frontWingAngle,
+            subParts: [
+              { id: 'wing_design', label: 'Wing Design', cam: 'frontWingType', dept: 'aero' },
+              { id: 'wing_angle', label: 'Sudut Sayap', cam: 'frontWingAngle', dept: 'aero' },
+            ],
           },
           {
             id: 'rear_wing',
@@ -1298,6 +1337,21 @@ export default function RdWorkbenchTab({
             title: 'Sayap Belakang',
             subtitle: AERO_REAR_WING_PARTS[draftDesign.aero.rearWingType]?.label || 'Rear Wing',
             cam: 'rearWingAngle',
+            isDirty:
+              draftDesign.aero.rearWingType !== committedDesign.aero.rearWingType ||
+              draftDesign.aero.activeAeroMode !== committedDesign.aero.activeAeroMode ||
+              draftDesign.aero.macarenaRotationDir !== committedDesign.aero.macarenaRotationDir ||
+              draftDesign.aero.rearWingAngle !== committedDesign.aero.rearWingAngle,
+            subParts: [
+              { id: 'wing_design', label: 'Wing Design', cam: 'rearWingType', dept: 'aero' },
+              {
+                id: 'active_aero',
+                label: regMode === 'active_aero' ? 'Active Aero' : 'DRS / Flap',
+                cam: 'activeAeroMode',
+                dept: 'aero',
+              },
+              { id: 'wing_angle', label: 'Sudut Sayap', cam: 'rearWingAngle', dept: 'aero' },
+            ],
           },
           {
             id: 'venturi',
@@ -1305,6 +1359,15 @@ export default function RdWorkbenchTab({
             title: 'Venturi & Lantai',
             subtitle: AERO_VENTURI_PARTS[draftDesign.aero.venturiType]?.label || 'Venturi',
             cam: 'venturiType',
+            isDirty:
+              draftDesign.aero.venturiType !== committedDesign.aero.venturiType ||
+              draftDesign.chassis.bargeboardType !== committedDesign.chassis.bargeboardType ||
+              draftDesign.chassis.floorEdgeType !== committedDesign.chassis.floorEdgeType,
+            subParts: [
+              { id: 'venturi_tunnel', label: 'Venturi', cam: 'venturiType', dept: 'aero' },
+              { id: 'bargeboard', label: 'Bargeboard', cam: 'bargeboardStage', dept: 'chassis' },
+              { id: 'floor_edge', label: 'Floor Edge', cam: 'floorEdgeStage', dept: 'chassis' },
+            ],
           },
           {
             id: 'sidepod',
@@ -1312,6 +1375,15 @@ export default function RdWorkbenchTab({
             title: 'Sidepod & Ride',
             subtitle: SIDEPOD_DESIGNS[draftDesign.chassis.sidepodDesign]?.label || 'Sidepod',
             cam: 'sidepod',
+            isDirty:
+              draftDesign.chassis.sidepodDesign !== committedDesign.chassis.sidepodDesign ||
+              draftDesign.chassis.sidepodLevel !== committedDesign.chassis.sidepodLevel ||
+              draftDesign.chassis.rideHeight !== committedDesign.chassis.rideHeight,
+            subParts: [
+              { id: 'sidepod_design', label: 'Desain', cam: 'sidepod', dept: 'chassis' },
+              { id: 'sidepod_level', label: 'Kemasan', cam: 'sidepodLevel', dept: 'chassis' },
+              { id: 'ride_height', label: 'Ride Height', cam: 'rideHeight', dept: 'chassis' },
+            ],
           },
           {
             id: 'airflow_susp',
@@ -1319,6 +1391,13 @@ export default function RdWorkbenchTab({
             title: 'Airflow & Suspensi',
             subtitle: AIRFLOW_MODES[draftDesign.chassis.airflowMode]?.label || 'Airflow',
             cam: 'bargeboardStage',
+            isDirty:
+              draftDesign.chassis.airflowMode !== committedDesign.chassis.airflowMode ||
+              draftDesign.chassis.suspensionType !== committedDesign.chassis.suspensionType,
+            subParts: [
+              { id: 'airflow_mode', label: 'Airflow', cam: 'chassisAirflow', dept: 'chassis' },
+              { id: 'suspension', label: 'Suspensi', cam: 'suspensionType', dept: 'chassis' },
+            ],
           },
           {
             id: 'brakes_ballast',
@@ -1326,6 +1405,13 @@ export default function RdWorkbenchTab({
             title: 'Rem & Ballast',
             subtitle: CHASSIS_BRAKE_PARTS[draftDesign.chassis.brakeType]?.label || 'Brakes',
             cam: 'brakeType',
+            isDirty:
+              draftDesign.chassis.brakeType !== committedDesign.chassis.brakeType ||
+              draftDesign.chassis.ballastType !== committedDesign.chassis.ballastType,
+            subParts: [
+              { id: 'brakes', label: 'Rem', cam: 'brakeType', dept: 'chassis' },
+              { id: 'ballast', label: 'Ballast', cam: 'ballastType', dept: 'chassis' },
+            ],
           },
         ];
 
@@ -1334,6 +1420,719 @@ export default function RdWorkbenchTab({
           setSelectedDept(cat.dept);
           setViewerFocusKey(cat.cam);
         };
+
+        const renderMacarenaRotationControl = () => {
+          if (draftDesign.aero.activeAeroMode !== 'macarena_wing' || regMode === 'disabled') {
+            return null;
+          }
+          const activeDir = draftDesign.aero.macarenaRotationDir === 'ccw' ? 'ccw' : 'cw';
+          return (
+            <div className="rm-rd-macarena-dir-box">
+              <div className="rm-rd-macarena-dir-head">
+                <span className="rm-rd-macarena-dir-label">Arah Rotasi Macarena</span>
+                <button
+                  type="button"
+                  disabled={isDeptBusy}
+                  aria-pressed={viewerDrsOpen}
+                  onClick={() => setViewerDrsOpen((v) => !v)}
+                  className={`rm-rd-macarena-test-btn${viewerDrsOpen ? ' is-active' : ''}`}
+                >
+                  {viewerDrsOpen ? 'Tutup Flap' : 'Simulasi Flip'}
+                </button>
+              </div>
+              <div className="rm-rd-macarena-dir-grid">
+                {Object.values(MACARENA_ROTATION_DIRS).map((dir) => {
+                  const selected = activeDir === dir.id;
+                  return (
+                    <button
+                      key={dir.id}
+                      type="button"
+                      disabled={isDeptBusy}
+                      aria-pressed={selected}
+                      onClick={() => {
+                        updateDeptField('aero', 'macarenaRotationDir', dir.id);
+                        setViewerDrsOpen(true);
+                      }}
+                      className={`rm-rd-macarena-dir-btn${selected ? ' is-active' : ''}`}
+                    >
+                      {dir.id === 'cw' ? '↻ ' : '↺ '}
+                      {dir.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        };
+
+        if (isMobileGarage) {
+          const activeCatIndex = Math.max(
+            0,
+            garageCategories.findIndex((c) => c.id === garageCategory)
+          );
+          const activeCat = garageCategories[activeCatIndex] || garageCategories[0];
+          const activeSubPart =
+            activeCat.subParts.find((s) => s.id === mobileSubPartId) || activeCat.subParts[0];
+          const hasDeptGrey = draftEval.greyAreaViolations.some(
+            (v) => v.department === selectedDept
+          );
+
+          const openMobileCategory = (cat) => {
+            const firstSub = cat.subParts[0];
+            setGarageCategory(cat.id);
+            setSelectedDept(firstSub.dept);
+            setMobileSubPartId(firstSub.id);
+            setViewerFocusKey(firstSub.cam);
+            setMobileGarageLayer('detail');
+          };
+
+          const stepMobileCategory = (dir) => {
+            const len = garageCategories.length;
+            const nextCat = garageCategories[(activeCatIndex + dir + len) % len];
+            openMobileCategory(nextCat);
+          };
+
+          const selectMobileSubPart = (sub) => {
+            setMobileSubPartId(sub.id);
+            setSelectedDept(sub.dept);
+            setViewerFocusKey(sub.cam);
+          };
+
+          const returnToMobileHub = () => {
+            setMobileGarageLayer('hub');
+            setFreeCamera(false);
+            setViewerFocusKey('overview');
+          };
+
+          const handleActionHandlePointerDown = (e) => {
+            mobileActionDragRef.current.startY = e.clientY;
+            mobileActionDragRef.current.didDrag = false;
+            mobileActionDragRef.current.skipClick = false;
+            if (typeof e.currentTarget.setPointerCapture === 'function') {
+              try {
+                e.currentTarget.setPointerCapture(e.pointerId);
+              } catch {
+                // Ignore capture failures on synthetic events
+              }
+            }
+          };
+
+          const handleActionHandlePointerMove = (e) => {
+            const drag = mobileActionDragRef.current;
+            if (drag.startY === null) return;
+            if (Math.abs(e.clientY - drag.startY) > 8) {
+              drag.didDrag = true;
+            }
+          };
+
+          const handleActionHandlePointerUp = (e) => {
+            const drag = mobileActionDragRef.current;
+            if (drag.startY === null) return;
+            const deltaY = e.clientY - drag.startY;
+            drag.startY = null;
+            if (deltaY >= 24) {
+              drag.skipClick = true;
+              setMobileActionCollapsed(true);
+            } else if (deltaY <= -24) {
+              drag.skipClick = true;
+              setMobileActionCollapsed(false);
+            } else if (drag.didDrag) {
+              drag.skipClick = true;
+            }
+            drag.didDrag = false;
+          };
+
+          const handleActionHandlePointerCancel = () => {
+            mobileActionDragRef.current.startY = null;
+            mobileActionDragRef.current.didDrag = false;
+            mobileActionDragRef.current.skipClick = false;
+          };
+
+          const handleActionHandleClick = () => {
+            if (mobileActionDragRef.current.skipClick) {
+              mobileActionDragRef.current.skipClick = false;
+              return;
+            }
+            setMobileActionCollapsed((v) => !v);
+          };
+
+          const renderMobileSubPartControl = () => {
+            if (activeCat.id === 'front_wing') {
+              if (activeSubPart.id === 'wing_angle') {
+                return (
+                  <SubComponentControl
+                    subId="frontWingAngle"
+                    label="Sudut Sayap Depan"
+                    hint={`Batas FIA: ${formatSubsystemMetric('frontWingAngle', allowances.frontWingAngle)}`}
+                    committedValue={committedDesign.aero.frontWingAngle}
+                    draftValue={draftDesign.aero.frontWingAngle}
+                    allowance={allowances.frontWingAngle}
+                    disabled={isDeptBusy}
+                    teamBudget={activeTeam.budget ?? 0}
+                    onChange={(val) => updateDeptField('aero', 'frontWingAngle', val)}
+                    onDetune={handleDetuneSub}
+                  />
+                );
+              }
+              return (
+                <PartArrowSelector
+                  title="Wing Design Depan"
+                  catalog={AERO_FRONT_WING_PARTS}
+                  selectedId={draftDesign.aero.frontWingType}
+                  committedId={committedDesign.aero.frontWingType}
+                  disabled={isDeptBusy}
+                  onSelect={(id) => updateWingDesign('front', id)}
+                  actionButton={
+                    !isFactory ? (
+                      <button
+                        type="button"
+                        className="rm-btn rm-btn-outline rm-u-btn-xs"
+                        onClick={() => openSupplyMarketFor('aero', 'frontWingAngle')}
+                      >
+                        Market
+                      </button>
+                    ) : null
+                  }
+                />
+              );
+            }
+
+            if (activeCat.id === 'rear_wing') {
+              if (activeSubPart.id === 'active_aero') {
+                return (
+                  <>
+                    <PartArrowSelector
+                      title={
+                        regMode === 'active_aero'
+                          ? 'Active Aero Mode'
+                          : regMode === 'drs'
+                          ? 'DRS Slot & Flap'
+                          : 'DRS (Terkunci)'
+                      }
+                      catalog={activeModeCatalog}
+                      selectedId={draftDesign.aero.activeAeroMode}
+                      committedId={committedDesign.aero.activeAeroMode}
+                      disabled={isDeptBusy || regMode === 'disabled'}
+                      onSelect={(id) => {
+                        updateDeptField('aero', 'activeAeroMode', id);
+                        if (id === 'macarena_wing') setViewerDrsOpen(true);
+                      }}
+                    />
+                    {renderMacarenaRotationControl()}
+                  </>
+                );
+              }
+              if (activeSubPart.id === 'wing_angle') {
+                return (
+                  <SubComponentControl
+                    subId="rearWingAngle"
+                    label="Sudut Sayap Belakang"
+                    hint={`Batas FIA: ${formatSubsystemMetric('rearWingAngle', allowances.rearWingAngle)}`}
+                    committedValue={committedDesign.aero.rearWingAngle}
+                    draftValue={draftDesign.aero.rearWingAngle}
+                    allowance={allowances.rearWingAngle}
+                    disabled={isDeptBusy}
+                    teamBudget={activeTeam.budget ?? 0}
+                    onChange={(val) => updateDeptField('aero', 'rearWingAngle', val)}
+                    onDetune={handleDetuneSub}
+                  />
+                );
+              }
+              return (
+                <PartArrowSelector
+                  title="Wing Design Belakang"
+                  catalog={AERO_REAR_WING_PARTS}
+                  selectedId={draftDesign.aero.rearWingType}
+                  committedId={committedDesign.aero.rearWingType}
+                  disabled={isDeptBusy}
+                  onSelect={(id) => updateWingDesign('rear', id)}
+                  actionButton={
+                    !isFactory ? (
+                      <button
+                        type="button"
+                        className="rm-btn rm-btn-outline rm-u-btn-xs"
+                        onClick={() => openSupplyMarketFor('aero', 'rearWingAngle')}
+                      >
+                        Market
+                      </button>
+                    ) : null
+                  }
+                />
+              );
+            }
+
+            if (activeCat.id === 'venturi') {
+              if (activeSubPart.id === 'bargeboard') {
+                return (
+                  <PartArrowSelector
+                    title="Bargeboard (Stage 1–5)"
+                    catalog={CHASSIS_BARGEBOARD_PARTS}
+                    selectedId={draftDesign.chassis.bargeboardType}
+                    committedId={committedDesign.chassis.bargeboardType}
+                    disabled={isDeptBusy}
+                    onSelect={(id) => {
+                      setSelectedDept('chassis');
+                      updateDeptField('chassis', 'bargeboardType', id);
+                    }}
+                  />
+                );
+              }
+              if (activeSubPart.id === 'floor_edge') {
+                return (
+                  <PartArrowSelector
+                    title="Floor Edge Wing (Stage 1–5)"
+                    catalog={CHASSIS_FLOOR_EDGE_PARTS}
+                    selectedId={draftDesign.chassis.floorEdgeType}
+                    committedId={committedDesign.chassis.floorEdgeType}
+                    disabled={isDeptBusy}
+                    onSelect={(id) => {
+                      setSelectedDept('chassis');
+                      updateDeptField('chassis', 'floorEdgeType', id);
+                    }}
+                  />
+                );
+              }
+              return (
+                <PartArrowSelector
+                  title="Venturi Tunnel (Ground Effect)"
+                  catalog={AERO_VENTURI_PARTS}
+                  selectedId={draftDesign.aero.venturiType}
+                  committedId={committedDesign.aero.venturiType}
+                  disabled={isDeptBusy}
+                  onSelect={(id) => {
+                    setSelectedDept('aero');
+                    updateDeptField('aero', 'venturiType', id);
+                  }}
+                />
+              );
+            }
+
+            if (activeCat.id === 'sidepod') {
+              if (activeSubPart.id === 'sidepod_level') {
+                return (
+                  <SubComponentControl
+                    subId="sidepod"
+                    label="Level Kemasan Sidepod"
+                    hint={`Filosofi: ${SIDEPOD_DESIGNS[draftDesign.chassis.sidepodDesign]?.label}`}
+                    committedValue={committedDesign.chassis.sidepodLevel}
+                    draftValue={draftDesign.chassis.sidepodLevel}
+                    allowance={allowances.sidepod}
+                    disabled={isDeptBusy}
+                    teamBudget={activeTeam.budget ?? 0}
+                    onChange={(val) => updateDeptField('chassis', 'sidepodLevel', val)}
+                    onDetune={handleDetuneSub}
+                  />
+                );
+              }
+              if (activeSubPart.id === 'ride_height') {
+                return (
+                  <SubComponentControl
+                    subId="rideHeight"
+                    label="Ride Height"
+                    hint={`Ground Clearance: ~${rideHeightMm} mm`}
+                    committedValue={committedDesign.chassis.rideHeight}
+                    draftValue={draftDesign.chassis.rideHeight}
+                    allowance={allowances.rideHeight}
+                    disabled={isDeptBusy}
+                    teamBudget={activeTeam.budget ?? 0}
+                    onChange={(val) => updateDeptField('chassis', 'rideHeight', val)}
+                    onDetune={handleDetuneSub}
+                  />
+                );
+              }
+              return (
+                <PartArrowSelector
+                  title="Bentuk Desain Sidepod"
+                  catalog={SIDEPOD_DESIGNS}
+                  selectedId={draftDesign.chassis.sidepodDesign}
+                  committedId={committedDesign.chassis.sidepodDesign}
+                  disabled={isDeptBusy}
+                  onSelect={(id) => updateDeptField('chassis', 'sidepodDesign', id)}
+                  actionButton={
+                    !isFactory ? (
+                      <button
+                        type="button"
+                        className="rm-btn rm-btn-outline rm-u-btn-xs"
+                        onClick={() => openSupplyMarketFor('chassis', 'sidepod')}
+                      >
+                        Market
+                      </button>
+                    ) : null
+                  }
+                />
+              );
+            }
+
+            if (activeCat.id === 'airflow_susp') {
+              if (activeSubPart.id === 'suspension') {
+                return (
+                  <PartSelectorSection
+                    title="Suspension Geometry"
+                    catalog={CHASSIS_SUSPENSION_PARTS}
+                    selectedId={draftDesign.chassis.suspensionType}
+                    committedId={committedDesign.chassis.suspensionType}
+                    disabled={isDeptBusy}
+                    onSelect={(id) => updateDeptField('chassis', 'suspensionType', id)}
+                  />
+                );
+              }
+              return (
+                <div className="rm-u-flex-col-sm">
+                  <div className="rm-rd-m-section-label">Filosofi Airflow Sasis</div>
+                  {Object.values(AIRFLOW_MODES).map((mode) => {
+                    const selected = draftDesign.chassis.airflowMode === mode.id;
+                    return (
+                      <button
+                        key={mode.id}
+                        type="button"
+                        disabled={isDeptBusy}
+                        aria-pressed={selected}
+                        onClick={() => updateDeptField('chassis', 'airflowMode', mode.id)}
+                        className={`rm-rd-part-card rm-rd-m-airflow-card${selected ? ' is-selected' : ''}`}
+                      >
+                        <div className="rm-rd-part-top">
+                          <strong className="rm-rd-part-title rm-rd-m-airflow-title">{mode.label}</strong>
+                          <span className={`rm-tag ${mode.legalityOffset > 0 ? 'rm-tag-success' : 'rm-tag-info'}`}>
+                            {mode.legalityOffset > 0 ? `+${mode.legalityOffset}` : 'Legal'}
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              );
+            }
+
+            if (activeSubPart.id === 'ballast') {
+              return (
+                <PartSelectorSection
+                  title="Weight Distribution / Ballast"
+                  catalog={CHASSIS_BALLAST_PARTS}
+                  selectedId={draftDesign.chassis.ballastType}
+                  committedId={committedDesign.chassis.ballastType}
+                  disabled={isDeptBusy}
+                  onSelect={(id) => updateDeptField('chassis', 'ballastType', id)}
+                />
+              );
+            }
+            return (
+              <PartSelectorSection
+                title="Brake Package & Ducts"
+                catalog={CHASSIS_BRAKE_PARTS}
+                selectedId={draftDesign.chassis.brakeType}
+                committedId={committedDesign.chassis.brakeType}
+                disabled={isDeptBusy}
+                onSelect={(id) => updateDeptField('chassis', 'brakeType', id)}
+              />
+            );
+          };
+
+          return (
+            <div
+              className={`rm-rd-garage-shell rm-rd-garage-shell--mobile${hasExpandedQueue ? ' has-active-queue' : ''}${mobileActionCollapsed ? ' is-action-collapsed' : ''}`}
+            >
+              {/* Layer 2 Header (shown only in detail view) */}
+              {mobileGarageLayer === 'detail' && (
+                <div className="rm-rd-m-detail-header">
+                  <button
+                    type="button"
+                    className="rm-rd-m-back-btn"
+                    onClick={returnToMobileHub}
+                  >
+                    ← Semua Part
+                  </button>
+                  <div className="rm-rd-m-stepper">
+                    <button
+                      type="button"
+                      className="rm-rd-m-step-btn"
+                      aria-label="Part sebelumnya"
+                      onClick={() => stepMobileCategory(-1)}
+                    >
+                      ‹
+                    </button>
+                    <span className="rm-rd-m-step-title">{activeCat.title}</span>
+                    <button
+                      type="button"
+                      className="rm-rd-m-step-btn"
+                      aria-label="Part berikutnya"
+                      onClick={() => stepMobileCategory(1)}
+                    >
+                      ›
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Persistent 3D Stage (same React position across Hub & Detail so WebGL never remounts) */}
+              <div className={`rm-rd-m-stage${mobileGarageLayer === 'detail' ? ' is-detail' : ''}`}>
+                <div className="rm-rd-m-viewport">
+                  <F1CarViewport
+                    config={viewerConfig}
+                    focusKey={viewerFocusKey}
+                    forceXray={viewerXray}
+                    style={{ height: '100%' }}
+                  />
+                </div>
+                <div className="rm-rd-m-cam-strip" role="group" aria-label="Kontrol kamera 3D">
+                  <button
+                    type="button"
+                    aria-pressed={freeCamera}
+                    onClick={() => setFreeCamera((v) => !v)}
+                    className={`rm-rd-m-cam-btn${freeCamera ? ' is-active' : ''}`}
+                  >
+                    {freeCamera ? 'Free: ON' : 'Free Cam'}
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={viewerFocusKey === 'overview'}
+                    onClick={() => setViewerFocusKey('overview')}
+                    className={`rm-rd-m-cam-btn${viewerFocusKey === 'overview' ? ' is-active' : ''}`}
+                  >
+                    Overview
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={viewerDrsOpen}
+                    onClick={() => setViewerDrsOpen((v) => !v)}
+                    className={`rm-rd-m-cam-btn${viewerDrsOpen ? ' is-active' : ''}`}
+                  >
+                    DRS
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={viewerStreamlines}
+                    onClick={() => setViewerStreamlines((v) => !v)}
+                    className={`rm-rd-m-cam-btn${viewerStreamlines ? ' is-active' : ''}`}
+                  >
+                    CFD
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={viewerXray}
+                    onClick={() => setViewerXray((v) => !v)}
+                    className={`rm-rd-m-cam-btn${viewerXray ? ' is-active' : ''}`}
+                  >
+                    X-Ray
+                  </button>
+                </div>
+              </div>
+
+              {mobileGarageLayer === 'hub' ? (
+                <>
+                  {/* Compact Collapsible Telemetry Summary */}
+                  <div className="rm-rd-m-telemetry">
+                    <div className="rm-rd-m-telemetry-bar">
+                      <div className="rm-rd-m-telemetry-summary">
+                        <span className="rm-text-blue">
+                          A {committedEval.dominantStats.aero}→{draftEval.dominantStats.aero}
+                        </span>
+                        <span className="rm-rd-m-sep">•</span>
+                        <span className="rm-text-purple">
+                          S {committedEval.dominantStats.chassis}→{draftEval.dominantStats.chassis}
+                        </span>
+                        <span className="rm-rd-m-sep">•</span>
+                        <span>DF {drfPhys.downforceKg ?? 0}kg</span>
+                      </div>
+                      <button
+                        type="button"
+                        className="rm-rd-m-detail-toggle"
+                        aria-expanded={showMobileTelemetryDetail}
+                        onClick={() => setShowMobileTelemetryDetail((v) => !v)}
+                      >
+                        {showMobileTelemetryDetail ? 'Tutup' : 'Detail'}
+                      </button>
+                    </div>
+                    {showMobileTelemetryDetail && (
+                      <div className="rm-rd-m-telemetry-grid">
+                        <div className="rm-rd-garage-stat">
+                          <span className="rm-rd-garage-stat-label">Aero Rating</span>
+                          <span className="rm-rd-garage-stat-val rm-text-blue">
+                            {committedEval.dominantStats.aero} → {draftEval.dominantStats.aero}/99
+                          </span>
+                        </div>
+                        <div className="rm-rd-garage-stat">
+                          <span className="rm-rd-garage-stat-label">Sasis Rating</span>
+                          <span className="rm-rd-garage-stat-val rm-text-purple">
+                            {committedEval.dominantStats.chassis} → {draftEval.dominantStats.chassis}/99
+                          </span>
+                        </div>
+                        <div className="rm-rd-garage-stat">
+                          <span className="rm-rd-garage-stat-label">Downforce</span>
+                          <span className="rm-rd-garage-stat-val">
+                            {curPhys.downforceKg ?? 0} → {drfPhys.downforceKg ?? 0} kg
+                          </span>
+                        </div>
+                        <div className="rm-rd-garage-stat">
+                          <span className="rm-rd-garage-stat-label">L/D Efficiency</span>
+                          <span className="rm-rd-garage-stat-val rm-text-green">
+                            {curPhys.downforceToDrag ?? '0.00'} → {drfPhys.downforceToDrag ?? '0.00'}
+                          </span>
+                        </div>
+                        <div className="rm-rd-garage-stat">
+                          <span className="rm-rd-garage-stat-label">Bobot Total</span>
+                          <span className="rm-rd-garage-stat-val">
+                            {curPhys.totalWeightKg ?? 800} → {drfPhys.totalWeightKg ?? 800} kg
+                          </span>
+                        </div>
+                        <div className="rm-rd-garage-stat">
+                          <span className="rm-rd-garage-stat-label">Porpoising &amp; Ride</span>
+                          <span className={`rm-rd-garage-stat-val ${porpPct >= 25 ? 'rm-text-red' : 'rm-text-green'}`}>
+                            {porpPct}% • ~{rideHeightMm} mm
+                          </span>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Layer 1: 2x3 Part Category Hub Grid */}
+                  <div className="rm-rd-m-hub-grid">
+                    {garageCategories.map((cat) => (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onClick={() => openMobileCategory(cat)}
+                        className={`rm-rd-m-hub-card${cat.isDirty ? ' is-dirty' : ''}`}
+                      >
+                        <div className="rm-rd-m-hub-card-top">
+                          <span className={`rm-tag rm-rd-m-dept-tag ${cat.dept === 'aero' ? 'rm-tag-info' : 'rm-tag-purple'}`}>
+                            {cat.dept === 'aero' ? 'AERO' : 'SASIS'}
+                          </span>
+                          {cat.isDirty && (
+                            <span className="rm-rd-m-dirty-dot" aria-label="Ada perubahan draft" />
+                          )}
+                        </div>
+                        <strong className="rm-rd-m-hub-card-title">{cat.title}</strong>
+                        <div className="rm-rd-m-hub-card-foot">
+                          <span className="rm-rd-m-hub-card-sub">{cat.subtitle}</span>
+                          <span className="rm-rd-m-hub-chevron" aria-hidden="true">›</span>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <>
+                  {/* Layer 2: Sub-Part Tab Strip */}
+                  <div className="rm-rd-m-subtabs" role="tablist" aria-label={`Sub-part ${activeCat.title}`}>
+                    {activeCat.subParts.map((sub) => {
+                      const isSubActive = sub.id === activeSubPart.id;
+                      return (
+                        <button
+                          key={sub.id}
+                          type="button"
+                          role="tab"
+                          aria-selected={isSubActive}
+                          onClick={() => selectMobileSubPart(sub)}
+                          className={`rm-rd-m-subtab${isSubActive ? ' is-active' : ''}`}
+                        >
+                          {sub.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Layer 2: Single Active Sub-Part Control */}
+                  <div className="rm-rd-m-subpanel" role="tabpanel">
+                    {renderMobileSubPartControl()}
+                  </div>
+                </>
+              )}
+
+              {/* Persistent Fixed Collapsible Action Bar */}
+              <div
+                className={`rm-rd-m-action-bar${mobileActionCollapsed ? ' is-collapsed' : ''}`}
+                role="region"
+                aria-label="Ringkasan dan aksi R&D"
+              >
+                <button
+                  type="button"
+                  className="rm-rd-m-action-handle"
+                  aria-expanded={!mobileActionCollapsed}
+                  aria-label={mobileActionCollapsed ? 'Buka panel aksi R&D' : 'Lipat panel aksi R&D'}
+                  title={
+                    mobileActionCollapsed
+                      ? 'Ketuk atau geser ke atas untuk membuka'
+                      : 'Ketuk atau geser ke bawah untuk melipat'
+                  }
+                  onClick={handleActionHandleClick}
+                  onPointerDown={handleActionHandlePointerDown}
+                  onPointerMove={handleActionHandlePointerMove}
+                  onPointerUp={handleActionHandlePointerUp}
+                  onPointerCancel={handleActionHandlePointerCancel}
+                >
+                  <span className="rm-rd-m-action-grip" aria-hidden="true" />
+                  {mobileActionCollapsed ? (
+                    <span className="rm-rd-m-action-handle-row">
+                      <span className="rm-rd-m-action-meta">
+                        <strong className="rm-rd-m-action-rating">
+                          {selectedDept === 'aero' ? 'A' : 'S'}{draftDeptStat}
+                          <span className="rm-rd-m-action-max">/99</span>
+                        </strong>
+                        <span className={`rm-tag ${deptDelta >= 0 ? 'rm-tag-success' : 'rm-tag-warning'}`}>
+                          {deptDelta >= 0 ? `+${deptDelta}` : deptDelta} pts
+                        </span>
+                        <span className={`rm-tag ${hasDeptGrey ? 'rm-tag-danger' : 'rm-tag-info'}`}>
+                          {hasDeptGrey ? 'GREY AREA' : 'LEGAL FIA'}
+                        </span>
+                      </span>
+                      <span className="rm-rd-m-handle-chevron" aria-hidden="true">▲</span>
+                    </span>
+                  ) : (
+                    <span className="rm-rd-m-handle-chevron is-expanded" aria-hidden="true">▼</span>
+                  )}
+                </button>
+
+                <div
+                  className="rm-rd-m-action-collapse"
+                  aria-hidden={mobileActionCollapsed}
+                >
+                  <div className="rm-rd-m-action-body">
+                    <div className="rm-rd-m-action-top">
+                      <div className="rm-rd-m-action-meta">
+                        <strong className="rm-rd-m-action-rating">
+                          {selectedDept === 'aero' ? 'A' : 'S'}{draftDeptStat}
+                          <span className="rm-rd-m-action-max">/99</span>
+                        </strong>
+                        <span className={`rm-tag ${deptDelta >= 0 ? 'rm-tag-success' : 'rm-tag-warning'}`}>
+                          {deptDelta >= 0 ? `+${deptDelta}` : deptDelta} pts
+                        </span>
+                        <span className={`rm-tag ${hasDeptGrey ? 'rm-tag-danger' : 'rm-tag-info'}`}>
+                          {hasDeptGrey ? 'GREY AREA' : 'LEGAL FIA'}
+                        </span>
+                      </div>
+                      <div className="rm-rd-m-action-btns">
+                        <button
+                          type="button"
+                          className="rm-btn rm-btn-outline rm-rd-m-reset-btn"
+                          tabIndex={mobileActionCollapsed ? -1 : undefined}
+                          onClick={handleResetDraft}
+                        >
+                          Reset
+                        </button>
+                        <button
+                          type="button"
+                          className="rm-btn rm-btn-primary rm-rd-m-apply-btn"
+                          tabIndex={mobileActionCollapsed ? -1 : undefined}
+                          disabled={applyDisabled}
+                          onClick={handleApplyRd}
+                        >
+                          {quote.ok
+                            ? isOffSeasonInstant
+                              ? `Apply (${formatCompactCurrency(quote.cost)})`
+                              : `Apply (${formatCompactCurrency(quote.cost)} • ${quote.durationRaces} GP)`
+                            : 'Ubah Spec'}
+                        </button>
+                      </div>
+                    </div>
+                    {blockReason && quote.ok && (
+                      <div className="rm-rd-m-block-reason">{blockReason}</div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        }
 
         return (
           <div className={`rm-rd-garage-shell${hasExpandedQueue ? ' has-active-queue' : ''}`}>
@@ -1377,41 +2176,110 @@ export default function RdWorkbenchTab({
               </div>
             </div>
 
-            {/* 2. Full-Bleed 3D Garage Stage + Floating Left Panel & Info Card */}
-            <div className="rm-rd-garage-stage">
-              <div className="rm-rd-garage-viewport">
-                <F1CarViewport
-                  config={viewerConfig}
-                  focusKey={viewerFocusKey}
-                  forceXray={viewerXray}
-                  style={{ height: '100%' }}
-                />
-              </div>
-
-              {/* Floating Camera & Focus Controls (Bottom-Right, never overlaps HUD cards) */}
-              <div className="rm-rd-garage-cam-bar" role="group" aria-label="Kontrol kamera 3D">
-                <button
-                  type="button"
-                  aria-pressed={freeCamera}
-                  onClick={() => setFreeCamera((v) => !v)}
-                  className={`rm-rd-cam-btn${freeCamera ? ' is-active' : ''}`}
-                >
-                  {freeCamera ? 'Free Cam: ON' : 'Free Cam'}
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={hideGarageHud}
-                  onClick={() => setHideGarageHud((v) => !v)}
-                  className={`rm-rd-cam-btn${hideGarageHud ? ' is-active' : ''}`}
-                >
-                  {hideGarageHud ? 'Tampilkan Panel' : 'Fokus 3D'}
-                </button>
-              </div>
-
+            {/* 2. 3-Column Engineering Desk: Category Rail + Center 3D + Right Inspector */}
+            <div className={`rm-rd-garage-desk${hideGarageHud ? ' is-focus-3d' : ''}`}>
               {!hideGarageHud && (
-              <div className="rm-rd-garage-overlay">
-                {/* Left Floating Selector Panel */}
-                <div className="rm-rd-garage-left-panel">
+                <nav className="rm-rd-garage-cat-rail" aria-label="Kategori Aero & Sasis">
+                  <div className="rm-rd-garage-rail-title">Kategori</div>
+                  <div className="rm-rd-garage-rail-list">
+                    {garageCategories.map((cat) => {
+                      const isActive = garageCategory === cat.id;
+                      return (
+                        <button
+                          key={cat.id}
+                          type="button"
+                          aria-pressed={isActive}
+                          onClick={() => selectGarageCategory(cat)}
+                          className={`rm-rd-garage-cat-btn${isActive ? ' is-active' : ''}`}
+                        >
+                          <div className="rm-rd-garage-cat-head">
+                            <strong className="rm-rd-garage-cat-title">{cat.title}</strong>
+                            <span className={`rm-rd-garage-cat-dept ${cat.dept === 'aero' ? 'is-aero' : 'is-chassis'}`}>
+                              {cat.dept === 'aero' ? 'AERO' : 'SASIS'}
+                            </span>
+                          </div>
+                          <span className="rm-rd-garage-cat-sub">
+                            {cat.subtitle}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </nav>
+              )}
+
+              {/* Center Full-Height 3D Stage */}
+              <div className="rm-rd-garage-stage">
+                <div className="rm-rd-garage-viewport">
+                  <F1CarViewport
+                    config={viewerConfig}
+                    focusKey={viewerFocusKey}
+                    forceXray={viewerXray}
+                    style={{ height: '100%' }}
+                  />
+                </div>
+
+                {/* Top-Left 3D View Bar */}
+                <div className="rm-rd-garage-view-bar" role="group" aria-label="Tampilan 3D">
+                  <button
+                    type="button"
+                    aria-pressed={viewerFocusKey === 'overview'}
+                    className={`rm-rd-tool-btn${viewerFocusKey === 'overview' ? ' is-active' : ''}`}
+                    onClick={() => setViewerFocusKey('overview')}
+                  >
+                    Overview
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={viewerDrsOpen}
+                    className={`rm-rd-tool-btn${viewerDrsOpen ? ' is-active' : ''}`}
+                    onClick={() => setViewerDrsOpen((v) => !v)}
+                  >
+                    DRS
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={viewerStreamlines}
+                    className={`rm-rd-tool-btn${viewerStreamlines ? ' is-active' : ''}`}
+                    onClick={() => setViewerStreamlines((v) => !v)}
+                  >
+                    CFD
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={viewerXray}
+                    className={`rm-rd-tool-btn${viewerXray ? ' is-active' : ''}`}
+                    onClick={() => setViewerXray((v) => !v)}
+                  >
+                    X-Ray
+                  </button>
+                </div>
+
+                {/* Bottom-Right Camera Bar */}
+                <div className="rm-rd-garage-cam-bar" role="group" aria-label="Kontrol kamera 3D">
+                  <button
+                    type="button"
+                    aria-pressed={freeCamera}
+                    onClick={() => setFreeCamera((v) => !v)}
+                    className={`rm-rd-tool-btn${freeCamera ? ' is-active' : ''}`}
+                  >
+                    {freeCamera ? 'Free Cam: ON' : 'Free Cam'}
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={hideGarageHud}
+                    onClick={() => setHideGarageHud((v) => !v)}
+                    className={`rm-rd-tool-btn${hideGarageHud ? ' is-active' : ''}`}
+                  >
+                    {hideGarageHud ? 'Tampilkan Panel' : 'Fokus 3D'}
+                  </button>
+                </div>
+              </div>
+
+              {/* Right Inspector Sidebar */}
+              {!hideGarageHud && (
+                <aside className="rm-rd-garage-inspector" aria-label="Inspektor Konfigurasi Aero & Sasis">
+                  <div className="rm-rd-garage-controls rm-rd-garage-left-panel">
                   {garageCategory === 'front_wing' && (
                     <>
                       <PartArrowSelector
@@ -1483,8 +2351,12 @@ export default function RdWorkbenchTab({
                         selectedId={draftDesign.aero.activeAeroMode}
                         committedId={committedDesign.aero.activeAeroMode}
                         disabled={isDeptBusy || regMode === 'disabled'}
-                        onSelect={(id) => updateDeptField('aero', 'activeAeroMode', id)}
+                        onSelect={(id) => {
+                          updateDeptField('aero', 'activeAeroMode', id);
+                          if (id === 'macarena_wing') setViewerDrsOpen(true);
+                        }}
                       />
+                      {renderMacarenaRotationControl()}
                       <SubComponentControl
                         subId="rearWingAngle"
                         label="Sudut Sayap Belakang"
@@ -1643,135 +2515,75 @@ export default function RdWorkbenchTab({
                       />
                     </>
                   )}
-                </div>
+                  </div>
 
-                {/* Floating Rating & Action Card */}
-                <div className="rm-rd-garage-info-card">
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-                    <div>
-                      <div style={{ fontSize: '10px', fontWeight: 700, color: 'var(--clr-text-secondary)', textTransform: 'uppercase' }}>
-                        {selectedDept === 'aero' ? 'DEPARTEMEN AERO' : 'DEPARTEMEN SASIS'}
+                  {/* Sticky Rating & Action Footer */}
+                  <div className="rm-rd-garage-action-footer">
+                    <div className="rm-rd-garage-score-row">
+                      <div>
+                        <div className="rm-rd-garage-score-dept">
+                          {selectedDept === 'aero' ? 'DEPARTEMEN AERO' : 'DEPARTEMEN SASIS'}
+                        </div>
+                        <div className="rm-rd-garage-score-val">
+                          {selectedDept === 'aero' ? 'A' : 'S'}{draftDeptStat}
+                          <span className="rm-rd-garage-score-max">/99</span>
+                        </div>
                       </div>
-                      <div style={{ fontSize: '26px', fontWeight: 900, color: 'var(--clr-heading)', lineHeight: 1.1 }}>
-                        {selectedDept === 'aero' ? 'A' : 'S'}{draftDeptStat}
-                        <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--clr-text-secondary)' }}>/99</span>
+                      <div className="rm-rd-garage-score-tags">
+                        <span className={`rm-tag ${deptDelta >= 0 ? 'rm-tag-success' : 'rm-tag-warning'}`}>
+                          {deptDelta >= 0 ? `+${deptDelta}` : deptDelta} pts
+                        </span>
+                        <span className={`rm-tag ${draftEval.greyAreaViolations.some((v) => v.department === selectedDept) ? 'rm-tag-danger' : 'rm-tag-info'}`}>
+                          {draftEval.greyAreaViolations.some((v) => v.department === selectedDept) ? 'GREY AREA' : 'LEGAL FIA'}
+                        </span>
                       </div>
                     </div>
-                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '4px' }}>
-                      <span className={`rm-tag ${deptDelta >= 0 ? 'rm-tag-success' : 'rm-tag-warning'}`}>
-                        {deptDelta >= 0 ? `+${deptDelta}` : deptDelta} pts
-                      </span>
-                      <span className={`rm-tag ${draftEval.greyAreaViolations.some((v) => v.department === selectedDept) ? 'rm-tag-danger' : 'rm-tag-info'}`}>
-                        {draftEval.greyAreaViolations.some((v) => v.department === selectedDept) ? 'GREY AREA' : 'LEGAL FIA'}
-                      </span>
+
+                    {blockReason && quote.ok && (
+                      <div className="rm-rd-garage-block-note">{blockReason}</div>
+                    )}
+
+                    <div className="rm-rd-garage-action-row">
+                      <button
+                        type="button"
+                        className="rm-btn rm-btn-outline rm-rd-garage-reset-btn"
+                        onClick={handleResetDraft}
+                      >
+                        Reset
+                      </button>
+                      <button
+                        type="button"
+                        className="rm-btn rm-btn-primary rm-rd-garage-apply-btn"
+                        disabled={applyDisabled}
+                        onClick={handleApplyRd}
+                      >
+                        {quote.ok
+                          ? isOffSeasonInstant
+                            ? `Apply (${formatCompactCurrency(quote.cost)})`
+                            : `Apply (${formatCompactCurrency(quote.cost)} • ${quote.durationRaces} GP)`
+                          : 'Ubah Spec'}
+                      </button>
                     </div>
                   </div>
-
-                  <div className="rm-u-flex-wrap-xs">
-                    <button
-                      type="button"
-                      className={`rm-btn ${viewerFocusKey === 'overview' ? 'rm-btn-primary' : 'rm-btn-outline'}`}
-                      onClick={() => setViewerFocusKey('overview')}
-                      style={{ padding: '4px 7px', fontSize: '10px' }}
-                    >
-                      Overview
-                    </button>
-                    <button
-                      type="button"
-                      className={`rm-btn ${viewerDrsOpen ? 'rm-btn-primary' : 'rm-btn-outline'}`}
-                      onClick={() => setViewerDrsOpen((v) => !v)}
-                      style={{ padding: '4px 7px', fontSize: '10px' }}
-                    >
-                      DRS
-                    </button>
-                    <button
-                      type="button"
-                      className={`rm-btn ${viewerStreamlines ? 'rm-btn-primary' : 'rm-btn-outline'}`}
-                      onClick={() => setViewerStreamlines((v) => !v)}
-                      style={{ padding: '4px 7px', fontSize: '10px' }}
-                    >
-                      CFD
-                    </button>
-                    <button
-                      type="button"
-                      className={`rm-btn ${viewerXray ? 'rm-btn-primary' : 'rm-btn-outline'}`}
-                      onClick={() => setViewerXray((v) => !v)}
-                      style={{ padding: '4px 7px', fontSize: '10px' }}
-                    >
-                      X-Ray
-                    </button>
-                  </div>
-
-                  {blockReason && quote.ok && (
-                    <div style={{ fontSize: '11px', color: 'var(--clr-status-yellow)' }}>{blockReason}</div>
-                  )}
-
-                  <div style={{ display: 'flex', gap: '6px' }}>
-                    <button
-                      type="button"
-                      className="rm-btn rm-btn-outline"
-                      onClick={handleResetDraft}
-                      style={{ padding: '7px 10px', fontSize: '11px' }}
-                    >
-                      Reset
-                    </button>
-                    <button
-                      type="button"
-                      className="rm-btn rm-btn-primary"
-                      disabled={applyDisabled}
-                      onClick={handleApplyRd}
-                      style={{ flex: 1, padding: '7px 10px', fontSize: '11px', opacity: applyDisabled ? 0.5 : 1 }}
-                    >
-                      {quote.ok
-                        ? isOffSeasonInstant
-                          ? `Apply (${formatCompactCurrency(quote.cost)})`
-                          : `Apply (${formatCompactCurrency(quote.cost)} • ${quote.durationRaces} GP)`
-                        : 'Ubah Spec'}
-                    </button>
-                  </div>
-                </div>
-              </div>
+                </aside>
               )}
-            </div>
-
-            {/* 3. Bottom Horizontal Category Strip */}
-            <div className="rm-rd-garage-bottom-strip">
-              {garageCategories.map((cat) => {
-                const isActive = garageCategory === cat.id;
-                return (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    aria-pressed={isActive}
-                    onClick={() => selectGarageCategory(cat)}
-                    className={`rm-rd-garage-cat-btn${isActive ? ' is-active' : ''}`}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '4px' }}>
-                      <strong style={{ fontSize: '12px', color: 'var(--clr-heading)' }}>{cat.title}</strong>
-                      <span className={`rm-tag ${cat.dept === 'aero' ? 'rm-tag-info' : 'rm-tag-purple'}`} style={{ fontSize: '9px' }}>
-                        {cat.dept === 'aero' ? 'AERO' : 'SASIS'}
-                      </span>
-                    </div>
-                    <span style={{ fontSize: '11px', color: 'var(--clr-text-secondary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {cat.subtitle}
-                    </span>
-                  </button>
-                );
-              })}
             </div>
           </div>
         );
       })() : (
       /* Main Engineering Workbench for Engine, Reliability, System */
-      <div className="rm-work-panel">
-        <div className="rm-section-head" style={{ marginBottom: '10px' }}>
+      <div className="rm-work-panel rm-rd-wb-panel">
+        <div className="rm-section-head rm-rd-wb-head">
           <div>
             <h2 className="rm-section-title">WORKBENCH R&amp;D — {(deptMeta?.label || selectedDept).toUpperCase()}</h2>
-            <p style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', margin: '2px 0 0' }}>
+            <p className="rm-rd-wb-desc">
               {deptMeta?.description}
             </p>
           </div>
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+          <span className="rm-rd-wb-mobile-rating rm-u-tnum">
+            {currentDeptStat} → {draftDeptStat}/99
+          </span>
+          <div className="rm-rd-wb-ratings">
             <span className="rm-tag rm-tag-info rm-u-tnum">
               Rating Departemen: {currentDeptStat}/99
             </span>
@@ -2380,7 +3192,7 @@ export default function RdWorkbenchTab({
 
         {/* Sticky Live Telemetry, Track Profile & Apply Dock Sidebar */}
         {!isGarageMode && (
-        <div className="rm-rd-sidebar">
+        <div id="rm-rd-telemetry-sidebar" className="rm-rd-sidebar">
           {/* Live Physics & 5-Pillar Track Performance Preview */}
           {(() => {
             const curPhys = committedEval.physicsTelemetry || {};
@@ -2412,7 +3224,7 @@ export default function RdWorkbenchTab({
                     <div className="rm-rd-telemetry-label">Bobot (Mesin + Sasis)</div>
                     <div className="rm-rd-telemetry-value">
                       {curPhys.totalWeightKg ?? 0} → {drfPhys.totalWeightKg ?? 0} kg
-                      <div style={{ fontSize: '10px', color: 'var(--clr-text-muted)', fontWeight: 500 }}>
+                      <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)', fontWeight: 500 }}>
                         Mesin {drfPhys.engineWeightKg ?? 0} + Sasis {drfPhys.chassisWeightKg ?? 0} kg
                       </div>
                     </div>
@@ -2488,7 +3300,7 @@ export default function RdWorkbenchTab({
                     <span
                       key={part.id}
                       className={`rm-tag ${engaged ? 'rm-tag-warning' : 'rm-tag-info'}`}
-                      style={{ fontSize: '10px' }}
+                      style={{ fontSize: '11px' }}
                     >
                       {part.name} {engaged ? '(Aktif)' : '(Stand-by)'}
                     </span>
@@ -2525,7 +3337,7 @@ export default function RdWorkbenchTab({
                     <div className="rm-rd-telemetry-value rm-text-green">
                       {Math.round(quote.correlationSuccessRate * 100)}%
                       {sisterSynergy.active && (
-                        <div style={{ fontSize: '10px', color: 'var(--clr-status-blue)', fontWeight: 600, marginTop: '2px' }}>
+                        <div style={{ fontSize: '11px', color: 'var(--clr-status-blue)', fontWeight: 600, marginTop: '2px' }}>
                           Sinergi Sister-Team (-{Math.round(sisterSynergy.costDiscountPct * 100)}% Biaya, +
                           {Math.round(sisterSynergy.correlationBonus * 100)}% Korelasi)
                         </div>
@@ -2595,6 +3407,66 @@ export default function RdWorkbenchTab({
             </div>
           </div>
         </div>
+        )}
+
+        {!isGarageMode && (
+          <div className="rm-rd-mobile-apply-bar" role="region" aria-label="Ringkasan & Aksi R&D">
+            <div className="rm-rd-mobile-apply-meta rm-u-tnum">
+              {quote.ok ? (
+                <>
+                  <span className="rm-rd-mobile-apply-stats">
+                    <strong>{quote.currentDominantStat} → {quote.projectedDominantStat}/99</strong>
+                    <span className="rm-text-yellow">{formatCompactCurrency(quote.cost)}</span>
+                    <span>{isOffSeasonInstant ? '0 GP' : `${quote.durationRaces} GP`}</span>
+                  </span>
+                  {quote.entersGreyArea && (
+                    <span className="rm-tag rm-tag-danger">GREY</span>
+                  )}
+                </>
+              ) : (
+                <span className="rm-rd-mobile-apply-stats">
+                  <strong>{currentDeptStat}/99</strong>
+                  <span>Belum ada perubahan</span>
+                </span>
+              )}
+            </div>
+
+            <div className="rm-rd-mobile-apply-actions">
+              <button
+                type="button"
+                className="rm-btn rm-btn-outline rm-rd-mobile-sub-btn"
+                onClick={() => {
+                  document.getElementById('rm-rd-telemetry-sidebar')?.scrollIntoView({
+                    behavior: 'smooth',
+                    block: 'start',
+                  });
+                }}
+              >
+                Telemetri
+              </button>
+              {quote.ok && (
+                <button
+                  type="button"
+                  className="rm-btn rm-btn-outline rm-rd-mobile-sub-btn"
+                  onClick={handleResetDraft}
+                >
+                  Reset
+                </button>
+              )}
+              <button
+                type="button"
+                className="rm-btn rm-btn-primary rm-rd-mobile-cta-btn"
+                disabled={applyDisabled}
+                onClick={handleApplyRd}
+              >
+                {quote.ok
+                  ? isOffSeasonInstant
+                    ? 'Apply Instan'
+                    : 'Apply R&D'
+                  : 'Ubah Spec'}
+              </button>
+            </div>
+          </div>
         )}
       </div>
         </>
