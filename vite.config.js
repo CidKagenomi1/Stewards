@@ -12,9 +12,9 @@ export default defineConfig({
       manifest: {
         name: 'Steward Race Manager',
         short_name: 'Race Manager',
-        description: 'Motorsport Commissioner & Organizer game',
-        theme_color: '#15151e',
-        background_color: '#15151e',
+        description: 'Motorsport Team Principal & Race Control Manager',
+        theme_color: '#0e0e14',
+        background_color: '#0e0e14',
         display: 'standalone',
         orientation: 'any',
         start_url: '/',
@@ -26,6 +26,8 @@ export default defineConfig({
         ],
       },
       workbox: {
+        cleanupOutdatedCaches: true,
+        navigateFallback: '/index.html',
         globPatterns: ['**/*.{js,css,html,svg,png,webp,woff2}'],
         runtimeCaching: [
           {
