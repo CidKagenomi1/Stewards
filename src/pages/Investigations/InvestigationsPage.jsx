@@ -71,7 +71,7 @@ export default function InvestigationsPage() {
       {/* Header */}
       <div className="rm-page-header">
         <div>
-          <div className="rm-page-eyebrow">Race Control · Scrutineering</div>
+          <div className="rm-page-eyebrow">Race Manager · Scrutineering</div>
           <h1 className="rm-page-title">
             <Icon name="scrutineering" size={22} className="rm-text-red" />
             <span>SIDANG SCRUTINEERING &amp; PENUTUPAN CELAH REGULASI</span>
@@ -393,7 +393,7 @@ export default function InvestigationsPage() {
                 }}
               >
                 <div style={{ fontWeight: 700, color: 'var(--clr-heading)', marginBottom: '4px' }}>
-                  Mode Team Principal (Ditangani FIA AI)
+                  Mode Team Manager (Ditangani FIA AI)
                 </div>
                 <p style={{ margin: '0 0 10px' }}>
                   Kasus sedang ditangani Dewan Pengawas FIA dan akan diputuskan otomatis usai Grand Prix. Anda juga dapat memicu sidang putusan FIA sekarang.

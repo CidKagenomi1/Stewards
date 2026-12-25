@@ -238,7 +238,7 @@ export default function RolePickerPanel({
     const selectedTeam = activeTeams.find((t) => t.id === selectedTeamId) || activeTeams[0];
     return (
       <div className="rm-mm-picker">
-        <p className="rm-mm-picker-eyebrow">New Game · Team Principal</p>
+        <p className="rm-mm-picker-eyebrow">New Game · Team Manager</p>
         <h2 className="rm-mm-picker-heading">Pilih Tim yang Dikelola</h2>
 
         <button
@@ -313,17 +313,24 @@ export default function RolePickerPanel({
 
   return (
     <div className="rm-mm-picker">
-      <p className="rm-mm-picker-eyebrow">New Game · Pilih Peran</p>
-      <h2 className="rm-mm-picker-heading">Tentukan Jalur Karier</h2>
+      <p className="rm-mm-picker-eyebrow">New Game · Mode Karier</p>
+      <h2 className="rm-mm-picker-heading">Pilih Kursi Komando</h2>
 
       <button
         type="button"
         className="rm-mm-role-card"
         onClick={onSelectRaceControl}
       >
-        <div className="rm-mm-role-title">Play as Race Control</div>
+        <div className="rm-mm-role-head">
+          <div className="rm-mm-role-meta">
+            <span className="rm-mm-role-index">01</span>
+            <span className="rm-mm-role-kicker">Komisioner Liga</span>
+          </div>
+          <span className="rm-mm-role-arrow" aria-hidden="true">→</span>
+        </div>
+        <div className="rm-mm-role-title">Race Manager</div>
         <div className="rm-mm-role-desc">
-          Race Week, Klasemen, Sirkuit, Regulasi, Spek, dan tata kelola liga.
+          Atur kalender, tegakkan regulasi, dan kendalikan jalannya seluruh kejuaraan.
         </div>
       </button>
 
@@ -332,9 +339,16 @@ export default function RolePickerPanel({
         className="rm-mm-role-card"
         onClick={() => setStep('team')}
       >
-        <div className="rm-mm-role-title">Play as Team Principal</div>
+        <div className="rm-mm-role-head">
+          <div className="rm-mm-role-meta">
+            <span className="rm-mm-role-index">02</span>
+            <span className="rm-mm-role-kicker">Kepala Tim</span>
+          </div>
+          <span className="rm-mm-role-arrow" aria-hidden="true">→</span>
+        </div>
+        <div className="rm-mm-role-title">Team Manager</div>
         <div className="rm-mm-role-desc">
-          Overview, Klasemen &amp; Spek, Kontrak &amp; Sponsor, Laboratory, Academy, Politik, Finance.
+          Pimpin satu tim dari garasi hingga podium — kembangkan mobil, kelola strategi, dan kejar gelar konstruktor.
         </div>
       </button>
 

@@ -11,7 +11,7 @@ export default function LiveTimingTower({
 }) {
   return (
     <div className="rm-lr-col-timing">
-      <div className="rm-table-wrapper rm-live-timing-col">
+      <div className="rm-work-panel rm-table-wrapper rm-live-timing-col">
         <div className="rm-timing-header">
           <div className="rm-timing-title">
             TELEMETRI GRID ({drivers.length})

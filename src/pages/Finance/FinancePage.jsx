@@ -118,70 +118,70 @@ export default function FinancePage() {
               Laporan arus kas operasional tim, kontrak sponsor musiman, pemasok pabrikan, gaji pembalap, dan kepatuhan Cost Cap FIA.
             </p>
           </div>
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-            <span className="rm-tag rm-tag-success" style={{ fontFeatureSettings: "'tnum' 1" }}>
+          <div className="rm-u-flex-wrap">
+            <span className="rm-tag rm-tag-success rm-u-tnum">
               Kas Tim: {formatCurrency(managedTeam.budget ?? 0)}
             </span>
-            <span className="rm-tag rm-tag-warning" style={{ fontFeatureSettings: "'tnum' 1" }}>
+            <span className="rm-tag rm-tag-warning rm-u-tnum">
               Valuasi Tim: {formatCurrency(resale.resalePrice || 0)}
             </span>
           </div>
         </div>
 
-        <div className="rm-grid-4" style={{ marginBottom: '16px' }}>
-          <div className="rm-stat-card">
+        <div className="rm-grid-4 rm-u-mb-16">
+          <div className="rm-stat-card rm-work-panel">
             <div className="rm-stat-chip-label">Kas Operasional Tim</div>
-            <div className="rm-text-green" style={{ fontSize: '21px', fontWeight: 700, fontFamily: 'var(--font-heading)', fontFeatureSettings: "'tnum' 1" }}>
+            <div className="rm-text-green rm-u-stat-val-lg rm-u-tnum">
               {formatCompactCurrency(managedTeam.budget ?? 0)}
             </div>
-            <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)' }}>
+            <div className="rm-u-text-meta">
               Likuiditas siap R&amp;D &amp; kontrak
             </div>
           </div>
 
-          <div className="rm-stat-card">
+          <div className="rm-stat-card rm-work-panel">
             <div className="rm-stat-chip-label">Sponsor Aktif / GP</div>
-            <div className="rm-text-yellow" style={{ fontSize: '21px', fontWeight: 700, fontFamily: 'var(--font-heading)', fontFeatureSettings: "'tnum' 1" }}>
+            <div className="rm-text-yellow rm-u-stat-val-lg rm-u-tnum">
               +{formatCompactCurrency(sponsorPerRaceTotal)}
             </div>
-            <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)' }}>
+            <div className="rm-u-text-meta rm-u-tnum">
               {activeSponsors.length} kontrak • Bonus maks +{formatCompactCurrency(sponsorMaxBonusTotal)}
             </div>
           </div>
 
-          <div className="rm-stat-card">
+          <div className="rm-stat-card rm-work-panel">
             <div className="rm-stat-chip-label">Gaji Pembalap / Musim</div>
-            <div className="rm-text-red" style={{ fontSize: '21px', fontWeight: 700, fontFamily: 'var(--font-heading)', fontFeatureSettings: "'tnum' 1" }}>
+            <div className="rm-text-red rm-u-stat-val-lg rm-u-tnum">
               -{formatCompactCurrency(driverSalariesTotal)}
             </div>
-            <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)' }}>
+            <div className="rm-u-text-meta rm-u-tnum">
               Antrean R&amp;D aktif: {activeRdCount} proyek
             </div>
           </div>
 
-          <div className="rm-stat-card">
+          <div className="rm-stat-card rm-work-panel">
             <div className="rm-stat-chip-label">Batas Cost Cap FIA</div>
-            <div className="rm-text-blue" style={{ fontSize: '21px', fontWeight: 700, fontFamily: 'var(--font-heading)', fontFeatureSettings: "'tnum' 1" }}>
+            <div className="rm-text-blue rm-u-stat-val-lg rm-u-tnum">
               ${regulations.budgetCapMillions ?? 135}M
             </div>
-            <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)' }}>
+            <div className="rm-u-text-meta">
               {regulations.costCapModel || 'Soft Cost Cap + Luxury Tax'}
             </div>
           </div>
         </div>
 
         {/* Pinjaman Bank (Sumber Saldo Race Manager) */}
-        <div className="rm-card-featured" style={{ marginBottom: '16px' }}>
+        <div className="rm-card rm-work-panel rm-u-mb-16">
           <div className="rm-section-head">
             <div>
-              <h2 className="rm-section-title" style={{ margin: 0 }}>
+              <h2 className="rm-section-title rm-fin-title-flush">
                 FASILITAS PINJAMAN BANK (DANA RACE MANAGER)
               </h2>
-              <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)', marginTop: '2px' }}>
-                Regulasi Cost Cap: <strong style={{ color: 'var(--clr-heading)' }}>{loanRule.label}</strong> • Bunga tetap 5% • Cicilan otomatis 25% pasca-GP
+              <div className="rm-fin-sub">
+                Regulasi Cost Cap: <strong className="rm-u-heading">{loanRule.label}</strong> • Bunga tetap 5% • Cicilan otomatis 25% pasca-GP
               </div>
             </div>
-            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+            <div className="rm-u-flex-row-sm-wrap rm-u-tnum">
               <span className={`rm-tag ${loanRule.allowed ? 'rm-tag-info' : 'rm-tag-danger'}`}>
                 {loanRule.allowed
                   ? Number.isFinite(loanRule.maxDebt)
@@ -189,31 +189,21 @@ export default function FinancePage() {
                     : 'Tanpa Plafon'
                   : 'Dilarang Regulasi'}
               </span>
-              <span
-                className={`rm-tag ${loanBalance > 0 ? 'rm-tag-warning' : 'rm-tag-success'}`}
-                style={{ fontFeatureSettings: "'tnum' 1" }}
-              >
+              <span className={`rm-tag ${loanBalance > 0 ? 'rm-tag-warning' : 'rm-tag-success'}`}>
                 Utang Aktif: {formatCompactCurrency(loanBalance)}
               </span>
             </div>
           </div>
 
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))',
-              gap: '14px',
-              alignItems: 'center',
-            }}
-          >
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px' }}>
-                <span style={{ color: 'var(--clr-text-secondary)' }}>Saldo Race Manager Tersedia</span>
-                <strong className="rm-text-green" style={{ fontFeatureSettings: "'tnum' 1" }}>
+          <div className="rm-fin-loan-grid">
+            <div className="rm-u-flex-col-md">
+              <div className="rm-u-flex-between rm-u-text-meta">
+                <span className="rm-u-text-secondary">Saldo Race Manager Tersedia</span>
+                <strong className="rm-text-green rm-u-tnum">
                   {formatCurrency(funds ?? 0)}
                 </strong>
               </div>
-              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+              <div className="rm-u-flex-row-sm-wrap">
                 {TEAM_LOAN_PRESETS.map((preset) => {
                   const presetM = preset / 1_000_000;
                   const activePreset = Number(loanAmountMillions) === presetM;
@@ -221,44 +211,41 @@ export default function FinancePage() {
                     <button
                       key={preset}
                       type="button"
-                      className={`rm-btn ${activePreset ? 'rm-btn-primary' : 'rm-btn-outline'}`}
-                      style={{ padding: '5px 10px', fontSize: '11px', fontFeatureSettings: "'tnum' 1" }}
+                      className={`rm-btn ${activePreset ? 'rm-btn-primary' : 'rm-btn-outline'} rm-u-btn-xs rm-u-tnum`}
                       onClick={() => setLoanAmountMillions(presetM)}
                     >
                       +${presetM}M
                     </button>
                   );
                 })}
-                <label style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '11px', color: 'var(--clr-text-secondary)' }}>
+                <label className="rm-fin-input-unit">
                   <span>$</span>
                   <input
                     type="number"
                     min="1"
                     step="1"
                     aria-label="Nominal pinjaman dalam juta dolar"
-                    className="rm-input"
+                    className="rm-input rm-fin-loan-input rm-u-tnum"
                     value={loanAmountMillions}
                     onChange={(e) => setLoanAmountMillions(Number(e.target.value || 0))}
-                    style={{ width: '74px', padding: '5px 8px', fontSize: '12px' }}
                   />
                   <span>M</span>
                 </label>
               </div>
             </div>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px' }}>
-                <span style={{ color: 'var(--clr-text-secondary)' }}>Total Kewajiban (+5% Bunga)</span>
-                <strong style={{ fontFeatureSettings: "'tnum' 1", color: 'var(--clr-heading)' }}>
+            <div className="rm-u-flex-col-md">
+              <div className="rm-u-flex-between rm-u-text-meta">
+                <span className="rm-u-text-secondary">Total Kewajiban (+5% Bunga)</span>
+                <strong className="rm-u-heading rm-u-tnum">
                   {formatCompactCurrency(projectedLoanRepayment)}
                 </strong>
               </div>
-              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              <div className="rm-u-flex-wrap">
                 <button
                   type="button"
-                  className="rm-btn rm-btn-primary"
+                  className={`rm-btn rm-btn-primary rm-fin-loan-cta${canTakeLoan ? '' : ' is-dim'}`}
                   disabled={!canTakeLoan}
-                  style={{ flex: '1 1 160px', opacity: canTakeLoan ? 1 : 0.55 }}
                   onClick={() => {
                     const res = takeTeamLoan(requestedLoanAmount);
                     if (res?.ok) {
@@ -322,24 +309,14 @@ export default function FinancePage() {
           </div>
 
           {loanFeedback && (
-            <div
-              style={{
-                marginTop: '10px',
-                padding: '8px 10px',
-                borderRadius: 'var(--rm-radius-sharp)',
-                fontSize: '12px',
-                background: loanFeedback.ok ? 'rgba(0, 210, 106, 0.12)' : 'rgba(255, 59, 48, 0.12)',
-                border: `1px solid ${loanFeedback.ok ? 'var(--clr-status-green)' : 'var(--clr-status-red)'}`,
-                color: loanFeedback.ok ? 'var(--clr-status-green)' : 'var(--clr-status-red)',
-              }}
-            >
+            <div className={`rm-fin-feedback ${loanFeedback.ok ? 'is-ok' : 'is-err'}`}>
               {loanFeedback.text}
             </div>
           )}
         </div>
 
         <div className="rm-grid-2">
-          <div className="rm-card">
+          <div className="rm-card rm-work-panel">
             <div className="rm-section-head">
               <h2 className="rm-section-title">KONTRAK SPONSOR &amp; PEMASOK MUSIM {season}</h2>
               <Link to="/hq?hq=team&tab=contracts&sub=sponsors" className="rm-inline-link">
@@ -348,24 +325,24 @@ export default function FinancePage() {
               </Link>
             </div>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '14px' }}>
+            <div className="rm-u-flex-col-md rm-u-mb-14">
               {activeSponsors.length === 0 ? (
-                <div className="rm-fin-row" style={{ color: 'var(--clr-text-muted)', fontSize: '12px' }}>
+                <div className="rm-fin-row rm-u-text-sub-muted">
                   Belum ada sponsor tim yang dikontrak untuk musim ini.
                 </div>
               ) : (
                 activeSponsors.map((sp) => (
                   <div key={sp.id} className="rm-fin-row">
                     <div>
-                      <div style={{ fontWeight: 700, fontSize: '13px', color: 'var(--clr-heading)' }}>{sp.name}</div>
-                      <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)' }}>
+                      <div className="rm-fin-row-title">{sp.name}</div>
+                      <div className="rm-u-text-meta">
                         {sp.contractUnit === 'season'
                           ? `Sisa ${sp.seasonsRemaining ?? 1} Musim`
                           : `Sisa ${sp.racesRemaining ?? 0} Seri`}{' '}
                         • Target: {sp.targetLabel}
                       </div>
                     </div>
-                    <span className="rm-text-green" style={{ fontWeight: 700, fontFamily: 'var(--font-heading)' }}>
+                    <span className="rm-text-green rm-fin-amt-sm rm-u-tnum">
                       +{formatCompactCurrency(sp.basePerRace)}/GP
                     </span>
                   </div>
@@ -373,16 +350,16 @@ export default function FinancePage() {
               )}
             </div>
 
-            <div className="rm-section-title" style={{ fontSize: '12px', marginBottom: '8px', color: 'var(--clr-text-secondary)' }}>
+            <div className="rm-section-title rm-fin-subhead">
               PEMASOK KOMPONEN PABRIKAN
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+            <div className="rm-u-flex-col-sm">
               {RD_DEPARTMENTS.map((dept) => {
                 const sup = partSuppliers[dept.id];
                 return (
                   <div key={dept.id} className="rm-fin-row">
-                    <span style={{ fontSize: '12px', color: 'var(--clr-text-secondary)' }}>{dept.shortLabel}</span>
-                    <span style={{ fontSize: '12px', fontWeight: 700, color: sup ? 'var(--clr-heading)' : 'var(--clr-text-muted)' }}>
+                    <span className="rm-u-text-sub">{dept.shortLabel}</span>
+                    <span className={`rm-fin-supplier-val ${sup ? 'rm-u-heading' : 'rm-u-text-sub-muted'}`}>
                       {sup
                         ? `${sup.supplierName} (Spec ${sup.specStat} • Musim ${sup.contractSeason || season})`
                         : 'In-House / Bawaan'}
@@ -393,10 +370,10 @@ export default function FinancePage() {
             </div>
           </div>
 
-          <div className="rm-card">
+          <div className="rm-card rm-work-panel">
             <div className="rm-section-head">
               <h2 className="rm-section-title">BUKU BESAR TRANSAKSI TIM</h2>
-              <div style={{ display: 'flex', gap: '4px' }}>
+              <div className="rm-u-flex-row-sm">
                 {[
                   { id: 'all', label: 'Semua' },
                   { id: 'income', label: 'Masuk' },
@@ -406,8 +383,7 @@ export default function FinancePage() {
                     key={f.id}
                     type="button"
                     onClick={() => setLedgerFilter(f.id)}
-                    className={`rm-btn ${ledgerFilter === f.id ? 'rm-btn-primary' : 'rm-btn-outline'}`}
-                    style={{ padding: '4px 10px', fontSize: '11px' }}
+                    className={`rm-btn ${ledgerFilter === f.id ? 'rm-btn-primary' : 'rm-btn-outline'} rm-u-btn-xs`}
                   >
                     {f.label}
                   </button>
@@ -415,7 +391,7 @@ export default function FinancePage() {
               </div>
             </div>
 
-            <div style={{ display: 'flex', gap: '12px', fontSize: '12px', marginBottom: '10px', color: 'var(--clr-text-secondary)' }}>
+            <div className="rm-fin-totals rm-u-tnum">
               <span>
                 Total Masuk: <strong className="rm-text-green">{formatCompactCurrency(teamInflow)}</strong>
               </span>
@@ -424,22 +400,19 @@ export default function FinancePage() {
               </span>
             </div>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '320px', overflowY: 'auto' }}>
+            <div className="rm-fin-ledger-list is-compact">
               {filteredTeamTxs.length === 0 ? (
-                <div className="rm-fin-row" style={{ color: 'var(--clr-text-muted)', fontSize: '12px' }}>
+                <div className="rm-fin-row rm-u-text-sub-muted">
                   Belum ada transaksi tim tercatat.
                 </div>
               ) : (
                 filteredTeamTxs.map((tx) => (
                   <div key={tx.id} className="rm-fin-row">
-                    <div>
-                      <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--clr-heading)' }}>{tx.label}</div>
-                      <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)' }}>Pekan {tx.week}</div>
+                    <div className="rm-u-min-w-0">
+                      <div className="rm-fin-tx-label">{tx.label}</div>
+                      <div className="rm-u-text-meta">Pekan {tx.week}</div>
                     </div>
-                    <span
-                      className={tx.type === 'income' ? 'rm-text-green' : 'rm-text-red'}
-                      style={{ fontWeight: 700, fontFamily: 'var(--font-heading)', fontFeatureSettings: "'tnum' 1" }}
-                    >
+                    <span className={`${tx.type === 'income' ? 'rm-text-green' : 'rm-text-red'} rm-fin-amt-sm rm-u-tnum`}>
                       {tx.type === 'income' ? '+' : '-'}
                       {formatCompactCurrency(tx.amount)}
                     </span>
@@ -506,124 +479,81 @@ export default function FinancePage() {
             Tersinkronisasi langsung dengan regulasi aktif, jumlah grid tim, basis penggemar, reputasi liga, portofolio waralaba, dan temuan scrutineering.
           </p>
         </div>
-        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-          <span className="rm-tag rm-tag-success" style={{ fontFeatureSettings: "'tnum' 1" }}>
+        <div className="rm-u-flex-wrap">
+          <span className="rm-tag rm-tag-success rm-u-tnum">
             Kas Likuid: {formatCurrency(funds)}
           </span>
-          <span className="rm-tag rm-tag-warning" style={{ fontFeatureSettings: "'tnum' 1" }}>
+          <span className="rm-tag rm-tag-warning rm-u-tnum">
             Total Net Worth: {formatCurrency(totalNetWorth)}
           </span>
         </div>
       </div>
 
       {/* 4-Column Synchronized Cashflow KPIs */}
-      <div className="rm-grid-4" style={{ marginBottom: '16px' }}>
-        <div className="rm-stat-card">
+      <div className="rm-grid-4 rm-u-mb-16">
+        <div className="rm-stat-card rm-work-panel">
           <div className="rm-stat-chip-label">Proyeksi Inflow / Seri GP</div>
-          <div
-            className="rm-text-green"
-            style={{
-              fontSize: '21px',
-              fontWeight: 700,
-              fontFamily: 'var(--font-heading)',
-              fontFeatureSettings: "'tnum' 1",
-            }}
-          >
+          <div className="rm-text-green rm-fin-kpi-val rm-u-tnum">
             +{formatCurrency(gpFin.grossRevenue)}
           </div>
-          <div style={{ fontSize: '11px', color: 'var(--clr-text-secondary)' }}>
+          <div className="rm-u-text-sub">
             Izin, Tiket, Hak Siar, Grid &amp; Luxury Tax
           </div>
         </div>
 
-        <div className="rm-stat-card">
+        <div className="rm-stat-card rm-work-panel">
           <div className="rm-stat-chip-label">Beban Operasional / Seri GP</div>
-          <div
-            className="rm-text-red"
-            style={{
-              fontSize: '21px',
-              fontWeight: 700,
-              fontFamily: 'var(--font-heading)',
-              fontFeatureSettings: "'tnum' 1",
-            }}
-          >
+          <div className="rm-text-red rm-fin-kpi-val rm-u-tnum">
             -{formatCurrency(gpFin.operatingCost)}
           </div>
-          <div style={{ fontSize: '11px', color: 'var(--clr-text-secondary)' }}>
+          <div className="rm-u-text-sub">
             Stewards ({regulations.scrutineeringStrictness || 'Strict'}) &amp; Logistik {gpFin.activeTeamsCount} Tim
           </div>
         </div>
 
-        <div className="rm-stat-card">
+        <div className="rm-stat-card rm-work-panel">
           <div className="rm-stat-chip-label">Estimasi Laba Bersih / Seri</div>
-          <div
-            className={gpFin.netProfit >= 0 ? 'rm-text-yellow' : 'rm-text-red'}
-            style={{
-              fontSize: '21px',
-              fontWeight: 700,
-              fontFamily: 'var(--font-heading)',
-              fontFeatureSettings: "'tnum' 1",
-            }}
-          >
+          <div className={`${gpFin.netProfit >= 0 ? 'rm-text-yellow' : 'rm-text-red'} rm-fin-kpi-val rm-u-tnum`}>
             {gpFin.netProfit >= 0 ? '+' : ''}
             {formatCurrency(gpFin.netProfit)}
           </div>
-          <div style={{ fontSize: '11px', color: 'var(--clr-text-secondary)' }}>
+          <div className="rm-u-text-sub">
             Margin per seri Season Race tuntas
           </div>
         </div>
 
-        <div className="rm-stat-card">
+        <div className="rm-stat-card rm-work-panel">
           <div className="rm-stat-chip-label">
             Proyeksi Sisa Musim ({remainingRounds}/{totalRounds} Seri)
           </div>
-          <div
-            className="rm-text-blue"
-            style={{
-              fontSize: '21px',
-              fontWeight: 700,
-              fontFamily: 'var(--font-heading)',
-              fontFeatureSettings: "'tnum' 1",
-            }}
-          >
+          <div className="rm-text-blue rm-fin-kpi-val rm-u-tnum">
             {projectedSeasonRemainingNet >= 0 ? '+' : ''}
             {formatCompactCurrency(projectedSeasonRemainingNet)}
           </div>
-          <div style={{ fontSize: '11px', color: 'var(--clr-text-secondary)' }}>
+          <div className="rm-u-text-sub">
             Berdasarkan kalender Musim {season} aktif
           </div>
         </div>
       </div>
 
       {/* Active Gameplay Economic Drivers Strip */}
-      <div
-        className="rm-card"
-        style={{
-          marginBottom: '20px',
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: '10px',
-          padding: '12px 16px',
-        }}
-      >
-        <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap', fontSize: '12px', color: 'var(--clr-text-secondary)' }}>
+      <div className="rm-card rm-work-panel rm-fin-drivers-strip">
+        <div className="rm-fin-drivers-list rm-u-tnum">
           <span>
-            Reputasi: <strong style={{ color: 'var(--clr-heading)' }}>{reputation}%</strong>
+            Reputasi: <strong className="rm-u-heading">{reputation}%</strong>
           </span>
           <span>
-            Basis Fans: <strong style={{ color: 'var(--clr-heading)' }}>{(fans || 0).toLocaleString()}</strong>{' '}
+            Basis Fans: <strong className="rm-u-heading">{(fans || 0).toLocaleString()}</strong>{' '}
             ({gpFin.audienceFactor}x Tiket/TV)
           </span>
           <span>
-            TV Regulasi: <strong style={{ color: 'var(--clr-heading)' }}>{gpFin.tvBonusMultiplier}x</strong>
+            TV Regulasi: <strong className="rm-u-heading">{gpFin.tvBonusMultiplier}x</strong>
           </span>
           <span>
-            Cost Cap: <strong style={{ color: 'var(--clr-heading)' }}>{regulations.costCapModel}</strong>
+            Cost Cap: <strong className="rm-u-heading">{regulations.costCapModel}</strong>
           </span>
           <span>
-            Grid Aktif: <strong style={{ color: 'var(--clr-heading)' }}>{gpFin.activeTeamsCount} Tim</strong>
+            Grid Aktif: <strong className="rm-u-heading">{gpFin.activeTeamsCount} Tim</strong>
           </span>
         </div>
         <span className="rm-tag rm-tag-info">
@@ -633,8 +563,8 @@ export default function FinancePage() {
 
       <div className="rm-grid-2">
         {/* Kolom 1: Rincian Arus Kas per Seri, Portofolio Tim & Denda Scrutineering */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          <div className="rm-card">
+        <div className="rm-u-flex-col-lg">
+          <div className="rm-card rm-work-panel">
             <div className="rm-section-head">
               <h2 className="rm-section-title">PROYEKSI ARUS KAS PER SERI SEASON RACE</h2>
               <Link to="/regulations" className="rm-inline-link">
@@ -643,92 +573,89 @@ export default function FinancePage() {
               </Link>
             </div>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            <div className="rm-u-flex-col-md">
               <div className="rm-fin-row">
                 <div>
-                  <div style={{ fontWeight: 600, fontSize: '13px', color: 'var(--clr-heading)' }}>
+                  <div className="rm-u-card-title-sm">
                     Biaya Izin Tuan Rumah (Sanctioning Fee)
                   </div>
-                  <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)' }}>
+                  <div className="rm-u-text-meta">
                     Kontrak penyelenggaraan sirkuit (terpotong jika Red Flag &lt;50% jarak)
                   </div>
                 </div>
-                <div className="rm-text-green" style={{ fontWeight: 700, fontFamily: 'var(--font-heading)', fontSize: '14px', fontFeatureSettings: "'tnum' 1", flexShrink: 0 }}>
+                <div className="rm-text-green rm-u-amount-md">
                   +{formatCurrency(gpFin.sanctionFee)}
                 </div>
               </div>
 
               <div className="rm-fin-row">
                 <div>
-                  <div style={{ fontWeight: 600, fontSize: '13px', color: 'var(--clr-heading)' }}>
+                  <div className="rm-u-card-title-sm">
                     Hak Siar TV &amp; Streaming Global
                   </div>
-                  <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)' }}>
+                  <div className="rm-u-text-meta">
                     Skala mesin/regulasi ({gpFin.tvBonusMultiplier}x) × penonton ({gpFin.audienceFactor}x)
                   </div>
                 </div>
-                <div className="rm-text-green" style={{ fontWeight: 700, fontFamily: 'var(--font-heading)', fontSize: '14px', fontFeatureSettings: "'tnum' 1", flexShrink: 0 }}>
+                <div className="rm-text-green rm-u-amount-md">
                   +{formatCurrency(gpFin.tvBonus)}
                 </div>
               </div>
 
               <div className="rm-fin-row">
                 <div>
-                  <div style={{ fontWeight: 600, fontSize: '13px', color: 'var(--clr-heading)' }}>
+                  <div className="rm-u-card-title-sm">
                     Bagi Hasil Tiket Penonton
                   </div>
-                  <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)' }}>
+                  <div className="rm-u-text-meta">
                     Mengikuti pertumbuhan basis penggemar &amp; reputasi asosiasi ({gpFin.audienceFactor}x)
                   </div>
                 </div>
-                <div className="rm-text-green" style={{ fontWeight: 700, fontFamily: 'var(--font-heading)', fontSize: '14px', fontFeatureSettings: "'tnum' 1", flexShrink: 0 }}>
+                <div className="rm-text-green rm-u-amount-md">
                   +{formatCurrency(gpFin.ticketGate)}
                 </div>
               </div>
 
               <div className="rm-fin-row">
                 <div>
-                  <div style={{ fontWeight: 600, fontSize: '13px', color: 'var(--clr-heading)' }}>
+                  <div className="rm-u-card-title-sm">
                     Iuran Lisensi Grid Tim
                   </div>
-                  <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)' }}>
+                  <div className="rm-u-text-meta">
                     $300,000 × {gpFin.activeTeamsCount} tim aktif di grid
                   </div>
                 </div>
-                <div className="rm-text-green" style={{ fontWeight: 700, fontFamily: 'var(--font-heading)', fontSize: '14px', fontFeatureSettings: "'tnum' 1", flexShrink: 0 }}>
+                <div className="rm-text-green rm-u-amount-md">
                   +{formatCurrency(gpFin.franchiseFee)}
                 </div>
               </div>
 
               <div className="rm-fin-row">
                 <div>
-                  <div style={{ fontWeight: 600, fontSize: '13px', color: 'var(--clr-heading)' }}>
+                  <div className="rm-u-card-title-sm">
                     Pajak Kemewahan (Luxury Tax 15%)
                   </div>
-                  <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)' }}>
+                  <div className="rm-u-text-meta">
                     {gpFin.luxuryTax > 0
                       ? `Aktif atas tim melebihi batas $${regulations.budgetCapMillions ?? 135}M`
                       : 'Nol — aktifkan Soft Cost Cap atau turunkan batas budget'}
                   </div>
                 </div>
-                <div
-                  className={gpFin.luxuryTax > 0 ? 'rm-text-green' : ''}
-                  style={{ fontWeight: 700, fontFamily: 'var(--font-heading)', fontSize: '14px', fontFeatureSettings: "'tnum' 1", flexShrink: 0, color: gpFin.luxuryTax > 0 ? undefined : 'var(--clr-text-muted)' }}
-                >
+                <div className={`${gpFin.luxuryTax > 0 ? 'rm-text-green' : 'rm-u-text-sub-muted'} rm-u-amount-md rm-u-tnum`}>
                   +{formatCurrency(gpFin.luxuryTax)}
                 </div>
               </div>
 
               <div className="rm-fin-row">
                 <div>
-                  <div style={{ fontWeight: 600, fontSize: '13px', color: 'var(--clr-heading)' }}>
+                  <div className="rm-u-card-title-sm">
                     Operasional Stewards &amp; Logistik Safety
                   </div>
-                  <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)' }}>
+                  <div className="rm-u-text-meta">
                     Stewards {formatCompactCurrency(gpFin.stewardsCost)} + Safety/Grid {formatCompactCurrency(gpFin.safetyLogisticsCost)}
                   </div>
                 </div>
-                <div className="rm-text-red" style={{ fontWeight: 700, fontFamily: 'var(--font-heading)', fontSize: '14px', fontFeatureSettings: "'tnum' 1", flexShrink: 0 }}>
+                <div className="rm-text-red rm-u-amount-md">
                   -{formatCurrency(gpFin.operatingCost)}
                 </div>
               </div>
@@ -736,7 +663,7 @@ export default function FinancePage() {
           </div>
 
           {/* Portofolio Aset Waralaba Tim & Potensi Denda Investigasi */}
-          <div className="rm-card">
+          <div className="rm-card rm-work-panel">
             <div className="rm-section-head">
               <h2 className="rm-section-title">ASET TIM &amp; POTENSI DENDA SIDANG</h2>
               <Link to="/teams" className="rm-inline-link">
@@ -746,39 +673,30 @@ export default function FinancePage() {
             </div>
 
             {ownedPortfolio.length === 0 ? (
-              <div className="rm-report-box" style={{ marginBottom: '12px' }}>
+              <div className="rm-report-box rm-u-mb-12">
                 Asosiasi belum memiliki franchise tim sendiri. Akuisisi tim di halaman <strong>Tim &amp; Grid</strong> untuk membangun ekuitas aset.
               </div>
             ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '12px' }}>
+              <div className="rm-u-flex-col-md rm-u-mb-12">
                 {ownedPortfolio.map(({ team, resale }) => (
                   <div
                     key={team.id}
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      gap: '10px',
-                      padding: '8px 12px',
-                      background: 'var(--clr-bg-elevated)',
-                      borderRadius: 'var(--rm-radius-sharp)',
-                      borderLeft: `3px solid ${team.color}`,
-                    }}
+                    className="rm-hairline-row"
                   >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                    <div className="rm-fin-portfolio-left">
                       <TeamLogo teamId={team.id} teamName={team.name} color={team.color} size={30} />
-                      <div>
-                        <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--clr-heading)' }}>
+                      <div className="rm-u-min-w-0">
+                        <div className="rm-u-card-title-sm">
                           {team.name}
                         </div>
-                        <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)' }}>
+                        <div className="rm-u-text-meta">
                           {resale.canSell
                             ? `Siap Divestasi${resale.standingBonusPct > 0 ? ` (+${resale.standingBonusPct}% Bonus Klasemen)` : ''}`
                             : `Masa Tahan Anti-Flip: ${resale.cooldownRemaining} seri lagi`}
                         </div>
                       </div>
                     </div>
-                    <div className="rm-text-yellow" style={{ fontWeight: 700, fontFamily: 'var(--font-heading)', fontSize: '13px', fontFeatureSettings: "'tnum' 1" }}>
+                    <div className="rm-text-yellow rm-fin-amt-sm rm-u-tnum">
                       {formatCurrency(resale.resalePrice)}
                     </div>
                   </div>
@@ -786,31 +704,20 @@ export default function FinancePage() {
               </div>
             )}
 
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                gap: '10px',
-                padding: '10px 12px',
-                background: 'var(--clr-bg-elevated)',
-                borderRadius: 'var(--rm-radius-sharp)',
-                border: '1px solid var(--clr-border-subtle)',
-              }}
-            >
+            <div className="rm-fin-fines-row">
               <div>
-                <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--clr-heading)' }}>
+                <div className="rm-u-card-title-sm">
                   Potensi Denda Sidang Scrutineering ({openIssues.length} Kasus Aktif)
                 </div>
-                <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)' }}>
+                <div className="rm-u-text-meta">
                   Dapat ditagih saat menjatuhkan vonis denda di halaman Investigasi
                 </div>
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <span className="rm-text-green" style={{ fontWeight: 700, fontFamily: 'var(--font-heading)', fontSize: '14px', fontFeatureSettings: "'tnum' 1" }}>
+              <div className="rm-fin-fines-right">
+                <span className="rm-text-green rm-u-amount-md rm-u-tnum">
                   +{formatCompactCurrency(potentialFinesPool)}
                 </span>
-                <Link to="/investigations" className="rm-btn rm-btn-outline" style={{ padding: '5px 10px', fontSize: '11px' }}>
+                <Link to="/investigations" className="rm-btn rm-btn-outline rm-u-btn-xs">
                   Sidang
                 </Link>
               </div>
@@ -819,27 +726,14 @@ export default function FinancePage() {
         </div>
 
         {/* Kolom 2: Buku Besar Transaksi */}
-        <div className="rm-card">
+        <div className="rm-card rm-work-panel">
           <div className="rm-section-head">
             <h2 className="rm-section-title">BUKU BESAR TRANSAKSI (AUDIT LEDGER)</h2>
-            <span className="rm-tag rm-tag-info">{allTransactions.length} Mutasi</span>
+            <span className="rm-tag rm-tag-info rm-u-tnum">{allTransactions.length} Mutasi</span>
           </div>
 
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              flexWrap: 'wrap',
-              gap: '8px',
-              marginBottom: '12px',
-              padding: '8px 10px',
-              background: 'var(--clr-bg-elevated)',
-              borderRadius: 'var(--rm-radius-sharp)',
-              fontSize: '11px',
-            }}
-          >
-            <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
+          <div className="rm-fin-filter-bar">
+            <div className="rm-fin-totals-inline rm-u-tnum">
               <span>
                 Total Masuk: <strong className="rm-text-green">+{formatCompactCurrency(cumulativeRecordedInflow)}</strong>
               </span>
@@ -848,7 +742,7 @@ export default function FinancePage() {
               </span>
             </div>
 
-            <div style={{ display: 'flex', gap: '6px' }}>
+            <div className="rm-u-flex-row-sm">
               {[
                 { id: 'all', label: 'Semua' },
                 { id: 'income', label: 'Pemasukan' },
@@ -858,8 +752,7 @@ export default function FinancePage() {
                   key={tab.id}
                   type="button"
                   onClick={() => setLedgerFilter(tab.id)}
-                  className={`rm-btn ${ledgerFilter === tab.id ? 'rm-btn-primary' : 'rm-btn-outline'}`}
-                  style={{ padding: '4px 10px', fontSize: '11px' }}
+                  className={`rm-btn ${ledgerFilter === tab.id ? 'rm-btn-primary' : 'rm-btn-outline'} rm-u-btn-xs`}
                 >
                   {tab.label}
                 </button>
@@ -867,45 +760,24 @@ export default function FinancePage() {
             </div>
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '470px', overflowY: 'auto' }}>
+          <div className="rm-fin-ledger-list">
             {filteredTransactions.length === 0 ? (
               <div className="rm-report-box">
                 Belum ada transaksi tercatat pada filter ini.
               </div>
             ) : (
               filteredTransactions.map((tx) => (
-                <div
-                  key={tx.id}
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    gap: '12px',
-                    padding: '9px 12px',
-                    borderRadius: 'var(--rm-radius-sharp)',
-                    border: '1px solid var(--clr-border-subtle)',
-                    background: 'var(--clr-bg-elevated)',
-                  }}
-                >
-                  <div>
-                    <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--clr-heading)' }}>
+                <div key={tx.id} className="rm-hairline-row">
+                  <div className="rm-u-min-w-0">
+                    <div className="rm-fin-tx-label">
                       {tx.label}
                     </div>
-                    <div style={{ fontSize: '10px', color: 'var(--clr-text-muted)' }}>
+                    <div className="rm-u-text-meta">
                       Pekan {tx.week}
                     </div>
                   </div>
 
-                  <div
-                    className={tx.type === 'income' ? 'rm-text-green' : 'rm-text-red'}
-                    style={{
-                      fontWeight: 700,
-                      fontFamily: 'var(--font-heading)',
-                      fontSize: '14px',
-                      fontFeatureSettings: "'tnum' 1",
-                      flexShrink: 0,
-                    }}
-                  >
+                  <div className={`${tx.type === 'income' ? 'rm-text-green' : 'rm-text-red'} rm-u-amount-md rm-u-tnum`}>
                     {tx.type === 'income' ? '+' : '-'}
                     {formatCurrency(tx.amount)}
                   </div>

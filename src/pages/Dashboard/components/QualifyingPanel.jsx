@@ -61,7 +61,7 @@ export default function QualifyingPanel({
 
   return (
     <div className="animate-fadeIn">
-      <div className="rm-card-featured rm-quali-panel">
+      <div className="rm-work-panel rm-quali-panel">
         {/* Header */}
         <div className="rm-quali-header">
           <div>
@@ -72,13 +72,13 @@ export default function QualifyingPanel({
               <span className="rm-tag rm-tag-info">Cuaca: {weather || 'Dry'}</span>
             </div>
 
-            <div className="rm-hq-title-row" style={{ marginTop: '8px' }}>
+            <div className="rm-hq-title-row rm-quali-title-row">
               <span className="rm-flag-chip">{circuit?.flag}</span>
-              <h1 className="rm-hq-circuit-name" style={{ fontSize: '22px' }}>
+              <h1 className="rm-hq-circuit-name rm-quali-circuit-name">
                 {isSprint ? 'SPRINT QUALIFYING' : 'KUALIFIKASI GRAND PRIX'} — {circuit?.name}
               </h1>
             </div>
-            <p className="rm-page-desc" style={{ marginTop: '4px' }}>
+            <p className="rm-page-desc rm-quali-desc">
               {activePhaseIdx === 0 &&
                 `${labels[0]} selesai: Top 15 lolos ke ${labels[1]}, posisi 16 ke bawah tereliminasi.`}
               {activePhaseIdx === 1 &&

@@ -235,13 +235,33 @@ export const createLeagueSlice = (set, get) => ({
   updateCharacteristic: (key, value) => {
     const nextValue =
       key === 'safetyStandard' ? 'FIA Grade 1 Halo & Titanium Cell' : value;
-    set((state) => ({
-      characteristics: {
-        ...state.characteristics,
-        [key]: nextValue,
-        safetyStandard: 'FIA Grade 1 Halo & Titanium Cell',
-      },
-    }));
+    set((state) => {
+      const isTeamManager = Boolean(state.managedTeamId);
+      const isLockedKey =
+        isTeamManager &&
+        (key === 'carDisparity' || key === 'driverAggressionPenalty');
+      if (isLockedKey) {
+        return {
+          characteristics: {
+            ...state.characteristics,
+            carDisparity: 'Medium',
+            driverAggressionPenalty: 'Lenient (Hard Racing)',
+            safetyStandard: 'FIA Grade 1 Halo & Titanium Cell',
+            driverSuperlicenseThreshold: 40,
+            minDriverAge: 18,
+          },
+        };
+      }
+      return {
+        characteristics: {
+          ...state.characteristics,
+          [key]: nextValue,
+          safetyStandard: 'FIA Grade 1 Halo & Titanium Cell',
+          driverSuperlicenseThreshold: 40,
+          minDriverAge: 18,
+        },
+      };
+    });
   },
 
   resolveIssue: (issueId, decisionType) => {
@@ -1434,6 +1454,11 @@ export const createLeagueSlice = (set, get) => ({
       freshCalendar[0]?.circuitId || INITIAL_RACE_SETUP.circuitId || 'monza';
     const freshRaceSetup = structuredClone(INITIAL_RACE_SETUP);
     freshRaceSetup.circuitId = firstCircuitId;
+    const freshCharacteristics = structuredClone(INITIAL_CHARACTERISTICS);
+    if (role === 'team_principal') {
+      freshCharacteristics.carDisparity = 'Medium';
+      freshCharacteristics.driverAggressionPenalty = 'Lenient (Hard Racing)';
+    }
 
     set({
       hasStartedCareer: true,
@@ -1456,7 +1481,7 @@ export const createLeagueSlice = (set, get) => ({
       customRegulationPresets: [],
       unlockedCircuits: [],
       circuits: worldCircuitsData,
-      characteristics: structuredClone(INITIAL_CHARACTERISTICS),
+      characteristics: freshCharacteristics,
       teams: freshTeams,
       freeAgents: freshFreeAgents,
       transferHistory: [],

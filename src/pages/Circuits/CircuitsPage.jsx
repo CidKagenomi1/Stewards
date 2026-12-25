@@ -157,7 +157,7 @@ export default function CircuitsPage() {
       {/* Page Header */}
       <div className="rm-page-header">
         <div>
-          <div className="rm-page-eyebrow">Race Control · Sirkuit</div>
+          <div className="rm-page-eyebrow">Race Manager · Sirkuit</div>
           <h1 className="rm-page-title">
             <Icon name="globe" size={22} className="rm-text-red" />
             <span>LOKASI SIRKUIT DUNIA (WORLD RACE LOCATIONS)</span>
@@ -203,7 +203,7 @@ export default function CircuitsPage() {
         >
           <Icon name="shield" size={16} className="rm-text-blue" />
           <span>
-            <strong>Kalender &amp; Tuan Rumah Ditentukan FIA (Mode Team Principal):</strong> Halaman ini bersifat referensi teknis. Pemilihan tuan rumah GP dan ekspansi sirkuit terkunci saat mengelola tim.
+            <strong>Kalender &amp; Tuan Rumah Ditentukan FIA (Mode Team Manager):</strong> Halaman ini bersifat referensi teknis. Pemilihan tuan rumah GP dan ekspansi sirkuit terkunci saat mengelola tim.
           </span>
         </div>
       )}
@@ -733,7 +733,7 @@ export default function CircuitsPage() {
                     {isSelected ? (
                       <>
                         <Icon name="check" size={14} />
-                        <span>Sirkuit Terpilih (Ke Race Control)</span>
+                        <span>Sirkuit Terpilih (Ke Race Manager)</span>
                       </>
                     ) : (
                       <span>Pilih Sebagai Tuan Rumah GP</span>

@@ -86,14 +86,17 @@ function getDriverSynergy(driver, regulations) {
 
 export default function CarDriverSpecsPage({ embedded = false } = {}) {
   const navigate = useNavigate();
-  const { characteristics, updateCharacteristic, regulations, teams } = useRaceManagerStore(
+  const { characteristics, updateCharacteristic, regulations, teams, managedTeamId } = useRaceManagerStore(
     useShallow((state) => ({
       characteristics: state.characteristics,
       updateCharacteristic: state.updateCharacteristic,
       regulations: state.regulations,
       teams: state.teams,
+      managedTeamId: state.managedTeamId,
     }))
   );
+
+  const isTeamManager = Boolean(managedTeamId);
 
   const [gridFilter, setGridFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -101,14 +104,30 @@ export default function CarDriverSpecsPage({ embedded = false } = {}) {
   const [selectedDriver, setSelectedDriver] = useState(null);
 
   const FIXED_SAFETY_STANDARD = 'FIA Grade 1 Halo & Titanium Cell';
+  const FIXED_SUPERLICENSE_THRESHOLD = 40;
+  const FIXED_MIN_DRIVER_AGE = 18;
 
   const telemetry = useMemo(
     () =>
-      evaluateRegulationTelemetry(regulations, {
-        ...characteristics,
-        safetyStandard: FIXED_SAFETY_STANDARD,
-      }),
-    [regulations, characteristics]
+      evaluateRegulationTelemetry(
+        regulations,
+        isTeamManager
+          ? {
+              ...characteristics,
+              carDisparity: 'Medium',
+              driverAggressionPenalty: 'Lenient (Hard Racing)',
+              safetyStandard: FIXED_SAFETY_STANDARD,
+              driverSuperlicenseThreshold: FIXED_SUPERLICENSE_THRESHOLD,
+              minDriverAge: FIXED_MIN_DRIVER_AGE,
+            }
+          : {
+              ...characteristics,
+              safetyStandard: FIXED_SAFETY_STANDARD,
+              driverSuperlicenseThreshold: FIXED_SUPERLICENSE_THRESHOLD,
+              minDriverAge: FIXED_MIN_DRIVER_AGE,
+            }
+      ),
+    [regulations, characteristics, isTeamManager]
   );
 
   const allDrivers = useMemo(
@@ -148,14 +167,6 @@ export default function CarDriverSpecsPage({ embedded = false } = {}) {
     });
   }, [allDrivers, gridFilter, searchQuery, sortBy]);
 
-  const superlicenseThreshold = characteristics.driverSuperlicenseThreshold ?? 40;
-  const superlicenseNote =
-    superlicenseThreshold <= 25
-      ? 'Terbuka lebar: banyak rookie & pay-driver masuk grid (+3% Insiden, +5% Fans).'
-      : superlicenseThreshold >= 45
-      ? 'Sangat selektif: hanya pembalap elit berpengalaman (-3% Insiden).'
-      : 'Standar kompetisi FIA: keseimbangan talenta muda dan veteran.';
-
   const activeCockpitDirectives = [
     regulations.manualGearboxRequired && 'Manual Gearbox (H-Pattern)',
     regulations.cockpitManualOverride && 'Cockpit Manual Override',
@@ -171,7 +182,7 @@ export default function CarDriverSpecsPage({ embedded = false } = {}) {
       {!embedded && (
         <div className="rm-page-header">
           <div>
-            <div className="rm-page-eyebrow">Race Control · Spek &amp; Standar</div>
+            <div className="rm-page-eyebrow">Race Manager · Spek &amp; Standar</div>
             <h1 className="rm-page-title">
               <Icon name="car" size={22} className="rm-text-red" />
               <span>KARAKTERISTIK KELAS MOBIL &amp; STANDAR PEMBALAP</span>
@@ -184,8 +195,7 @@ export default function CarDriverSpecsPage({ embedded = false } = {}) {
             <span className="rm-tag rm-tag-info">Tersinkron dengan Regulasi</span>
             <button
               type="button"
-              className="rm-btn rm-btn-outline"
-              style={{ fontSize: '12px', padding: '6px 12px' }}
+              className="rm-btn rm-btn-outline rm-u-btn-sm"
               onClick={() => navigate('/regulations')}
             >
               <Icon name="sliders" size={14} />
@@ -197,9 +207,9 @@ export default function CarDriverSpecsPage({ embedded = false } = {}) {
 
       {/* Synchronized Telemetry & Balance Strip */}
       <div className="rm-specs-overview-grid">
-        <div className="rm-stat-card">
+        <div className="rm-stat-card rm-work-panel">
           <div className="rm-tele-label">Spesifikasi Mobil Aktif</div>
-          <div className="rm-tele-value rm-text-yellow" style={{ fontSize: '15px' }}>
+          <div className="rm-tele-value rm-text-yellow rm-specs-tele-sm">
             {telemetry.displacementLabel}
           </div>
           <div className="rm-tele-sub">
@@ -207,21 +217,20 @@ export default function CarDriverSpecsPage({ embedded = false } = {}) {
           </div>
         </div>
 
-        <div className="rm-stat-card">
+        <div className="rm-stat-card rm-work-panel">
           <div className="rm-tele-label">Estimasi Performa Trek</div>
-          <div className="rm-tele-value rm-text-blue">
+          <div className="rm-tele-value rm-text-blue rm-u-tnum">
             {telemetry.topSpeedKmh} km/h
           </div>
-          <div className="rm-tele-sub">
+          <div className="rm-tele-sub rm-u-tnum">
             Lap Monza {telemetry.estimatedMonzaLapFormatted} • {telemetry.corneringG} G
           </div>
         </div>
 
-        <div className="rm-stat-card">
+        <div className="rm-stat-card rm-work-panel">
           <div className="rm-tele-label">Keselamatan &amp; Insiden</div>
           <div
-            className="rm-tele-value"
-            style={{ color: telemetry.incidentRiskPct >= 44 ? 'var(--clr-status-red)' : 'var(--clr-heading)' }}
+            className={`rm-tele-value rm-u-tnum ${telemetry.incidentRiskPct >= 44 ? 'rm-text-red' : 'rm-u-heading'}`}
           >
             {telemetry.incidentRiskPct}% Risiko
           </div>
@@ -230,11 +239,11 @@ export default function CarDriverSpecsPage({ embedded = false } = {}) {
           </div>
         </div>
 
-        <div className="rm-stat-card">
+        <div className="rm-stat-card rm-work-panel">
           <div className="rm-tele-label">Bobot Skill vs Mobil</div>
-          <div className="rm-tele-value" style={{ fontSize: '15px' }}>
+          <div className="rm-tele-value rm-specs-tele-sm rm-u-tnum">
             <span className="rm-text-yellow">{telemetry.driverWeightPct}% Driver</span>
-            <span style={{ color: 'var(--clr-text-muted)', margin: '0 6px' }}>/</span>
+            <span className="rm-specs-slash">/</span>
             <span className="rm-text-blue">{telemetry.carWeightPct}% Mobil</span>
           </div>
           <div className="rm-dual-bar" aria-label="Proporsi bobot driver dibanding mobil">
@@ -247,151 +256,83 @@ export default function CarDriverSpecsPage({ embedded = false } = {}) {
       </div>
 
       {telemetry.safetyAlert && (
-        <div className="rm-alert-box danger" style={{ marginTop: 0, marginBottom: '18px' }}>
+        <div className="rm-alert-box danger rm-specs-alert">
           <Icon name="alert-triangle" size={16} />
           <span>{telemetry.safetyAlert}</span>
         </div>
       )}
 
       {/* Main Configuration Grid */}
-      <div className="rm-grid-2" style={{ marginBottom: '20px' }}>
-        <div className="rm-card">
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-              marginBottom: '14px',
-              borderBottom: '1px solid var(--clr-border-subtle)',
-              paddingBottom: '10px',
-            }}
-          >
-            <Icon name="specs" size={18} className="rm-text-red" />
-            <h2 style={{ fontSize: '16px', fontWeight: 700, color: 'var(--clr-heading)' }}>
-              DISPARITAS &amp; KEBIJAKAN DUEL
-            </h2>
+      <div className={isTeamManager ? 'rm-specs-main-grid' : 'rm-grid-2 rm-specs-main-grid'}>
+        {!isTeamManager && (
+          <div className="rm-card rm-work-panel">
+            <div className="rm-specs-card-head">
+              <Icon name="specs" size={18} className="rm-text-red" />
+              <h2 className="rm-specs-card-title">
+                DISPARITAS &amp; KEBIJAKAN DUEL
+              </h2>
+            </div>
+
+            <div className="rm-specs-group-stack">
+              <OptionCardGroup
+                label="Tingkat Disparitas Performa Mobil"
+                value={characteristics.carDisparity}
+                options={DISPARITY_OPTIONS}
+                onChange={(val) => updateCharacteristic('carDisparity', val)}
+                columns={3}
+              />
+
+              <OptionCardGroup
+                label="Ketegasan Penalti Agresivitas Pembalap"
+                value={characteristics.driverAggressionPenalty || 'Standard Stewards Hearing'}
+                options={AGGRESSION_POLICY_OPTIONS}
+                onChange={(val) => updateCharacteristic('driverAggressionPenalty', val)}
+                columns={3}
+              />
+            </div>
           </div>
+        )}
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
-            <OptionCardGroup
-              label="Tingkat Disparitas Performa Mobil"
-              value={characteristics.carDisparity}
-              options={DISPARITY_OPTIONS}
-              onChange={(val) => updateCharacteristic('carDisparity', val)}
-              columns={3}
-            />
-
-            <OptionCardGroup
-              label="Ketegasan Penalti Agresivitas Pembalap"
-              value={characteristics.driverAggressionPenalty || 'Standard Stewards Hearing'}
-              options={AGGRESSION_POLICY_OPTIONS}
-              onChange={(val) => updateCharacteristic('driverAggressionPenalty', val)}
-              columns={3}
-            />
-          </div>
-        </div>
-
-        <div className="rm-card">
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-              marginBottom: '14px',
-              borderBottom: '1px solid var(--clr-border-subtle)',
-              paddingBottom: '10px',
-            }}
-          >
+        <div className="rm-card rm-work-panel">
+          <div className="rm-specs-card-head">
             <Icon name="teams" size={18} className="rm-text-blue" />
-            <h2 style={{ fontSize: '16px', fontWeight: 700, color: 'var(--clr-heading)' }}>
+            <h2 className="rm-specs-card-title">
               LISENSI PEMBALAP &amp; SINKRONISASI KOKPIT
             </h2>
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
-            <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px', marginBottom: '6px' }}>
-                <label
-                  htmlFor="specs-superlicense-threshold"
-                  style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', fontWeight: 700 }}
-                >
-                  Ambang Batas Poin Superlicense:
-                </label>
-                <span
-                  className="rm-text-yellow"
-                  style={{ fontWeight: 800, fontFamily: 'var(--font-heading)', fontSize: '16px' }}
-                >
-                  {superlicenseThreshold} Poin
-                </span>
+          <div className="rm-specs-group-stack">
+            <div className="rm-specs-info-grid">
+              <div className="rm-specs-info-item">
+                <div className="rm-tele-label">Ambang Batas Poin Superlicense</div>
+                <div className="rm-specs-info-val rm-text-yellow rm-u-tnum">
+                  {FIXED_SUPERLICENSE_THRESHOLD} Poin
+                </div>
+                <div className="rm-specs-info-note">
+                  Standar kompetisi FIA: keseimbangan talenta muda dan veteran.
+                </div>
               </div>
-              <input
-                id="specs-superlicense-threshold"
-                type="range"
-                min="20"
-                max="50"
-                step="5"
-                value={superlicenseThreshold}
-                onChange={(e) => updateCharacteristic('driverSuperlicenseThreshold', Number(e.target.value))}
-                className="rm-range"
-              />
-              <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px', fontSize: '11px', color: 'var(--clr-text-muted)' }}>
-                <span>20 Poin (Terbuka / Rookie)</span>
-                <span>40 Poin (Standar FIA)</span>
-                <span>50 Poin (Elit Dunia)</span>
-              </div>
-              <div style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', marginTop: '6px' }}>
-                {superlicenseNote}
+
+              <div className="rm-specs-info-item">
+                <div className="rm-tele-label">Usia Minimum Pembalap</div>
+                <div className="rm-specs-info-val rm-text-blue rm-u-tnum">
+                  {FIXED_MIN_DRIVER_AGE} Tahun
+                </div>
+                <div className="rm-specs-info-note">
+                  Standar usia minimum FIA untuk kursi balap resmi liga.
+                </div>
               </div>
             </div>
 
-            <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px', marginBottom: '6px' }}>
-                <label
-                  htmlFor="specs-min-driver-age"
-                  style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', fontWeight: 700 }}
-                >
-                  Usia Minimum Pembalap:
-                </label>
-                <span
-                  className="rm-text-blue"
-                  style={{ fontWeight: 800, fontFamily: 'var(--font-heading)', fontSize: '16px' }}
-                >
-                  {characteristics.minDriverAge} Tahun
-                </span>
-              </div>
-              <input
-                id="specs-min-driver-age"
-                type="range"
-                min="16"
-                max="21"
-                step="1"
-                value={characteristics.minDriverAge}
-                onChange={(e) => updateCharacteristic('minDriverAge', Number(e.target.value))}
-                className="rm-range"
-              />
-              <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px', fontSize: '11px', color: 'var(--clr-text-muted)' }}>
-                <span>16 Tahun (Prodigy Muda)</span>
-                <span>18 Tahun (Standar)</span>
-                <span>21 Tahun (Dewasa)</span>
-              </div>
-            </div>
-
-            <div
-              style={{
-                background: 'var(--rm-carbon-deep)',
-                border: '1px solid var(--clr-border-subtle)',
-                borderRadius: 'var(--rm-radius-control)',
-                padding: '12px',
-              }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '6px', marginBottom: '8px' }}>
-                <span className="rm-tele-label" style={{ marginBottom: 0 }}>
+            <div className="rm-specs-directive-box">
+              <div className="rm-specs-directive-head">
+                <span className="rm-tele-label rm-specs-directive-label">
                   Direktif Kokpit dari Studio Regulasi
                 </span>
-                <span className="rm-tag rm-tag-info">{activeCockpitDirectives.length} Aktif</span>
+                <span className="rm-tag rm-tag-info rm-u-tnum">{activeCockpitDirectives.length} Aktif</span>
               </div>
               {activeCockpitDirectives.length > 0 ? (
-                <div className="rm-flag-chips" style={{ marginTop: 0 }}>
+                <div className="rm-flag-chips rm-specs-chips">
                   {activeCockpitDirectives.map((item) => (
                     <span key={item} className="rm-flag-chip">
                       {item}
@@ -399,7 +340,7 @@ export default function CarDriverSpecsPage({ embedded = false } = {}) {
                   ))}
                 </div>
               ) : (
-                <div style={{ fontSize: '12px', color: 'var(--clr-text-muted)' }}>
+                <div className="rm-u-text-meta">
                   Standar modern tanpa modifikasi kokpit kontroversial (paddle-shift standar, radio tim terbuka).
                 </div>
               )}
@@ -409,18 +350,18 @@ export default function CarDriverSpecsPage({ embedded = false } = {}) {
       </div>
 
       {/* Roster Pembalap */}
-      <div className="rm-card">
+      <div className="rm-card rm-work-panel">
         <div className="rm-driver-controls">
           <div>
-            <h2 style={{ fontSize: '16px', fontWeight: 700, color: 'var(--clr-heading)' }}>
+            <h2 className="rm-specs-card-title">
               DATABASE PEMBALAP TERDAFTAR ({filteredDrivers.length} / {allDrivers.length} PEMBALAP)
             </h2>
-            <div style={{ fontSize: '12px', color: 'var(--clr-text-muted)' }}>
+            <div className="rm-u-text-meta">
               Pantau profil pembalap, spesialisasi cuaca/ban, dan kecocokan dengan regulasi kokpit aktif.
             </div>
           </div>
 
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+          <div className="rm-specs-toolbar">
             <div className="rm-mode-toggle" role="group" aria-label="Filter status grid pembalap">
               {[
                 { id: 'all', label: 'Semua' },
@@ -444,15 +385,13 @@ export default function CarDriverSpecsPage({ embedded = false } = {}) {
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Cari nama, tim, trait…"
               aria-label="Cari pembalap berdasarkan nama, tim, atau trait"
-              className="rm-pt-input"
-              style={{ flex: '1 1 180px', minWidth: 0, padding: '6px 10px' }}
+              className="rm-pt-input rm-specs-search"
             />
 
             <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value)}
-              className="rm-select"
-              style={{ width: 'auto', padding: '6px 10px', fontSize: '12px' }}
+              className="rm-select rm-specs-sort"
               aria-label="Urutkan pembalap"
             >
               <option value="skill">Urutkan: Skill</option>
@@ -474,12 +413,12 @@ export default function CarDriverSpecsPage({ embedded = false } = {}) {
                 onOpenDetail={setSelectedDriver}
                 className="rm-driver-card"
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
+                <div className="rm-specs-driver-head">
                   <div>
-                    <div style={{ fontWeight: 700, fontSize: '14px', color: 'var(--clr-heading)', fontFamily: 'var(--font-heading)' }}>
+                    <div className="rm-specs-driver-name">
                       {driver.name}
                     </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: 'var(--clr-text-secondary)', marginTop: '2px' }}>
+                    <div className="rm-specs-driver-meta">
                       <TeamLogo teamId={driver.teamId} teamName={driver.teamName} color={driver.teamColor} size={18} />
                       <span>{driver.teamName}</span>
                       <span>• {driver.nationality}</span>
@@ -490,7 +429,7 @@ export default function CarDriverSpecsPage({ embedded = false } = {}) {
                   </span>
                 </div>
 
-                <div className="rm-driver-stats-row">
+                <div className="rm-driver-stats-row rm-u-tnum">
                   <div className="rm-driver-stat-box">
                     <span className="rm-driver-stat-k">SKL</span>
                     <span className="rm-driver-stat-v rm-text-yellow">{driver.skill}</span>
@@ -509,12 +448,12 @@ export default function CarDriverSpecsPage({ embedded = false } = {}) {
                   </div>
                 </div>
 
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                  <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap' }}>
+                <div className="rm-specs-driver-foot">
+                  <div className="rm-specs-badges">
                     {driver.trait && <span className="rm-eff-badge info">{driver.trait}</span>}
                     {synergy && <span className={`rm-eff-badge ${synergy.tone}`}>{synergy.label}</span>}
                   </div>
-                  <span style={{ fontSize: '11px', color: 'var(--clr-text-muted)', fontFamily: 'var(--font-heading)', fontWeight: 700 }}>
+                  <span className="rm-specs-salary rm-u-tnum">
                     ${(driver.salary / 1_000_000).toFixed(1)}M / musim
                   </span>
                 </div>

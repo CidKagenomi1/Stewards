@@ -16,7 +16,6 @@ import { formatCompactCurrency } from '../../../utils/formatters.js';
 import { downloadUpgradePoster } from '../../../utils/upgradePosterGenerator.js';
 import {
   getTeamRdAllocationStatus,
-  MAX_PERFORMANCE_STAT,
   ALL_RD_DEPARTMENTS,
   isFactoryTeam,
   getSisterTeamRdSynergy,
@@ -260,13 +259,13 @@ function PartArrowSelector({
     <div className={`rm-rd-arrow-card${isDraftNew ? ' is-dirty' : ''}`}>
       <div className="rm-rd-section-head" style={{ marginBottom: 0 }}>
         <div className="rm-rd-section-title">{title}</div>
-        <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
+        <div className="rm-u-flex-row-sm-wrap">
           {isCommitted ? (
-            <span className="rm-tag rm-tag-info" style={{ fontSize: '10px' }}>
+            <span className="rm-tag rm-tag-info rm-u-micro-text">
               Terpasang
             </span>
           ) : (
-            <span className="rm-tag rm-tag-warning" style={{ fontSize: '10px' }}>
+            <span className="rm-tag rm-tag-warning rm-u-micro-text">
               Draft Baru
             </span>
           )}
@@ -356,7 +355,7 @@ function PartSelectorSection({
     <div>
       <div className="rm-rd-section-head">
         <div className="rm-rd-section-title">{title}</div>
-        <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
+        <div className="rm-u-flex-row-sm-wrap">
           {isCommitted ? (
             <span className="rm-rd-status-chip is-installed">Terpasang</span>
           ) : isDraftNew ? (
@@ -428,7 +427,7 @@ function toScalePct(val) {
 function SubComponentControl({
   subId,
   label,
-  hint,
+  hint: _hint,
   committedValue,
   draftValue,
   allowance,
@@ -443,7 +442,6 @@ function SubComponentControl({
   const isCommittedOver = committedValue > allowance;
   const delta = draftValue - committedValue;
   const allowancePct = toScalePct(allowance);
-  const draftPct = toScalePct(draftValue);
   const canDetune = isCommittedOver && teamBudget >= RD_DETUNE_COST_PER_COMPONENT;
 
   const toAngle = angleVariant === 'airflow' ? levelToAirflowAngleDeg : levelToWingAngleDeg;
@@ -456,39 +454,33 @@ function SubComponentControl({
   const incLabel = useAngleVisualizer ? '+0.25°' : '+1';
 
   return (
-    <div
-      style={{
-        background: 'var(--clr-bg-elevated)',
-        border: `1px solid ${isDraftOver ? 'var(--clr-status-red)' : 'var(--clr-border-subtle)'}`,
-        borderRadius: 'var(--rm-radius-sharp)',
-        padding: '12px',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '8px',
-      }}
-    >
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-        <div>
-          <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--clr-heading)' }}>
-            {label}
+    <div className={`rm-rd-slider-card${isDraftOver ? ' is-over' : ''}`}>
+      <div className="rm-rd-slider-head">
+        <div className="rm-rd-slider-meta">
+          <div className="rm-rd-slider-title">{label}</div>
+          <div className="rm-rd-slider-status">
+            <span className={`rm-rd-slider-pip${isDraftOver ? ' is-over' : ''}`} aria-hidden="true" />
+            <span>
+              {isDraftOver
+                ? `Grey Area (${overMetric})`
+                : `Legal · Batas ${allowanceMetric}`}
+            </span>
           </div>
-          {hint && (
-            <div style={{ fontSize: '11px', color: 'var(--clr-text-secondary)' }}>{hint}</div>
-          )}
         </div>
-        <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
-          <span className={`rm-tag ${isDraftOver ? 'rm-tag-danger' : 'rm-tag-success'}`}>
-            {isDraftOver ? `GREY AREA (${overMetric})` : 'LEGAL FIA'}
+        <div className="rm-rd-slider-readout-wrap">
+          <span className={`rm-rd-slider-readout${isDraftOver ? ' is-over' : ''}`}>
+            {draftMetric}
           </span>
-          <span className="rm-tag rm-tag-info" style={{ fontFeatureSettings: "'tnum' 1" }}>
-            {committedMetric}
-            {delta !== 0 ? ` → ${draftMetric} (${deltaMetric})` : ''} / Batas {allowanceMetric}
-          </span>
+          {delta !== 0 && (
+            <span className="rm-rd-slider-delta">
+              {committedMetric} ({deltaMetric})
+            </span>
+          )}
         </div>
       </div>
 
-      {/* AoA CFD Airfoil Visualizer OR Horizontal Bar */}
-      {useAngleVisualizer ? (
+      {/* AoA CFD Airfoil Visualizer (only when angle visualizer enabled) */}
+      {useAngleVisualizer && (
         <AeroAngleVisualizer
           angleDeg={toAngle(draftValue)}
           allowanceDeg={toAngle(allowance)}
@@ -496,67 +488,52 @@ function SubComponentControl({
           isGreyArea={isDraftOver}
           variant={angleVariant}
         />
-      ) : (
-        <div style={{ position: 'relative', height: '10px', background: 'var(--clr-bg-primary)', borderRadius: '999px', overflow: 'hidden' }}>
-          <div
-            style={{
-              width: `${draftPct}%`,
-              height: '100%',
-              background: isDraftOver ? 'var(--clr-status-red)' : 'var(--clr-status-blue)',
-              transition: 'width 0.15s ease',
-            }}
-          />
-          <div
-            title={`Batas Allowance FIA: ${allowanceMetric}`}
-            style={{
-              position: 'absolute',
-              top: 0,
-              bottom: 0,
-              left: `${allowancePct}%`,
-              width: '2px',
-              background: 'var(--clr-status-yellow)',
-            }}
-          />
-        </div>
       )}
 
-      {/* Slider + +/- steppers */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+      {/* Single unified Slider with FIA allowance tick + +/- steppers */}
+      <div className="rm-rd-slider-controls">
         <button
           type="button"
-          className="rm-btn rm-btn-outline"
+          className="rm-btn rm-btn-outline rm-rd-slider-step"
           disabled={disabled || draftValue <= MIN_DESIGN_LEVEL}
           onClick={() => onChange(Math.max(MIN_DESIGN_LEVEL, draftValue - 1))}
-          style={{ padding: '4px 10px', fontSize: '12px', minWidth: '42px' }}
         >
           {decLabel}
         </button>
-        <input
-          type="range"
-          min={MIN_DESIGN_LEVEL}
-          max={MAX_DESIGN_LEVEL}
-          step="1"
-          value={draftValue}
-          disabled={disabled}
-          onChange={(e) => onChange(Number(e.target.value))}
-          className="rm-range"
-          aria-label={label}
-          style={{ flex: 1 }}
-        />
+        <div className="rm-rd-slider-track-wrap">
+          {!useAngleVisualizer && (
+            <span
+              className="rm-rd-slider-allowance-tick"
+              title={`Batas Allowance FIA: ${allowanceMetric}`}
+              style={{ left: `${allowancePct}%` }}
+              aria-hidden="true"
+            />
+          )}
+          <input
+            type="range"
+            min={MIN_DESIGN_LEVEL}
+            max={MAX_DESIGN_LEVEL}
+            step="1"
+            value={draftValue}
+            disabled={disabled}
+            onChange={(e) => onChange(Number(e.target.value))}
+            className="rm-range rm-rd-slider-input"
+            aria-label={label}
+          />
+        </div>
         <button
           type="button"
-          className="rm-btn rm-btn-outline"
+          className="rm-btn rm-btn-outline rm-rd-slider-step"
           disabled={disabled || draftValue >= MAX_DESIGN_LEVEL}
           onClick={() => onChange(Math.min(MAX_DESIGN_LEVEL, draftValue + 1))}
-          style={{ padding: '4px 10px', fontSize: '12px', minWidth: '42px' }}
         >
           {incLabel}
         </button>
       </div>
 
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', fontSize: '11px', color: 'var(--clr-text-muted)' }}>
+      <div className="rm-rd-slider-foot">
         <span>
-          Zona Legal: {formatSubsystemMetric(subId, MIN_DESIGN_LEVEL)}–{allowanceMetric} • Zona Grey Area: {formatSubsystemMetric(subId, allowance + 1)}–{formatSubsystemMetric(subId, MAX_DESIGN_LEVEL)}
+          Legal {formatSubsystemMetric(subId, MIN_DESIGN_LEVEL)}–{allowanceMetric} · Grey {formatSubsystemMetric(subId, allowance + 1)}–{formatSubsystemMetric(subId, MAX_DESIGN_LEVEL)}
         </span>
         {isCommittedOver && (
           <button
@@ -951,7 +928,7 @@ export default function RdWorkbenchTab({
   const hasExpandedQueue = rdQueue.length > 0 || isOffSeasonInstant;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+    <div className="rm-u-flex-col-lg">
       {/* Unified Laboratory Header + Mode Switcher */}
       <header className="rm-rd-header-row">
         <div className="rm-rd-header-left">
@@ -1053,7 +1030,7 @@ export default function RdWorkbenchTab({
           onFeedback={onFeedback}
         />
       ) : subView === 'history' ? (
-        <div className="rm-card">
+        <div className="rm-work-panel">
           <div className="rm-section-head">
             <div>
               <h2 className="rm-section-title">RIWAYAT PENGEMBANGAN R&amp;D</h2>
@@ -1078,7 +1055,7 @@ export default function RdWorkbenchTab({
               </button>
             </div>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+            <div className="rm-u-flex-col-sm">
               {rdHistory.map((item) => (
                 <div
                   key={item.id}
@@ -1098,7 +1075,7 @@ export default function RdWorkbenchTab({
                     <strong>{ALL_RD_DEPARTMENTS.find((d) => d.id === item.department)?.label || item.department}</strong> — {item.label}{' '}
                     <span style={{ color: 'var(--clr-text-muted)' }}>(Seri #{item.completedAtRace})</span>
                   </div>
-                  <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
+                  <div className="rm-u-flex-row-sm-wrap">
                     {item.entersGreyArea && <span className="rm-tag rm-tag-warning">Grey Area</span>}
                     {item.failedCorrelation ? (
                       <span className="rm-tag rm-tag-danger">Gagal Korelasi (+0)</span>
@@ -1137,16 +1114,29 @@ export default function RdWorkbenchTab({
       ) : (
         <>
 
-      {/* Active R&D Queue Strip (rendered only when active or off-season instant window) */}
-      {hasExpandedQueue && (
-        <div className="rm-rd-queue-strip">
+      {/* Active R&D Queue Strip (compact single-line bar when empty + off-season instant window) */}
+      {hasExpandedQueue && rdQueue.length === 0 && isOffSeasonInstant && (
+        <div className="rm-rd-instant-bar" role="status">
+          <span className="rm-rd-instant-pip" aria-hidden="true" />
+          <span className="rm-rd-instant-text">
+            <strong>{`R&D 0/${maxRdSlots}`}</strong>
+            <span aria-hidden="true"> · </span>
+            {`Jendela ${seasonFinished ? 'After-Season' : 'Pre-Season'} Instan (0 GP)`}
+          </span>
+          {rdAlloc.isAduoMode && (
+            <span className="rm-rd-instant-meta">Mesin: Next Season</span>
+          )}
+        </div>
+      )}
+      {hasExpandedQueue && rdQueue.length > 0 && (
+        <div className="rm-work-panel rm-rd-queue-strip">
           <div className="rm-section-head" style={{ marginBottom: '8px' }}>
             <h2 className="rm-section-title">
               {rdAlloc.nonEngineUnlimited
                 ? `Proyek R&D Aktif (${rdQueue.length} Aktif · Non-Mesin Bebas Slot)`
                 : `Proyek R&D Aktif (${rdQueue.length}/${maxRdSlots} Slot)`}
             </h2>
-            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+            <div className="rm-u-flex-wrap-sm">
               {rdAlloc.isAduoMode && (
                 <span className="rm-tag rm-tag-info">Mesin &amp; Reliabilitas: Next Season</span>
               )}
@@ -1184,7 +1174,7 @@ export default function RdWorkbenchTab({
                       <strong style={{ fontSize: '13px', color: 'var(--clr-heading)' }}>
                         {deptInfo?.label || proj.department}
                       </strong>
-                      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                      <div className="rm-u-flex-wrap-sm">
                         {proj.forNextSeason && <span className="rm-tag rm-tag-info">NEXT SEASON</span>}
                         {proj.entersGreyArea && <span className="rm-tag rm-tag-danger">GREY AREA</span>}
                         <span className="rm-tag rm-tag-warning">
@@ -1192,7 +1182,7 @@ export default function RdWorkbenchTab({
                         </span>
                       </div>
                     </div>
-                    <div style={{ fontSize: '12px', color: 'var(--clr-text-secondary)' }}>
+                    <div className="rm-u-text-sub">
                       {proj.label} · Korelasi {Math.round((proj.correlationSuccessRate ?? 0.8) * 100)}%
                       {proj.projectedDominantStat ? ` · Target ${proj.projectedDominantStat}/99` : ''}
                     </div>
@@ -1260,21 +1250,24 @@ export default function RdWorkbenchTab({
               }}
               className={`rm-rd-dept-tab${active ? ' is-active' : ''}`}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
-                <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--clr-heading)' }}>
+              <div className="rm-rd-dept-tab-inner">
+                <span
+                  className={`rm-rd-dept-pip ${
+                    hasGrey
+                      ? 'rm-rd-dept-pip--grey'
+                      : busy
+                      ? 'rm-rd-dept-pip--busy'
+                      : 'rm-rd-dept-pip--legal'
+                  }`}
+                  aria-hidden="true"
+                  title={hasGrey ? 'Grey Area' : busy ? 'Riset Aktif' : 'Legal'}
+                />
+                <span className="rm-rd-dept-tab-label">
                   {isAeroCombo ? 'Aero & Sasis' : dept?.shortLabel || deptId}
                 </span>
-                <span className={dept?.colorClass || 'rm-text-blue'} style={{ fontSize: '14px', fontWeight: 800, fontFeatureSettings: "'tnum' 1" }}>
-                  {isAeroCombo ? stat : `${stat}/${MAX_PERFORMANCE_STAT}`}
+                <span className={`rm-rd-dept-tab-stat ${dept?.colorClass || 'rm-text-blue'}`}>
+                  {isAeroCombo ? stat : stat}
                 </span>
-              </div>
-              <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
-                {busy && <span className="rm-tag rm-tag-warning">Riset Aktif</span>}
-                {hasGrey ? (
-                  <span className="rm-tag rm-tag-danger">Grey Area</span>
-                ) : (
-                  <span className="rm-tag rm-tag-success">Legal</span>
-                )}
               </div>
             </button>
           );
@@ -1432,9 +1425,9 @@ export default function RdWorkbenchTab({
                           !isFactory ? (
                             <button
                               type="button"
-                              className="rm-btn rm-btn-outline"
+                              className="rm-btn rm-btn-outline rm-u-btn-xs"
                               onClick={() => openSupplyMarketFor('aero', 'frontWingAngle')}
-                              style={{ padding: '3px 8px', fontSize: '10px' }}
+                             
                             >
                               Market
                             </button>
@@ -1469,9 +1462,9 @@ export default function RdWorkbenchTab({
                           !isFactory ? (
                             <button
                               type="button"
-                              className="rm-btn rm-btn-outline"
+                              className="rm-btn rm-btn-outline rm-u-btn-xs"
                               onClick={() => openSupplyMarketFor('aero', 'rearWingAngle')}
-                              style={{ padding: '3px 8px', fontSize: '10px' }}
+                             
                             >
                               Market
                             </button>
@@ -1555,9 +1548,9 @@ export default function RdWorkbenchTab({
                           !isFactory ? (
                             <button
                               type="button"
-                              className="rm-btn rm-btn-outline"
+                              className="rm-btn rm-btn-outline rm-u-btn-xs"
                               onClick={() => openSupplyMarketFor('chassis', 'sidepod')}
-                              style={{ padding: '3px 8px', fontSize: '10px' }}
+                             
                             >
                               Market
                             </button>
@@ -1593,7 +1586,7 @@ export default function RdWorkbenchTab({
 
                   {garageCategory === 'airflow_susp' && (
                     <>
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                      <div className="rm-u-flex-col-sm">
                         <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--clr-text-secondary)', textTransform: 'uppercase' }}>
                           Filosofi Airflow Sasis
                         </div>
@@ -1674,7 +1667,7 @@ export default function RdWorkbenchTab({
                     </div>
                   </div>
 
-                  <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
+                  <div className="rm-u-flex-wrap-xs">
                     <button
                       type="button"
                       className={`rm-btn ${viewerFocusKey === 'overview' ? 'rm-btn-primary' : 'rm-btn-outline'}`}
@@ -1770,7 +1763,7 @@ export default function RdWorkbenchTab({
         );
       })() : (
       /* Main Engineering Workbench for Engine, Reliability, System */
-      <div className="rm-card">
+      <div className="rm-work-panel">
         <div className="rm-section-head" style={{ marginBottom: '10px' }}>
           <div>
             <h2 className="rm-section-title">WORKBENCH R&amp;D — {(deptMeta?.label || selectedDept).toUpperCase()}</h2>
@@ -1779,7 +1772,7 @@ export default function RdWorkbenchTab({
             </p>
           </div>
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
-            <span className="rm-tag rm-tag-info" style={{ fontVariantNumeric: 'tabular-nums' }}>
+            <span className="rm-tag rm-tag-info rm-u-tnum">
               Rating Departemen: {currentDeptStat}/99
             </span>
             <span
@@ -1811,7 +1804,7 @@ export default function RdWorkbenchTab({
             const presetStepNumber = isOpenFormula ? '3. ' : '';
 
             return (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              <div className="rm-u-flex-col-lg">
                 {isOpenFormula && (
                   <>
                     <PartSelectorSection
@@ -1963,7 +1956,7 @@ export default function RdWorkbenchTab({
           }
 
           return (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          <div className="rm-u-flex-col-lg">
             {isOpenFormula && (
               <>
                 <PartSelectorSection
@@ -2098,7 +2091,7 @@ export default function RdWorkbenchTab({
 
         {/* RELIABILITY WORKBENCH (Select Part System - Cooling, Lubrication, Internal Forging) */}
         {selectedDept === 'reliability' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          <div className="rm-u-flex-col-lg">
             <PartSelectorSection
               title="1. Cooling System (Radiator & Intercooler)"
               catalog={RELIABILITY_COOLING_PARTS}
@@ -2363,7 +2356,7 @@ export default function RdWorkbenchTab({
                             </div>
                           </div>
                         ) : (
-                          <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)' }}>
+                          <div className="rm-u-text-meta">
                             ERS dinonaktifkan oleh regulasi FIA saat ini.
                           </div>
                         )}
@@ -2396,7 +2389,7 @@ export default function RdWorkbenchTab({
             const drfTrack = computeCarTrackProfileRatings(draftEval);
 
             return (
-              <div className="rm-card" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <div className="rm-work-panel rm-rd-sidebar-card">
                 <div className="rm-section-head" style={{ marginBottom: 0 }}>
                   <h2 className="rm-section-title">TELEMETRI &amp; PROFIL MOBIL</h2>
                   <span className="rm-tag rm-tag-info">Live Draft</span>
@@ -2568,7 +2561,7 @@ export default function RdWorkbenchTab({
                 )}
               </>
             ) : (
-              <div style={{ fontSize: '12px', color: 'var(--clr-text-secondary)' }}>
+              <div className="rm-u-text-sub">
                 {quote.reason}
               </div>
             )}

@@ -108,12 +108,7 @@ export default function PitWallPanel({
 
   return (
     <div
-      className={`rm-card-featured rm-pitwall-card ${compact ? 'rm-pitwall-card--compact' : ''}`.trim()}
-      style={{
-        marginBottom: compact ? 0 : '16px',
-        padding: compact ? '10px 12px' : '14px 16px',
-        borderLeft: `4px solid ${managedTeam.color || 'var(--rm-red)'}`,
-      }}
+      className={`rm-work-panel rm-pitwall-card ${compact ? 'rm-pitwall-card--compact' : ''}`.trim()}
     >
       {/* Header */}
       <div className="rm-pitwall-head">

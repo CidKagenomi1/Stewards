@@ -139,7 +139,7 @@ export default function StandingsPage({ embedded = false } = {}) {
       {!embedded && (
         <div className="rm-page-header">
         <div>
-          <div className="rm-page-eyebrow">Race Control · Klasemen</div>
+          <div className="rm-page-eyebrow">Race Manager · Klasemen</div>
           <h1 className="rm-page-title">
             <Icon name="trophy" size={22} className="rm-text-yellow" />
             <span>KLASEMEN &amp; KALENDER MUSIM {season}</span>
@@ -156,14 +156,14 @@ export default function StandingsPage({ embedded = false } = {}) {
           </span>
           <Link to="/hq?hq=race" className="rm-btn rm-btn-outline">
             <Icon name="race-control" size={14} />
-            <span>Ke Race Control HQ</span>
+            <span>Ke Race Manager HQ</span>
           </Link>
         </div>
       </div>
       )}
 
       {/* Season Progress Bar */}
-      <div className="rm-card rm-season-progress-card">
+      <div className="rm-card rm-work-panel rm-season-progress-card">
         <div className="rm-season-progress-head">
           <span className="rm-season-progress-label">
             PROGRES KALENDER MUSIM {season}: <strong>{completedRounds} / {totalRounds} SERI GRAND PRIX</strong>
@@ -177,7 +177,7 @@ export default function StandingsPage({ embedded = false } = {}) {
 
       {/* Season Finale Coronation Banner */}
       {seasonFinished && (
-        <div className="rm-card-featured rm-coronation-card">
+        <div className="rm-card rm-work-panel rm-coronation-card">
           <div className="rm-coronation-top">
             <div>
               <span className="rm-tag rm-tag-warning">
@@ -304,7 +304,7 @@ export default function StandingsPage({ embedded = false } = {}) {
           id="standings-panel-drivers"
           role="tabpanel"
           aria-labelledby="standings-tab-drivers"
-          className="rm-card"
+          className="rm-card rm-work-panel"
         >
           <div className="rm-section-head">
             <h2 className="rm-section-title">KLASEMEN KEJUARAAN PEMBALAP — MUSIM {season}</h2>
@@ -596,7 +596,7 @@ export default function StandingsPage({ embedded = false } = {}) {
           id="standings-panel-constructors"
           role="tabpanel"
           aria-labelledby="standings-tab-constructors"
-          className="rm-card"
+          className="rm-card rm-work-panel"
         >
           <div className="rm-section-head">
             <h2 className="rm-section-title">KLASEMEN KEJUARAAN KONSTRUKTOR — MUSIM {season}</h2>
@@ -663,7 +663,7 @@ export default function StandingsPage({ embedded = false } = {}) {
           aria-labelledby="standings-tab-calendar"
           className="rm-calendar-stack"
         >
-          <div className="rm-card">
+          <div className="rm-card rm-work-panel">
             <div className="rm-section-head">
               <h2 className="rm-section-title">KALENDER RESMI MUSIM {season} ({totalRounds} SERI)</h2>
               <span className="rm-tag rm-tag-success">{completedRounds} Selesai • {totalRounds - completedRounds} Tersisa</span>
@@ -751,7 +751,7 @@ export default function StandingsPage({ embedded = false } = {}) {
                       </>
                     ) : (
                       <div className="rm-calendar-upcoming-foot">
-                        <span>{isCurrent ? 'Siap digelar dari Race Control HQ' : 'Menunggu seri sebelumnya'}</span>
+                        <span>{isCurrent ? 'Siap digelar dari Race Manager HQ' : 'Menunggu seri sebelumnya'}</span>
                         {isCurrent && (
                           <Link to="/hq" className="rm-inline-link">
                             <span>Buka HQ</span>
@@ -766,7 +766,7 @@ export default function StandingsPage({ embedded = false } = {}) {
             </div>
           </div>
 
-          <div className="rm-card">
+          <div className="rm-card rm-work-panel">
             <div className="rm-section-head">
               <h2 className="rm-section-title">HALL OF FAME — JUARA DUNIA ANTAR MUSIM</h2>
               <span className="rm-tag rm-tag-info">{championshipHistory.length} Musim Tuntas</span>

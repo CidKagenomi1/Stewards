@@ -140,4 +140,33 @@ Main Menu menggunakan format tata letak layar penuh bergaya *broadcast* gelap de
 
 ---
 
+## 6. Arsitektur 2 Zona: Panggung (*Stage*) vs Ruang Kerja (*Workspace*)
+
+Untuk menjaga pengalaman seperti game motorsport sekaligus nyaman saat mengelola data, seluruh permukaan antarmuka dibagi menjadi **dua keluarga class resmi** di `src/styles/layout.css`:
+
+### 6.1 Peta Pembagian Zona
+| Zona | Cakupan Halaman / Momen | Karakter Utama |
+| :--- | :--- | :--- |
+| **Panggung (*Stage*)** | **Main Menu** (`MainMenuPage`, `RolePickerPanel`), **Overview Hero** (`TeamWeekendStrip`), **Momen Balapan** (lampu start, banner bendera/SC, `PostRaceSummary` / podium) | Dramatis, visual mobil/sirkuit sebagai fokus utama, tipografi display besar, CTA menonjol, animasi masuk 1× yang *snappy*. |
+| **Ruang Kerja (*Workspace*)** | **Area Lab** (`RdWorkbenchTab`, `CustomerPartsPanel`, `DesignDiagnosisCard`), **Kontrol Live Race** (Timing Tower, Pit Wall, Strategi), **Side Area** (`Klasemen & Spek`, `Sponsor`, `Politik`, `Finansial`) | Tenang, datar, cepat dipindai, minim gangguan visual, fokus pada angka `tabular-nums` dan kecepatan interaksi. |
+
+### 6.2 Kontrak Class Resmi
+- **Keluarga Panggung (`.rm-stage-panel`):**
+  - **Latar:** `#0b0b10` + tekstur garis diagonal `-55deg` halus (`rgba(255, 255, 255, 0.016)`) + *radial spotlight* warna tim (`--thq-team-accent`, fallback `--rm-red`).
+  - **Frame:** Sudut asimetris `border-radius: 2px 14px 2px 2px`, border tipis `1px solid rgba(255, 255, 255, 0.1)`, dan aksen `border-top: 2px` warna tim.
+  - **Tipografi & CTA:** `.rm-stage-title` menggunakan `--font-display` uppercase (`clamp(26px, 3.2vw, 38px)`); `.rm-stage-cta` memiliki `min-height: 44px` dan `border-radius: 2px`.
+  - **Gerak:** `.rm-stage-sweep` menjalankan *entrance sweep* 1× (`650ms cubic-bezier(0.23, 1, 0.32, 1)`) dan wajib menghormati `prefers-reduced-motion: reduce` — **tanpa animasi idle goyang/melayang**.
+- **Keluarga Ruang Kerja (`.rm-work-panel`):**
+  - **Latar:** Datar `#12121a` (varian `.rm-work-panel-elevated`: `#191922`), **tanpa gradient, blur, atau *drop shadow***.
+  - **Frame:** `border-radius: 2px`, border merata `1px solid rgba(255, 255, 255, 0.08)`, `padding: 18px 20px` (`16px` pada layar `<= 600px`).
+  - **Header:** `.rm-work-panel-head` dengan `border-bottom: 1px solid rgba(255, 255, 255, 0.07)` dan `.rm-work-panel-title` (`--font-heading`, `13px`, `font-weight: 800`, uppercase, `letter-spacing: 0.08em`).
+  - **Aksen & Angka:** `#E10600` dibatasi maksimal 1–2 titik per layar (CTA utama, status kritis, atau indikator tab aktif); seluruh angka perbandingan memakai `tabular-nums`.
+
+### 6.3 Aturan Anti-Campuran (*No Mixing*)
+- Panel **Ruang Kerja** dilarang menggunakan `border-left: 3px`, bentuk kapsul *pill*, gradient dekoratif, atau *box-shadow* bertingkat.
+- Gunakan `.rm-stage-panel` hanya untuk momen/hero panggung dan `.rm-work-panel` untuk panel operasional agar kontras antara **Panggung** dan **Ruang Kerja** tetap tegas.
+- Untuk penamaan peran di UI dan dokumentasi baru, gunakan istilah **`Race Manager`** dan **`Team Manager`**.
+
+---
+
 *Dokumen ini merupakan pedoman resmi desain antarmuka Motorsport Carbon Dark untuk Race Manager.*

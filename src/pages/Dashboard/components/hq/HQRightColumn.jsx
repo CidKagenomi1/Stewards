@@ -4,7 +4,7 @@ import Icon from '../../../../components/common/Icon.jsx';
 import TeamLogo from '../../../../components/common/TeamLogo.jsx';
 
 const PROTOCOL_STEPS = [
-  { num: '01', variant: 'green', title: 'Mulai Sesi:', body: 'Klik tombol mulai untuk membuka konsol Race Control live.' },
+  { num: '01', variant: 'green', title: 'Mulai Sesi:', body: 'Klik tombol mulai untuk membuka konsol Race Manager live.' },
   { num: '02', variant: 'yellow', title: 'Vonis Insiden:', body: 'Putuskan No Action, +5s, Stop & Go, denda, atau Safety Car.' },
   { num: '03', variant: 'red', title: 'Keselamatan:', body: 'Yellow per sektor, VSC, Safety Car, atau Red Flag saat bahaya.' },
   { num: '04', variant: 'blue', title: 'Pendapatan:', body: 'Bendera finis mencairkan izin sirkuit, tiket, dan pajak regulasi.' },

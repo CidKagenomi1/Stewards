@@ -55,7 +55,7 @@ export default function MainMenuHero() {
 
       <div className="rm-mm-car-frame">
         <img
-          src="/assets/f1-pre2021-side-left-transparent.png"
+          src="/assets/f1-pre2021-side-left-transparent.webp"
           alt=""
           aria-hidden="true"
           width={1284}

@@ -48,73 +48,59 @@ export default function TeamSponsorsTab({
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+    <div className="rm-u-flex-col-lg">
       {/* Active Sponsors */}
-      <div className="rm-card-featured">
+      <div className="rm-card rm-work-panel">
         <div className="rm-section-head">
           <h2 className="rm-section-title">
             SLOT SPONSOR AKTIF ({teamSponsors.length}/{MAX_ACTIVE_TEAM_SPONSORS})
           </h2>
-          <span className="rm-tag rm-tag-info">Rata-rata Mobil: {avgPerf}/100</span>
+          <span className="rm-tag rm-tag-info rm-u-tnum">Rata-rata Mobil: {avgPerf}/100</span>
         </div>
 
         {teamSponsors.length === 0 ? (
-          <p style={{ fontSize: '13px', color: 'var(--clr-text-secondary)', margin: 0 }}>
-            Belum ada sponsor tim aktif. Pilih hingga {MAX_ACTIVE_TEAM_SPONSORS} sponsor dari katalog di bawah untuk mendapatkan pemasukan rutin &amp; bonus target per GP.
+          <p className="rm-thq-empty-copy">
+            Belum ada sponsor tim aktif. Pilih hingga {MAX_ACTIVE_TEAM_SPONSORS} sponsor dari katalog di bawah untuk pemasukan rutin &amp; bonus target per GP.
           </p>
         ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))', gap: '12px' }}>
+          <div className="rm-sp-grid">
             {teamSponsors.map((sp) => (
-              <div
-                key={sp.id}
-                style={{
-                  background: 'var(--clr-bg-elevated)',
-                  border: '1px solid var(--clr-border-subtle)',
-                  borderRadius: 'var(--rm-radius-sharp)',
-                  padding: '12px',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '8px',
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
+              <div key={sp.id} className="rm-sp-card">
+                <div className="rm-sp-card-head">
                   <div>
-                    <div style={{ fontSize: '15px', fontWeight: 700, color: 'var(--clr-heading)' }}>
-                      {sp.name}
-                    </div>
-                    <div style={{ fontSize: '11px', color: 'var(--clr-text-secondary)' }}>
+                    <div className="rm-sp-name">{sp.name}</div>
+                    <div className="rm-u-text-meta">
                       Tier {sp.tier} • {sp.industry}
                     </div>
                   </div>
-                  <span className="rm-tag rm-tag-warning">
+                  <span className="rm-tag rm-tag-warning rm-u-tnum">
                     {sp.contractUnit === 'season'
                       ? `Sisa ${sp.seasonsRemaining ?? 1} Musim`
                       : `Sisa ${sp.racesRemaining} Seri`}
                   </span>
                 </div>
 
-                <div style={{ fontSize: '12px', color: 'var(--clr-text-secondary)' }}>
-                  Base: <strong className="rm-text-green">{formatCompactCurrency(sp.basePerRace)}</strong>/GP • Bonus Target:{' '}
-                  <strong className="rm-text-yellow">+{formatCompactCurrency(sp.targetBonus)}</strong>
+                <div className="rm-sp-pay-row rm-u-tnum">
+                  <span>Base: <strong className="rm-text-green">{formatCompactCurrency(sp.basePerRace)}</strong>/GP</span>
+                  <span>Bonus: <strong className="rm-text-yellow">+{formatCompactCurrency(sp.targetBonus)}</strong></span>
                 </div>
 
-                <div style={{ fontSize: '12px', color: 'var(--clr-heading)' }}>
+                <div className="rm-sp-target">
                   Target: <strong>{sp.targetLabel}</strong>
                 </div>
 
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11px' }}>
-                  <span style={{ color: (sp.missedStreak || 0) >= 2 ? 'var(--clr-status-red)' : 'var(--clr-text-secondary)' }}>
-                    Gagal Beruntun: <strong>{sp.missedStreak || 0}/3</strong>
+                <div className="rm-u-flex-between rm-u-text-meta rm-u-tnum">
+                  <span className={(sp.missedStreak || 0) >= 2 ? 'rm-text-red' : 'rm-u-text-secondary'}>
+                    Gagal: <strong>{sp.missedStreak || 0}/3</strong>
                   </span>
-                  <span style={{ color: 'var(--clr-text-secondary)' }}>
-                    Total Cair: <strong>{formatCurrency(sp.totalEarned || 0)}</strong>
+                  <span className="rm-u-text-secondary">
+                    Cair: <strong>{formatCurrency(sp.totalEarned || 0)}</strong>
                   </span>
                 </div>
 
                 <button
                   type="button"
-                  className="rm-btn rm-btn-outline"
-                  style={{ padding: '6px 10px', fontSize: '11px' }}
+                  className="rm-btn rm-btn-outline rm-u-btn-xs"
                   onClick={() => handleTerminate(sp)}
                 >
                   Putus Kontrak Sponsor
@@ -126,10 +112,10 @@ export default function TeamSponsorsTab({
       </div>
 
       {/* Catalog Filter */}
-      <div className="rm-card">
+      <div className="rm-card rm-work-panel">
         <div className="rm-section-head">
           <h2 className="rm-section-title">KATALOG BURSA SPONSOR TIM ({TEAM_SPONSOR_CATALOG.length} BRAND)</h2>
-          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+          <div className="rm-u-flex-row-sm-wrap">
             {[
               { key: 'all', label: 'Semua Tier' },
               { key: 1, label: 'Tier 1' },
@@ -140,8 +126,7 @@ export default function TeamSponsorsTab({
               <button
                 key={String(f.key)}
                 type="button"
-                className={`rm-btn ${tierFilter === f.key ? 'rm-btn-primary' : 'rm-btn-outline'}`}
-                style={{ padding: '4px 10px', fontSize: '11px' }}
+                className={`rm-btn ${tierFilter === f.key ? 'rm-btn-primary' : 'rm-btn-outline'} rm-u-btn-xs`}
                 onClick={() => setTierFilter(f.key)}
               >
                 {f.label}
@@ -150,7 +135,7 @@ export default function TeamSponsorsTab({
           </div>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 300px), 1fr))', gap: '12px' }}>
+        <div className="rm-sp-grid">
           {filteredCatalog.map((sp) => {
             const alreadySigned = teamSponsors.some((s) => s.id === sp.id);
             const eligible = isSponsorEligibleForTeam(sp, activeTeam, constructorStandings);
@@ -167,53 +152,38 @@ export default function TeamSponsorsTab({
             }
 
             return (
-              <div
-                key={sp.id}
-                style={{
-                  background: 'var(--clr-bg-elevated)',
-                  border: '1px solid var(--clr-border-subtle)',
-                  borderRadius: 'var(--rm-radius-sharp)',
-                  padding: '12px',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'space-between',
-                  gap: '10px',
-                }}
-              >
+              <div key={sp.id} className="rm-sp-card rm-sp-card--catalog">
                 <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
-                    <strong style={{ fontSize: '14px', color: 'var(--clr-heading)' }}>{sp.name}</strong>
+                  <div className="rm-sp-card-head rm-u-mb-6">
+                    <strong className="rm-sp-catalog-name">{sp.name}</strong>
                     <span className={`rm-tag ${sp.tier >= 4 ? 'rm-tag-purple' : sp.tier === 3 ? 'rm-tag-warning' : 'rm-tag-info'}`}>
                       Tier {sp.tier}
                     </span>
                   </div>
-                  <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)', marginBottom: '6px' }}>
-                    {sp.industry} • Kontrak {(sp.durationRaces || 0) >= 12 ? 2 : 1} Musim
+                  <div className="rm-sp-industry">
+                    {sp.industry} • {(sp.durationRaces || 0) >= 12 ? 2 : 1} Musim
                   </div>
-                  <p style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', margin: '0 0 8px', lineHeight: 1.45 }}>
-                    {sp.description}
-                  </p>
-                  <div style={{ fontSize: '12px', marginBottom: '4px' }}>
-                    Bayaran: <strong className="rm-text-green">{formatCompactCurrency(sp.basePerRace)}</strong>/GP • Bonus:{' '}
-                    <strong className="rm-text-yellow">+{formatCompactCurrency(sp.targetBonus)}</strong>
+                  <p className="rm-sp-desc">{sp.description}</p>
+                  <div className="rm-sp-pay-row rm-u-tnum">
+                    <span>Bayaran: <strong className="rm-text-green">{formatCompactCurrency(sp.basePerRace)}</strong>/GP</span>
+                    <span>Bonus: <strong className="rm-text-yellow">+{formatCompactCurrency(sp.targetBonus)}</strong></span>
                   </div>
-                  <div style={{ fontSize: '11px', color: 'var(--clr-heading)' }}>
+                  <div className="rm-sp-target">
                     Misi: <strong>{sp.targetLabel}</strong>
                   </div>
                 </div>
 
                 <div>
                   {statusReason && (
-                    <div style={{ fontSize: '10px', color: 'var(--clr-status-yellow)', marginBottom: '6px' }}>
+                    <div className="rm-sp-reason">
                       {statusReason}
                     </div>
                   )}
                   <button
                     type="button"
-                    className="rm-btn rm-btn-primary"
+                    className={`rm-btn rm-btn-primary rm-u-w-full rm-u-btn-sm${disabled ? ' is-dim' : ''}`}
                     disabled={disabled}
                     onClick={() => handleSign(sp)}
-                    style={{ width: '100%', padding: '7px 10px', fontSize: '12px', opacity: disabled ? 0.5 : 1 }}
                   >
                     {alreadySigned ? 'Kontrak Aktif' : 'Tanda Tangani Kontrak'}
                   </button>

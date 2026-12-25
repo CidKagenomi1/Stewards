@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { useShallow } from 'zustand/react/shallow';
 import { useRaceManagerStore } from '../../store/useRaceManagerStore.js';
 import { MIN_ACTIVE_GRID_TEAMS, MAX_ACTIVE_GRID_TEAMS } from '../../store/initialState.js';
+import { getTeamPrincipalTeamState } from '../../domain/teamPrincipalState.js';
 import PostRaceSummary from './components/PostRaceSummary.jsx';
 import LiveRaceControl from './components/LiveRaceControl.jsx';
 import QualifyingPanel from './components/QualifyingPanel.jsx';
@@ -65,6 +66,8 @@ export default function DashboardPage() {
     newsFeed,
     regulations,
     characteristics,
+    teamPrincipalState,
+    submitPressResponse,
     raceControlSuspendedRaces,
   } = useRaceManagerStore(
     useShallow((state) => ({
@@ -120,6 +123,8 @@ export default function DashboardPage() {
       newsFeed: state.newsFeed,
       regulations: state.regulations,
       characteristics: state.characteristics,
+      teamPrincipalState: state.teamPrincipalState,
+      submitPressResponse: state.submitPressResponse,
       raceControlSuspendedRaces: state.teamPrincipalState?.raceControlSuspendedRaces ?? 0,
     }))
   );
@@ -127,6 +132,15 @@ export default function DashboardPage() {
   const selectedCircuit = circuits.find(c => c.id === (raceSetup.circuitId || selectedCircuitId)) || circuits[0];
   const activeTeamsCount = teams.filter(t => t.licenseActive).length;
   const managedTeam = teams.find((t) => t.id === managedTeamId && t.isOwnedByPlayer) || null;
+  const managedTeamScope = managedTeam
+    ? getTeamPrincipalTeamState(teamPrincipalState, managedTeam.id)
+    : null;
+  const postRaceLastSummary = managedTeamScope?.lastRaceSummary || null;
+  const postRacePressPending = Boolean(
+    managedTeam &&
+      postRaceLastSummary &&
+      (managedTeamScope?.lastPressRound || 0) < postRaceLastSummary.round
+  );
   const hqParam = searchParams.get('hq');
   const activeHqTab = hqParam === 'team' || hqParam === 'race' ? hqParam : (managedTeam ? 'team' : 'race');
   const isGridValid =
@@ -139,6 +153,10 @@ export default function DashboardPage() {
         onExit={exitRaceView}
         onStartNextSession={startNextWeekendSession}
         onSkipAllWeek={skipAllThisWeek}
+        isTeamManager={Boolean(managedTeam)}
+        pressPending={postRacePressPending}
+        lastRaceSummary={postRaceLastSummary}
+        onSubmitPress={submitPressResponse}
       />
     );
   }

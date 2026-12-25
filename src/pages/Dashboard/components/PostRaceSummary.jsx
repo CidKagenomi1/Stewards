@@ -1,13 +1,18 @@
 import React, { useEffect, useState } from 'react';
 import Icon from '../../../components/common/Icon.jsx';
 import TeamLogo from '../../../components/common/TeamLogo.jsx';
-import { formatCurrency, formatPreciseLapTime } from '../../../utils/formatters.js';
+import PressConferenceCard from '../../TeamHQ/components/PressConferenceCard.jsx';
+import { formatCurrency, formatPreciseLapTime, formatTimeGap } from '../../../utils/formatters.js';
 
 export default function PostRaceSummary({
   liveRace,
   onExit,
   onStartNextSession,
   onSkipAllWeek,
+  isTeamManager = false,
+  pressPending = false,
+  lastRaceSummary = null,
+  onSubmitPress = null,
 }) {
   const {
     sessionMode = 'season',
@@ -35,15 +40,67 @@ export default function PostRaceSummary({
   const isSingle = sessionMode === 'single';
   const isTest = sessionMode === 'test';
   const [skipOutro, setSkipOutro] = useState(false);
+  const [pressResult, setPressResult] = useState(null);
+
+  const handlePressChoice = (choice) => {
+    if (typeof onSubmitPress !== 'function') return;
+    const res = onSubmitPress(choice);
+    if (res?.ok) {
+      setPressResult(res.text || 'Tanggapan pers tercatat.');
+    }
+  };
 
   useEffect(() => {
     const timer = setTimeout(() => setSkipOutro(true), 2600);
     return () => clearTimeout(timer);
   }, []);
 
+  const getPodiumEntry = (driver, posIndex) => {
+    if (!Array.isArray(raceClassification) || raceClassification.length === 0) return null;
+    if (driver?.id) {
+      const byId = raceClassification.find((c) => c.driverId === driver.id);
+      if (byId) return byId;
+    }
+    if (driver?.name) {
+      const byName = raceClassification.find((c) => c.name === driver.name);
+      if (byName) return byName;
+    }
+    return raceClassification.find((c) => !c.dnf && c.position === posIndex + 1) || null;
+  };
+
+  const renderPodiumFooter = (entry, isWinner) => {
+    const leftText = isWinner
+      ? 'WINNER'
+      : typeof entry?.gapToLeader === 'number' && entry.gapToLeader > 0
+      ? formatTimeGap(entry.gapToLeader)
+      : entry?.bestLapTimeSec
+      ? formatPreciseLapTime(entry.bestLapTimeSec)
+      : 'PODIUM';
+    const pts = typeof entry?.totalPoints === 'number' ? entry.totalPoints : 0;
+
+    return (
+      <div className="rm-podium-footer">
+        <span className="rm-podium-gap">{leftText}</span>
+        {!isTest && (
+          <span className="rm-podium-pts">{pts > 0 ? `+${pts} PTS` : '0 PTS'}</span>
+        )}
+      </div>
+    );
+  };
+
+  const winnerColor = podium?.[0]?.teamColor || 'var(--rm-red)';
+  const seasonPad = String(seasonNumber).padStart(2, '0');
+  const roundPad = String(roundNumber).padStart(2, '0');
+  const p1Entry = getPodiumEntry(podium?.[0], 0);
+  const p2Entry = getPodiumEntry(podium?.[1], 1);
+  const p3Entry = getPodiumEntry(podium?.[2], 2);
+
   return (
     <div className={`rm-postrace-wrap ${skipOutro ? 'is-outro-instant' : ''}`}>
-      <div className="rm-card-featured rm-postrace-card">
+      <div
+        className="rm-stage-panel rm-postrace-card"
+        style={{ '--podium-winner-color': winnerColor }}
+      >
         <div className="rm-checkered-bar rm-outro-checkered" />
 
         {!skipOutro && (
@@ -58,100 +115,112 @@ export default function PostRaceSummary({
           </button>
         )}
 
-        <div className="rm-postrace-trophy rm-outro-item" style={{ '--outro-delay': '80ms' }}>
-          <Icon name="trophy" size={32} />
-        </div>
-
-        <div className="rm-postrace-series-pill rm-outro-item" style={{ '--outro-delay': '140ms' }}>
-          <span
-            className={`rm-tag ${
-              isSprint
-                ? 'rm-tag-danger'
-                : isTest
-                ? 'rm-tag-info'
-                : isSingle
-                ? 'rm-tag-purple'
-                : 'rm-tag-warning'
-            }`}
-          >
-            {isSprint
-              ? `SPRINT RACE • TOP 8 POIN • ${liveRace.totalLaps} LAPS`
-              : isTest
-              ? `TEST SESSION • ${liveRace.totalLaps} LAPS`
-              : isSingle
-              ? `SINGLE RACE (EXHIBITION) • ${liveRace.totalLaps} LAPS`
-              : `MUSIM ${seasonNumber} • SERI #${roundNumber}`}
-          </span>
-          {redFlagRule && !isSprint && (
-            <span className={`rm-tag ${redFlagRule.pointsMultiplier === 0 ? 'rm-tag-danger' : redFlagRule.pointsMultiplier < 1 ? 'rm-tag-warning' : 'rm-tag-info'}`}>
-              {redFlagRule.label}
+        <div className="rm-postrace-head rm-outro-item" style={{ '--outro-delay': '100ms' }}>
+          <div className="rm-postrace-kicker-row">
+            <span className="rm-postrace-kicker">
+              <span className="rm-postrace-kicker-pip" aria-hidden="true" />
+              <span>
+                {isSprint
+                  ? `SPRINT RACE · TOP 8 POIN · ${liveRace.totalLaps} LAPS`
+                  : isTest
+                  ? `TEST SESSION · ${liveRace.totalLaps} LAPS`
+                  : isSingle
+                  ? `SINGLE RACE · ${liveRace.totalLaps} LAPS`
+                  : `SEASON ${seasonPad} · ROUND ${roundPad} · GRAND PRIX`}
+              </span>
             </span>
-          )}
+            {redFlagRule && !isSprint && (
+              <span className={`rm-tag ${redFlagRule.pointsMultiplier === 0 ? 'rm-tag-danger' : redFlagRule.pointsMultiplier < 1 ? 'rm-tag-warning' : 'rm-tag-info'}`}>
+                {redFlagRule.label}
+              </span>
+            )}
+          </div>
+
+          <h1 className="rm-postrace-title">
+            {circuit?.name?.toUpperCase() || 'GRAND PRIX'}
+          </h1>
+
+          <p className="rm-postrace-sub">
+            {isSprint
+              ? isSeason
+                ? 'SPRINT CLASSIFICATION · POIN TOP 8 DITAMBAHKAN KE KLASEMEN'
+                : 'SPRINT EXHIBITION CLASSIFICATION'
+              : isTest
+              ? 'TELEMETRY DATA COLLECTED · TANPA PENGARUH KLASEMEN'
+              : isSingle
+              ? 'EXHIBITION CLASSIFICATION · TANPA PENGARUH KLASEMEN'
+              : `OFFICIAL CLASSIFICATION · ${liveRace.totalLaps} LAPS`}
+          </p>
         </div>
 
-        <h1 className="rm-postrace-title rm-outro-item" style={{ '--outro-delay': '190ms' }}>
-          {isSprint
-            ? `HASIL SPRINT RACE — ${circuit?.name.toUpperCase()}`
-            : isTest
-            ? `HASIL TELEMETRI TEST SESSION — ${circuit?.name.toUpperCase()}`
-            : isSingle
-            ? `HASIL SINGLE RACE — ${circuit?.name.toUpperCase()}`
-            : `HASIL RESMI GRAND PRIX ${circuit?.name.toUpperCase()}`}
-        </h1>
-        <p className="rm-postrace-sub rm-outro-item" style={{ '--outro-delay': '230ms' }}>
-          {isSprint
-            ? isSeason
-              ? 'Sesi Sprint Race tuntas. Poin Top 8 (8-7-6-5-4-3-2-1) telah ditambahkan ke klasemen sebelum Grand Prix utama.'
-              : 'Sesi Sprint Race eksebisi selesai.'
-            : isTest
-            ? 'Sesi uji coba & pengumpulan telemetri selesai. Data tidak memengaruhi klasemen maupun kas kejuaraan.'
-            : isSingle
-            ? 'Balapan tunggal (eksebisi) selesai tanpa memengaruhi poin klasemen musim atau neraca liga.'
-            : 'Sesi kejuaraan selesai diawasi oleh panel komisioner dan pengawas balap.'}
-        </p>
-
-        {/* Podium P2 - P1 - P3 (Reveals P3 -> P2 -> P1 like F1 Broadcast) */}
+        {/* 3-Tier Broadcast Podium: P2 - P1 - P3 (Reveals P3 -> P2 -> P1) */}
         <div className="rm-grid-podium">
           {/* P2 */}
           <div
             className="rm-podium-card rm-podium-card--p2 rm-outro-podium"
-            style={{ '--outro-delay': '500ms' }}
+            style={{ '--outro-delay': '480ms', '--podium-accent': podium?.[1]?.teamColor || '#d1d1dc' }}
           >
-            <span className="rm-tag rm-tag-info">POSISI 2</span>
-            <div className="rm-podium-livery-line" style={{ background: podium[1]?.teamColor }} />
-            <div style={{ margin: '6px 0 2px', display: 'flex', justifyContent: 'center' }}>
-              <TeamLogo teamId={podium[1]?.teamId} teamName={podium[1]?.teamName} color={podium[1]?.teamColor} size={32} />
+            <span className="rm-podium-watermark" aria-hidden="true">02</span>
+            <div className="rm-podium-rank-row">
+              <span className="rm-podium-rank-label">P2</span>
+              {p2Entry?.isFastestLap && (
+                <span className="rm-fl-pill">FL{p2Entry.fastestLapBonus > 0 ? ' +1' : ''}</span>
+              )}
             </div>
-            <div className="rm-podium-driver">{podium[1]?.name}</div>
-            <div className="rm-podium-team">{podium[1]?.teamName}</div>
+            <div className="rm-podium-body">
+              <div className="rm-podium-logo-wrap">
+                <TeamLogo teamId={podium?.[1]?.teamId} teamName={podium?.[1]?.teamName} color={podium?.[1]?.teamColor} size={44} />
+              </div>
+              <div className="rm-podium-driver">{podium?.[1]?.name}</div>
+              <div className="rm-podium-team">{podium?.[1]?.teamName}</div>
+            </div>
+            {renderPodiumFooter(p2Entry, false)}
           </div>
 
           {/* P1 Winner */}
           <div
             className="rm-podium-card rm-podium-card--p1 rm-outro-podium rm-outro-podium--winner"
-            style={{ '--outro-delay': '720ms' }}
+            style={{ '--outro-delay': '700ms', '--podium-accent': winnerColor }}
           >
-            <span className="rm-tag rm-tag-warning">JUARA GRAND PRIX</span>
-            <div className="rm-podium-livery-line" style={{ background: podium[0]?.teamColor }} />
-            <div style={{ margin: '6px 0 2px', display: 'flex', justifyContent: 'center' }}>
-              <TeamLogo teamId={podium[0]?.teamId} teamName={podium[0]?.teamName} color={podium[0]?.teamColor} size={38} />
+            <span className="rm-podium-watermark" aria-hidden="true">01</span>
+            <div className="rm-podium-rank-row">
+              <span className="rm-podium-rank-label rm-podium-rank-label--winner">
+                {isSprint ? 'SPRINT WINNER' : 'RACE WINNER'}
+              </span>
+              {p1Entry?.isFastestLap && (
+                <span className="rm-fl-pill">FL{p1Entry.fastestLapBonus > 0 ? ' +1' : ''}</span>
+              )}
             </div>
-            <div className="rm-podium-driver">{podium[0]?.name}</div>
-            <div className="rm-podium-team">{podium[0]?.teamName}</div>
+            <div className="rm-podium-body">
+              <div className="rm-podium-logo-wrap">
+                <TeamLogo teamId={podium?.[0]?.teamId} teamName={podium?.[0]?.teamName} color={podium?.[0]?.teamColor} size={58} />
+              </div>
+              <div className="rm-podium-driver">{podium?.[0]?.name}</div>
+              <div className="rm-podium-team">{podium?.[0]?.teamName}</div>
+            </div>
+            {renderPodiumFooter(p1Entry, true)}
           </div>
 
           {/* P3 */}
           <div
             className="rm-podium-card rm-podium-card--p3 rm-outro-podium"
-            style={{ '--outro-delay': '300ms' }}
+            style={{ '--outro-delay': '280ms', '--podium-accent': podium?.[2]?.teamColor || '#cd7f32' }}
           >
-            <span className="rm-tag rm-tag-danger">POSISI 3</span>
-            <div className="rm-podium-livery-line" style={{ background: podium[2]?.teamColor }} />
-            <div style={{ margin: '6px 0 2px', display: 'flex', justifyContent: 'center' }}>
-              <TeamLogo teamId={podium[2]?.teamId} teamName={podium[2]?.teamName} color={podium[2]?.teamColor} size={32} />
+            <span className="rm-podium-watermark" aria-hidden="true">03</span>
+            <div className="rm-podium-rank-row">
+              <span className="rm-podium-rank-label">P3</span>
+              {p3Entry?.isFastestLap && (
+                <span className="rm-fl-pill">FL{p3Entry.fastestLapBonus > 0 ? ' +1' : ''}</span>
+              )}
             </div>
-            <div className="rm-podium-driver">{podium[2]?.name}</div>
-            <div className="rm-podium-team">{podium[2]?.teamName}</div>
+            <div className="rm-podium-body">
+              <div className="rm-podium-logo-wrap">
+                <TeamLogo teamId={podium?.[2]?.teamId} teamName={podium?.[2]?.teamName} color={podium?.[2]?.teamColor} size={40} />
+              </div>
+              <div className="rm-podium-driver">{podium?.[2]?.name}</div>
+              <div className="rm-podium-team">{podium?.[2]?.teamName}</div>
+            </div>
+            {renderPodiumFooter(p3Entry, false)}
           </div>
         </div>
 
@@ -174,8 +243,8 @@ export default function PostRaceSummary({
           </div>
         )}
 
-        {/* Race Director Performance & Tension Evaluation */}
-        {isSeason && !isSprint && (
+        {/* Race Director Performance & Tension Evaluation (Race Manager only) */}
+        {isSeason && !isSprint && !isTeamManager && (
           <div className="rm-director-report rm-outro-item" style={{ '--outro-delay': '1120ms' }}>
             <div className="rm-director-report-head">
               <span>LAPORAN EVALUASI RACE DIRECTOR</span>
@@ -411,7 +480,7 @@ export default function PostRaceSummary({
           <div className="rm-report-box rm-outro-item" style={{ marginBottom: '18px', '--outro-delay': '1840ms' }}>
             {isSeason
               ? 'Sprint Race selesai! Poin Top 8 sudah masuk klasemen. Lanjutkan ke Grand Prix utama untuk menyelesaikan pekan balap dan mencairkan pendapatan liga.'
-              : 'Sprint Race eksebisi selesai! Lanjutkan ke Grand Prix utama atau kembali ke Race Control HQ.'}
+              : 'Sprint Race eksebisi selesai! Lanjutkan ke Grand Prix utama atau kembali ke Race Manager HQ.'}
           </div>
         ) : isSeason ? (
           <div
@@ -452,6 +521,22 @@ export default function PostRaceSummary({
           </div>
         )}
 
+        {isSeason &&
+          !isSprint &&
+          isTeamManager &&
+          (pressPending || Boolean(pressResult)) &&
+          lastRaceSummary &&
+          onSubmitPress && (
+            <div className="rm-outro-item" style={{ '--outro-delay': '1900ms' }}>
+              <PressConferenceCard
+                lastRaceSummary={lastRaceSummary}
+                feedbackText={pressResult}
+                onSelectChoice={handlePressChoice}
+                variant="postrace"
+              />
+            </div>
+          )}
+
         {isSprint ? (
           <div
             className="rm-outro-item rm-postrace-actions"
@@ -486,7 +571,7 @@ export default function PostRaceSummary({
               <span>Skip All This Week</span>
             </button>
             <button type="button" className="rm-btn rm-btn-outline" onClick={onExit}>
-              <span>Kembali ke Race Control HQ</span>
+              <span>Kembali ke Race Manager HQ</span>
             </button>
           </div>
         ) : (
@@ -498,7 +583,7 @@ export default function PostRaceSummary({
           >
             <Icon name="check" size={16} />
             <span>
-              {isSeason ? 'Selesaikan Seri & Kembali ke Race Control' : 'Kembali ke Race Control HQ'}
+              {isSeason ? 'Selesaikan Seri & Kembali ke Race Manager' : 'Kembali ke Race Manager HQ'}
             </span>
           </button>
         )}

@@ -12,13 +12,11 @@ import TeamSponsorsTab from './components/TeamSponsorsTab.jsx';
 import PoliticsGreyAreaTab from './components/PoliticsGreyAreaTab.jsx';
 import RdWorkbenchTab from './components/RdWorkbenchTab.jsx';
 import CarSetupCard from './components/CarSetupCard.jsx';
-import PressConferencePopCard from './components/PressConferencePopCard.jsx';
 import TeamWeekendStrip from '../Dashboard/components/TeamWeekendStrip.jsx';
 import { formatCurrency, formatCompactCurrency } from '../../utils/formatters.js';
 import { getTeamPrincipalTeamState } from '../../domain/teamPrincipalState.js';
 import { downloadUpgradePoster } from '../../utils/upgradePosterGenerator.js';
 import {
-  buildTeamHqTabs,
   normalizeTeamHqTab,
   normalizeContractsSubTab,
 } from '../../components/layout/teamHqTabs.js';
@@ -46,7 +44,6 @@ import {
 } from '../../engine/governanceEngine.js';
 import {
   AIRFLOW_MODES,
-  SIDEPOD_DESIGNS,
   ENGINE_CONFIG_PARTS,
   ENGINE_TURBO_COUNT_PARTS,
   ensureTeamCarDesign,
@@ -58,33 +55,31 @@ import {
 
 const MODULE_HEADERS = {
   contracts: {
-    eyebrow: 'Team Principal · Kontrak & Sponsor',
+    eyebrow: 'Team Manager · Kontrak & Sponsor',
     title: 'Kontrak & Sponsor',
     desc: 'Kelola perpanjangan kursi pembalap, rekrutmen bursa, serta mitra sponsor tim.',
   },
   laboratory: {
-    eyebrow: 'Team Principal · Laboratory',
+    eyebrow: 'Team Manager · Laboratory',
     title: 'Laboratory',
     desc: 'Kembangkan paket R&D mobil lintas departemen dan pantau progres pengembangan aktif.',
   },
   academy: {
-    eyebrow: 'Team Principal · Academy',
+    eyebrow: 'Team Manager · Academy',
     title: 'Academy',
     desc: 'Bina dan promosikan pembalap muda menuju kursi balap utama.',
   },
   politics: {
-    eyebrow: 'Team Principal · Politik',
+    eyebrow: 'Team Manager · Politik',
     title: 'Politik & Kepatuhan',
     desc: 'Pantau regulasi teknis, komponen grey area, lobi, serta rivalitas paddock.',
   },
   finance: {
-    eyebrow: 'Team Principal · Finance',
-    title: 'Finance',
+    eyebrow: 'Team Manager · Finansial',
+    title: 'Finansial',
     desc: 'Ringkasan kas operasional tim dan buku besar transaksi musim berjalan.',
   },
 };
-
-const dismissedPressSessionKeys = new Set();
 
 export default function TeamHQPage({ weekendProps = null } = {}) {
   const {
@@ -212,7 +207,7 @@ export default function TeamHQPage({ weekendProps = null } = {}) {
   };
   const [feedback, setFeedback] = useState(null); // { ok, text }
   const [bailoutConfirmOpen, setBailoutConfirmOpen] = useState(false);
-  const [, setPressDismissTick] = useState(0);
+  const [setupExpanded, setSetupExpanded] = useState(false);
 
   const ownedTeams = teams.filter((t) => t.isOwnedByPlayer);
   const activeTeam =
@@ -223,10 +218,10 @@ export default function TeamHQPage({ weekendProps = null } = {}) {
       <div className="animate-fadeIn">
         <div className="rm-page-header">
           <div>
-            <div className="rm-page-eyebrow">Team Principal · Markas Tim</div>
+            <div className="rm-page-eyebrow">Team Manager · Markas Tim</div>
             <h1 className="rm-page-title">
               <Icon name="sliders" size={22} className="rm-text-red" />
-              <span>MARKAS TEAM PRINCIPAL (TEAM HQ)</span>
+              <span>MARKAS TEAM MANAGER (TEAM HQ)</span>
             </h1>
             <p className="rm-page-desc">
               Pusat kendali internal tim balap, pengembangan mobil R&amp;D, keuangan tim, serta manajemen risiko konflik kepentingan.
@@ -234,18 +229,18 @@ export default function TeamHQPage({ weekendProps = null } = {}) {
           </div>
         </div>
 
-        <div className="rm-card-featured" style={{ maxWidth: '680px', padding: '28px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '12px' }}>
+        <div className="rm-card rm-hairline-panel rm-thq-empty-card">
+          <div className="rm-thq-empty-head">
             <Icon name="teams" size={24} className="rm-text-yellow" />
-            <h2 style={{ fontSize: '18px', fontWeight: 700, color: 'var(--clr-heading)', margin: 0 }}>
+            <h2 className="rm-thq-empty-title">
               Belum Ada Tim yang Dimiliki
             </h2>
           </div>
-          <p style={{ fontSize: '13px', color: 'var(--clr-text-secondary)', lineHeight: 1.6, marginBottom: '18px' }}>
+          <p className="rm-thq-empty-desc">
             Anda saat ini masih berperan penuh sebagai <strong>FIA Commissioner</strong>. Kumpulkan dana liga terlebih dahulu,
-            lalu beli salah satu tim yang tersedia di bursa untuk mengambil alih kursi <strong>Team Principal</strong> dan membuka seluruh fasilitas Team HQ.
+            lalu beli salah satu tim yang tersedia di bursa untuk mengambil alih kursi <strong>Team Manager</strong> dan membuka seluruh fasilitas Team HQ.
           </p>
-          <Link to="/teams" className="rm-btn rm-btn-primary" style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+          <Link to="/teams" className="rm-btn rm-btn-primary rm-thq-empty-cta">
             <Icon name="teams" size={15} />
             <span>Buka Grid Tim &amp; Bursa Franchise</span>
           </Link>
@@ -277,12 +272,6 @@ export default function TeamHQPage({ weekendProps = null } = {}) {
   const lastRaceSummary = teamScope.lastRaceSummary || null;
   const pressPending = Boolean(
     lastRaceSummary && (teamScope.lastPressRound || 0) < lastRaceSummary.round
-  );
-  const pressRoundKey =
-    pressPending && lastRaceSummary ? `${activeTeam.id}:${lastRaceSummary.round}` : null;
-  const isPressDismissed = Boolean(pressRoundKey && dismissedPressSessionKeys.has(pressRoundKey));
-  const isPressPopCardOpen = Boolean(
-    activeTab === 'overview' && pressRoundKey && !isPressDismissed
   );
   const factoryEval = !isFactoryTeam(activeTeam)
     ? evaluateFactoryUpgradeEligibility(activeTeam, {
@@ -334,9 +323,6 @@ export default function TeamHQPage({ weekendProps = null } = {}) {
       : 'var(--clr-status-red)';
 
   const boardPct = Math.max(0, Math.min(100, Number(boardConfidence) || 0));
-  const boardGaugeRadius = 44;
-  const boardGaugeCircumference = 2 * Math.PI * boardGaugeRadius;
-  const boardGaugeOffset = boardGaugeCircumference * (1 - boardPct / 100);
 
   const handlePress = (choice) => {
     const res = submitPressResponse(choice);
@@ -372,12 +358,80 @@ export default function TeamHQPage({ weekendProps = null } = {}) {
     }
   };
 
+  const effectiveGpClass =
+    nextTrackMatch.effectiveRating > avgPerf
+      ? 'rm-text-green'
+      : nextTrackMatch.effectiveRating < avgPerf
+      ? 'rm-text-yellow'
+      : 'rm-text-blue';
   const heroTelemetryItems = [
     { label: 'Rata-rata Mobil', value: `${avgPerf}/100` },
-    { label: 'Efektif GP', value: nextTrackMatch.effectiveRating, valueClass: 'rm-text-blue' },
-    { label: 'Konstruktor', value: standingLabel, valueStyle: { color: 'var(--clr-status-purple)' } },
+    { label: 'Efektif GP', value: nextTrackMatch.effectiveRating, valueClass: effectiveGpClass },
+    { label: 'Konstruktor', value: standingLabel },
     { label: 'R&D Aktif', value: `${rdQueue.length}/${rdAlloc.maxConcurrentSlots}` },
   ];
+  const isSetupDefault = (() => {
+    const setup = activeTeam.carSetup;
+    if (!setup) return true;
+    return (
+      (Number(setup.wingTrim) || 0) === 0 &&
+      (Number(setup.rideHeightTrim) || 0) === 0 &&
+      (Number(setup.coolingTrim) || 0) === 0
+    );
+  })();
+  const overviewNextActions = [
+    rdQueue.length < rdAlloc.maxConcurrentSlots
+      ? {
+          id: 'rd-slot',
+          label: 'Slot R&D Kosong',
+          meta: `${rdQueue.length}/${rdAlloc.maxConcurrentSlots}`,
+          tone: 'info',
+          onClick: () => setActiveTab('laboratory'),
+        }
+      : null,
+    isSetupDefault
+      ? {
+          id: 'car-setup',
+          label: 'Setup Mobil',
+          meta: 'Default',
+          tone: 'warn',
+          onClick: () => {
+            setSetupExpanded(true);
+            requestAnimationFrame(() => {
+              const el = document.getElementById('rm-car-setup');
+              if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            });
+          },
+        }
+      : null,
+    pressPending
+      ? {
+          id: 'press',
+          label: 'Konferensi Pers',
+          meta: 'Menunggu',
+          tone: 'danger',
+          onClick: () => setActiveTab('politics'),
+        }
+      : null,
+    teamSponsorCount < MAX_ACTIVE_TEAM_SPONSORS
+      ? {
+          id: 'sponsor',
+          label: 'Slot Sponsor',
+          meta: `${teamSponsorCount}/${MAX_ACTIVE_TEAM_SPONSORS}`,
+          tone: 'warn',
+          onClick: () => setContractsSubTab('sponsors'),
+        }
+      : null,
+    (activeTeam.drivers || []).length < 2
+      ? {
+          id: 'driver',
+          label: 'Kursi Pembalap Kosong',
+          meta: `${(activeTeam.drivers || []).length}/2`,
+          tone: 'danger',
+          onClick: () => setActiveTab('contracts'),
+        }
+      : null,
+  ].filter(Boolean);
   const moduleHeader = MODULE_HEADERS[activeTab] || null;
 
   return (
@@ -391,11 +445,11 @@ export default function TeamHQPage({ weekendProps = null } = {}) {
             color={activeTeam.color}
             size={32}
           />
-          <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: '14px', fontWeight: 800, color: '#ffffff', lineHeight: 1.15 }}>
+          <div className="rm-u-min-w-0">
+            <div className="rm-thq-mobile-team-name">
               {activeTeam.name}
             </div>
-            <div style={{ fontSize: '11px', color: 'var(--clr-text-secondary)' }}>
+            <div className="rm-thq-mobile-team-sub">
               {activeTeam.country} · Tier {activeTeam.tier}
               {suspendedRaces > 0 ? ` · RC beku (${suspendedRaces}s)` : ''}
             </div>
@@ -422,7 +476,13 @@ export default function TeamHQPage({ weekendProps = null } = {}) {
 
       {/* Unified Overview Command Hero OR Compact Module Header (Laboratory owns its own header row) */}
       {activeTab === 'overview' && weekendProps ? (
-        <TeamWeekendStrip {...weekendProps} telemetryItems={heroTelemetryItems} />
+        <TeamWeekendStrip
+          {...weekendProps}
+          telemetryItems={heroTelemetryItems}
+          carRating={avgPerf}
+          teamName={activeTeam.name}
+          nextActions={overviewNextActions}
+        />
       ) : activeTab !== 'laboratory' && moduleHeader ? (
         <header className="rm-thq-module-head">
           <div className="rm-page-eyebrow">{moduleHeader.eyebrow}</div>
@@ -434,93 +494,59 @@ export default function TeamHQPage({ weekendProps = null } = {}) {
       {/* Action Feedback Banner */}
       {feedback && (
         <div
-          className="rm-card"
+          className={`rm-work-panel rm-thq-feedback-banner ${feedback.ok ? 'is-ok' : 'is-err'}`}
           aria-live="polite"
-          style={{
-            marginBottom: '16px',
-            padding: '10px 14px',
-            borderColor: feedback.ok ? 'var(--clr-status-green)' : 'var(--clr-status-red)',
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            gap: '10px',
-          }}
         >
-          <span style={{ fontSize: '13px', fontWeight: 600, color: feedback.ok ? 'var(--clr-status-green)' : 'var(--clr-status-red)' }}>
+          <span className="rm-thq-feedback-text">
             {feedback.text}
           </span>
           <button
             type="button"
-            className="rm-btn rm-btn-ghost"
+            className="rm-btn rm-btn-ghost rm-u-btn-sm"
             onClick={() => setFeedback(null)}
-            style={{ padding: '4px 8px', fontSize: '12px' }}
           >
             Tutup
           </button>
         </div>
       )}
 
-      {/* Mobile Tabs */}
-      <div id="rm-thq-tabs-anchor" className="rm-thq-tabs rm-thq-tabs--mobile-only" role="tablist" aria-label="Menu Markas Team Principal">
-        {buildTeamHqTabs({
-          academyDriverCount: (activeTeam.academy?.drivers || []).length,
-          academyMaxSlots: activeTeam.academy?.maxSlots || 3,
-          teamSponsorCount,
-          maxSponsors: MAX_ACTIVE_TEAM_SPONSORS,
-          rdQueueCount: rdQueue.length,
-          rdMaxSlots: rdAlloc.maxConcurrentSlots,
-          pressPending,
-        }).map((tab) => {
-          const isActive = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={isActive}
-              onClick={() => setActiveTab(tab.id)}
-              className={`rm-thq-tab-btn ${isActive ? 'active' : ''}`}
-            >
-              <Icon name={tab.icon} size={15} />
-              <span className="rm-thq-tab-label-full">{tab.label}</span>
-              <span className="rm-thq-tab-label-short">{tab.shortLabel}</span>
-              {tab.badge !== null && (
-                <span className="rm-thq-tab-badge">{tab.badge}</span>
-              )}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* TAB 1: OVERVIEW (Balanced Pit-Wall Race Dossier) */}
+      {/* TAB 1: OVERVIEW (Layar Panggung di atas, Ruang Kerja datar tanpa kotak bersarang di bawah) */}
       {activeTab === 'overview' && (
-        <div className="rm-thq-overview-stack">
-          {/* Band 1: Car Performance & Active Team Pulse */}
-          <div className="rm-thq-band-primary">
-            {/* Left: Car Performance */}
-            <div className="rm-thq-col">
-              <section className="rm-card rm-thq-car-card" aria-label="Performa teknis mobil">
-              <div className="rm-section-head">
-                <h2 className="rm-section-title">Performa Mobil</h2>
-                <div className="rm-thq-head-actions">
-                  <span className={`rm-tag ${activeDesignEval.isGreyAreaActive ? 'rm-tag-danger' : 'rm-tag-success'}`}>
+        <div className="rm-thq-overview-stack rm-work-surface">
+          <div className="rm-work-divider" aria-hidden="true">
+            <span className="rm-work-divider-label">Ruang Kerja Tim</span>
+            <span className="rm-work-divider-line" />
+          </div>
+
+          {/* Band 1: Car Performance (left) + Unified Team Garage & Pulse (right) */}
+          <div className="rm-ov-band-main">
+            <section className="rm-ov-panel rm-ov-car-panel" aria-label="Performa teknis mobil">
+              <div className="rm-ov-panel-head">
+                <div className="rm-u-flex-row-sm-wrap">
+                  <h2 className="rm-ov-panel-title">Performa Mobil</h2>
+                  <span
+                    className={`rm-ov-status-inline ${
+                      activeDesignEval.isGreyAreaActive ? 'rm-text-red' : 'rm-text-green'
+                    }`}
+                  >
+                    <i className="rm-ov-status-dot" aria-hidden="true" />
                     {activeDesignEval.isGreyAreaActive
                       ? `${activeDesignEval.greyAreaViolations.length} Grey Area · Risiko ${Math.round(
                           activeDesignEval.estimatedDetectionProb * 100
                         )}%`
                       : 'Legal FIA'}
                   </span>
-                  <button
-                    type="button"
-                    className="rm-btn rm-btn-ghost rm-btn-xs"
-                    onClick={() => setActiveTab('laboratory')}
-                  >
-                    Buka Laboratory
-                  </button>
                 </div>
+                <button
+                  type="button"
+                  className="rm-btn rm-btn-ghost rm-btn-xs"
+                  onClick={() => setActiveTab('laboratory')}
+                >
+                  Buka Laboratory
+                </button>
               </div>
 
-              <div className="rm-thq-radar-wrap">
+              <div className="rm-ov-radar-wrap">
                 <CarPerformanceSpiderChart
                   metrics={carTrackRatings}
                   teamColor={activeTeam.color}
@@ -528,84 +554,57 @@ export default function TeamHQPage({ weekendProps = null } = {}) {
                 />
               </div>
 
-              <div className="rm-thq-spec-grid">
-                <div className="rm-thq-spec-cell">
-                  <span className="rm-thq-spec-label">Sayap Depan / Belakang</span>
-                  <span className="rm-thq-spec-val">
+              <div className="rm-ov-spec-strip rm-u-tnum">
+                <div className="rm-ov-spec-cell">
+                  <span className="rm-ov-spec-label">Sayap F/R</span>
+                  <span className="rm-ov-spec-val">
                     {formatSubsystemMetric('frontWingAngle', activeDesign.aero.frontWingAngle)} /{' '}
                     {formatSubsystemMetric('rearWingAngle', activeDesign.aero.rearWingAngle)}
                   </span>
-                  <span className="rm-thq-spec-sub">
-                    {activeDesignEval.aeroBalance.status === 'optimal'
-                      ? 'Balance Optimal'
-                      : activeDesignEval.aeroBalance.status === 'front_heavy'
-                      ? 'Front-Heavy'
-                      : 'Rear-Heavy'}
-                  </span>
                 </div>
 
-                <div className="rm-thq-spec-cell">
-                  <span className="rm-thq-spec-label">Sasis &amp; Lantai</span>
-                  <span className="rm-thq-spec-val">
+                <div className="rm-ov-spec-cell">
+                  <span className="rm-ov-spec-label">Sasis</span>
+                  <span className="rm-ov-spec-val">
                     {AIRFLOW_MODES[activeDesign.chassis.airflowMode]?.label?.split(' (')[0]} ·{' '}
                     {formatSubsystemMetric('rideHeight', activeDesign.chassis.rideHeight)}
-                  </span>
-                  <span className="rm-thq-spec-sub">
-                    Sidepod {SIDEPOD_DESIGNS[activeDesign.chassis.sidepodDesign]?.label?.split(' (')[0]}
                   </span>
                 </div>
 
                 {activeDesignEval.physicsTelemetry && (
-                  <div className="rm-thq-spec-cell">
-                    <span className="rm-thq-spec-label">Fisika &amp; Bobot</span>
-                    <span className="rm-thq-spec-val">
+                  <div className="rm-ov-spec-cell">
+                    <span className="rm-ov-spec-label">Tenaga / Bobot</span>
+                    <span className="rm-ov-spec-val">
                       {activeDesignEval.physicsTelemetry.powerHp} HP ·{' '}
                       {activeDesignEval.physicsTelemetry.totalWeightKg} kg
-                    </span>
-                    <span className="rm-thq-spec-sub">
-                      DF {activeDesignEval.physicsTelemetry.downforceKg} kg · P/W{' '}
-                      <strong className="rm-text-yellow">{activeDesignEval.physicsTelemetry.powerToWeight}</strong> · L/D{' '}
-                      <strong className="rm-text-blue">{activeDesignEval.physicsTelemetry.downforceToDrag}</strong>
                     </span>
                   </div>
                 )}
 
                 {activeDesignEval.engineTelemetry && (
-                  <div className="rm-thq-spec-cell">
-                    <span className="rm-thq-spec-label">Powertrain</span>
-                    {activeDesignEval.engineTelemetry.isElectric ? (
-                      <>
-                        <span className="rm-thq-spec-val">Dual-Motor Listrik</span>
-                        <span className="rm-thq-spec-sub">R&amp;D mesin ICE nonaktif</span>
-                      </>
-                    ) : (
-                      <>
-                        <span className="rm-thq-spec-val">
-                          {activeDesignEval.engineTelemetry.isOpenFormula
-                            ? `${ENGINE_CONFIG_PARTS[activeDesign.engine.engineConfig]?.shortLabel || 'V6'} · ${
-                                ENGINE_TURBO_COUNT_PARTS[activeDesign.engine.turboCount]?.shortLabel || '1 Turbo'
-                              }`
-                            : activeDesignEval.engineTelemetry.turboEnabled
-                            ? 'Turbocharged'
-                            : 'Naturally Aspirated'}
-                        </span>
-                        <span className="rm-thq-spec-sub">
-                          Suhu operasi {activeDesignEval.engineTelemetry.operatingTempC}°C
-                        </span>
-                      </>
-                    )}
+                  <div className="rm-ov-spec-cell">
+                    <span className="rm-ov-spec-label">Powertrain</span>
+                    <span className="rm-ov-spec-val">
+                      {activeDesignEval.engineTelemetry.isElectric
+                        ? 'Dual-Motor EV'
+                        : activeDesignEval.engineTelemetry.isOpenFormula
+                        ? `${ENGINE_CONFIG_PARTS[activeDesign.engine.engineConfig]?.shortLabel || 'V6'} · ${
+                            ENGINE_TURBO_COUNT_PARTS[activeDesign.engine.turboCount]?.shortLabel || '1 Turbo'
+                          }`
+                        : activeDesignEval.engineTelemetry.turboEnabled
+                        ? `Turbo · ${activeDesignEval.engineTelemetry.operatingTempC}°C`
+                        : `NA · ${activeDesignEval.engineTelemetry.operatingTempC}°C`}
+                    </span>
                   </div>
                 )}
               </div>
-              </section>
-            </div>
+            </section>
 
-            {/* Right: Driver Lineup + Board Confidence + Last Race Report */}
-            <div className="rm-thq-col">
-              {/* Twin Cockpit Driver Lineup */}
-              <section className="rm-card" aria-label="Garasi pembalap">
-                <div className="rm-section-head">
-                  <h2 className="rm-section-title">
+            {/* Right: 1 Unified Panel — Driver Lineup + Board & Last Race Pulse */}
+            <section className="rm-ov-panel rm-ov-team-panel" aria-label="Garasi pembalap dan status tim">
+              <div>
+                <div className="rm-ov-panel-head">
+                  <h2 className="rm-ov-panel-title">
                     Garasi Pembalap ({(activeTeam.drivers || []).length}/2)
                   </h2>
                   <button
@@ -613,209 +612,188 @@ export default function TeamHQPage({ weekendProps = null } = {}) {
                     className="rm-btn rm-btn-ghost rm-btn-xs"
                     onClick={() => setActiveTab('contracts')}
                   >
-                    Kelola Kontrak
+                    Kontrak
                   </button>
                 </div>
 
                 {(activeTeam.drivers || []).length === 0 ? (
                   <p className="rm-thq-empty-copy">
-                    Tim belum memiliki pembalap aktif. Buka menu Grid Tim untuk mengaktifkan lisensi atau rekrut dari Free Agents.
+                    Belum ada pembalap aktif. Rekrut dari menu Kontrak atau Grid Tim.
                   </p>
                 ) : (
-                  <div className="rm-thq-driver-grid">
+                  <div className="rm-ov-driver-list">
                     {activeTeam.drivers.map((d, idx) => (
-                      <div key={d.id} className="rm-thq-driver-card">
-                        <div className="rm-thq-driver-top">
-                          <div style={{ minWidth: 0 }}>
-                            <span className="rm-thq-seat-label">Mobil #{idx + 1}</span>
-                            <div className="rm-thq-driver-name">{d.name}</div>
-                            <div className="rm-thq-driver-sub">
-                              {d.nationality} · {d.trait || 'Calm'}
-                            </div>
-                          </div>
-                          <span className="rm-thq-skill-badge">{d.skill}</span>
-                        </div>
-
-                        <div className="rm-thq-driver-metrics">
-                          <div className="rm-thq-mini-stat">
-                            <span className="rm-thq-mini-label">Kontrak</span>
-                            <span className="rm-thq-mini-val">{d.contractSeasonsLeft ?? 1} mus</span>
-                          </div>
-                          <div className="rm-thq-mini-stat">
-                            <span className="rm-thq-mini-label">Moral</span>
-                            <span className="rm-thq-mini-val">
-                              {typeof d.morale === 'number' ? d.morale : 75}%
-                            </span>
-                          </div>
-                          <div className="rm-thq-mini-stat">
-                            <span className="rm-thq-mini-label">Gaji</span>
-                            <span className="rm-thq-mini-val">{formatCompactCurrency(d.salary ?? 0)}</span>
+                      <div key={d.id} className="rm-ov-driver-row">
+                        <span className="rm-ov-driver-num rm-u-tnum">
+                          {String(idx + 1).padStart(2, '0')}
+                        </span>
+                        <div className="rm-ov-driver-id">
+                          <div className="rm-ov-driver-name">{d.name}</div>
+                          <div className="rm-ov-driver-sub">
+                            {d.nationality} · {d.trait || 'Calm'}
                           </div>
                         </div>
+                        <div className="rm-ov-driver-meta rm-u-tnum">
+                          <span>{d.contractSeasonsLeft ?? 1} mus</span>
+                          <span>{typeof d.morale === 'number' ? d.morale : 75}% moral</span>
+                          <span>{formatCompactCurrency(d.salary ?? 0)}</span>
+                        </div>
+                        <span className="rm-ov-driver-skill rm-u-tnum">{d.skill}</span>
                       </div>
                     ))}
                   </div>
                 )}
-              </section>
+              </div>
 
-              {/* Board Confidence */}
-              <section className="rm-card" aria-label="Kepercayaan dewan direksi">
-                <div className="rm-section-head">
-                  <h2 className="rm-section-title">Kepercayaan Dewan</h2>
-                  <span className={`rm-tag ${boardTagClass}`}>{boardTier.label}</span>
-                </div>
-                <div className="rm-thq-board-gauge-layout">
-                  <div
-                    className="rm-thq-board-gauge"
-                    role="meter"
-                    aria-label="Kepercayaan Dewan"
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-valuenow={boardPct}
-                  >
-                    <svg
-                      className="rm-thq-board-gauge-svg"
-                      viewBox="0 0 112 112"
-                      aria-hidden="true"
-                    >
-                      <circle
-                        cx="56"
-                        cy="56"
-                        r={boardGaugeRadius}
-                        className="rm-thq-board-gauge-track"
-                      />
-                      <circle
-                        cx="56"
-                        cy="56"
-                        r="35"
-                        className="rm-thq-board-gauge-inner"
-                      />
-                      <circle
-                        cx="56"
-                        cy="56"
-                        r={boardGaugeRadius}
-                        className="rm-thq-board-gauge-arc"
-                        stroke={boardBarColor}
-                        strokeDasharray={boardGaugeCircumference}
-                        strokeDashoffset={boardGaugeOffset}
-                        transform="rotate(-90 56 56)"
-                      />
-                    </svg>
-                    <div className="rm-thq-board-gauge-center">
-                      <strong className="rm-thq-board-gauge-val" style={{ color: boardBarColor }}>
-                        {boardPct}%
-                      </strong>
-                      <span className="rm-thq-board-gauge-unit">DEWAN</span>
-                    </div>
+              <div className="rm-ov-pulse-row">
+                {/* Board Confidence (Tappable → Politics tab) */}
+                <button
+                  type="button"
+                  className="rm-ov-pulse-col rm-ov-pulse-col--btn"
+                  onClick={() => setActiveTab('politics')}
+                  aria-label={`Kepercayaan Dewan ${boardPct}% (${boardTier.label}) — buka Politik`}
+                >
+                  <div className="rm-ov-pulse-head">
+                    <span className="rm-ov-micro-title">Kepercayaan Dewan</span>
+                    <Icon name="arrow-right" size={12} className="rm-ov-pulse-arrow" />
                   </div>
-                  <div className="rm-thq-board-info">
-                    <div className="rm-thq-board-target">Target standar Tier {activeTeam.tier}</div>
-                    <p className="rm-thq-empty-copy">
-                      {boardConfidence < 20
-                        ? 'Krisis: dewan meminta peningkatan hasil segera agar posisi Anda tetap aman.'
-                        : 'Dewan menilai hasil finis balapan, keutuhan mobil, dan kesehatan kas tim.'}
+                  <div className="rm-ov-pulse-val-row">
+                    <div className="rm-ov-pulse-num rm-u-tnum" style={{ color: boardBarColor }}>
+                      {boardPct}%
+                    </div>
+                    <span className={`rm-tag ${boardTagClass} rm-ov-tier-pill`}>
+                      {boardTier.label}
+                    </span>
+                  </div>
+                  <div className="rm-ov-bar-track">
+                    <div
+                      className="rm-ov-bar-fill"
+                      style={{ width: `${boardPct}%`, background: boardBarColor }}
+                    />
+                  </div>
+                  <div className="rm-ov-pulse-note">
+                    {boardConfidence < 20
+                      ? 'Krisis: tingkatkan hasil GP segera.'
+                      : `Target standar Tier ${activeTeam.tier}.`}
+                  </div>
+                </button>
+
+                {/* Last Race Summary */}
+                <div className="rm-ov-pulse-col rm-ov-pulse-col--split">
+                  <div className="rm-ov-pulse-head">
+                    <span className="rm-ov-micro-title">Laporan GP Terakhir</span>
+                    {lastRaceSummary && (
+                      <span className="rm-ov-round-tag rm-u-tnum">R#{lastRaceSummary.round}</span>
+                    )}
+                  </div>
+                  {!lastRaceSummary ? (
+                    <p className="rm-ov-pulse-note">
+                      Belum ada hasil GP. Mulai pekan balap dari panggung di atas.
                     </p>
-                  </div>
-                </div>
-              </section>
-
-              {/* Last Race Report */}
-              <section className="rm-card" aria-label="Laporan GP terakhir">
-                <div className="rm-section-head">
-                  <h2 className="rm-section-title">Laporan GP Terakhir</h2>
-                  {lastRaceSummary && (
-                    <span className="rm-tag rm-tag-info">Seri #{lastRaceSummary.round}</span>
-                  )}
-                </div>
-                {!lastRaceSummary ? (
-                  <p className="rm-thq-empty-copy">
-                    Belum ada balapan yang selesai sejak Anda memimpin tim ini. Mulai pekan balap dari panel di atas.
-                  </p>
-                ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '13px' }}>
-                    <div style={{ fontWeight: 700, color: 'var(--clr-heading)', marginBottom: '2px' }}>
-                      {lastRaceSummary.raceName}
-                    </div>
-                    <div className="rm-thq-stat-row">
-                      <span style={{ color: 'var(--clr-text-secondary)' }}>
-                        Hadiah GP ({lastRaceSummary.prize?.totalPoints ?? 0} poin)
-                      </span>
-                      <strong className="rm-text-green">
-                        +{formatCurrency(lastRaceSummary.prize?.totalPrize ?? 0)}
-                      </strong>
-                    </div>
-                    {(lastRaceSummary.sponsorPayout ?? 0) > 0 && (
-                      <div className="rm-thq-stat-row">
-                        <span style={{ color: 'var(--clr-text-secondary)' }}>Pencairan Sponsor</span>
-                        <strong className="rm-text-green">
-                          +{formatCurrency(lastRaceSummary.sponsorPayout)}
+                  ) : (
+                    <div className="rm-ov-report-list">
+                      <div className="rm-thq-report-race">{lastRaceSummary.raceName}</div>
+                      <div className="rm-ov-report-row">
+                        <span className="rm-ov-report-label">
+                          Hadiah ({lastRaceSummary.prize?.totalPoints ?? 0} pts)
+                        </span>
+                        <strong
+                          className="rm-ov-report-val rm-text-green rm-u-tnum"
+                          title={formatCurrency(lastRaceSummary.prize?.totalPrize ?? 0)}
+                        >
+                          +{formatCompactCurrency(lastRaceSummary.prize?.totalPrize ?? 0)}
                         </strong>
                       </div>
-                    )}
-                    <div className="rm-thq-stat-row">
-                      <span style={{ color: 'var(--clr-text-secondary)' }}>
-                        Kerusakan ({lastRaceSummary.crashBill?.incidents?.length ?? 0} insiden)
-                      </span>
-                      <strong className={lastRaceSummary.crashBill?.totalCost > 0 ? 'rm-text-red' : 'rm-text-green'}>
-                        -{formatCurrency(lastRaceSummary.crashBill?.totalCost ?? 0)}
-                      </strong>
-                    </div>
-                    {lastRaceSummary.crashBill?.incidents?.length > 0 && (
-                      <div className="rm-thq-crash-list">
-                        {lastRaceSummary.crashBill.incidents.map((inc) => (
-                          <div key={inc.driverId}>
-                            {inc.driverName}: {inc.reason} (-{formatCompactCurrency(inc.cost)})
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                    {lastRaceSummary.completedRd?.length > 0 && (
-                      <div style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', marginTop: '4px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                        <strong>Hasil R&amp;D:</strong>
-                        {lastRaceSummary.completedRd.map((r) => (
-                          <div
-                            key={r.id || `${r.department}_${r.nextStat}`}
-                            className="rm-thq-stat-row"
-                            style={{ flexWrap: 'wrap', fontSize: '12px' }}
+                      {(lastRaceSummary.sponsorPayout ?? 0) > 0 && (
+                        <div className="rm-ov-report-row">
+                          <span className="rm-ov-report-label">Sponsor</span>
+                          <strong
+                            className="rm-ov-report-val rm-text-green rm-u-tnum"
+                            title={formatCurrency(lastRaceSummary.sponsorPayout)}
                           >
-                            <span>
-                              {r.failedCorrelation
-                                ? `${r.department} gagal korelasi (+0)`
-                                : `${r.label || r.department}: +${r.actualGain} (${r.previousStat} → ${r.nextStat})`}
-                            </span>
-                            <button
-                              type="button"
-                              className="rm-btn rm-btn-outline rm-btn-xs"
-                              onClick={() => {
-                                const res = downloadUpgradePoster({
-                                  team: activeTeam,
-                                  report: { ...r, completedAtRace: lastRaceSummary.round },
-                                  regulations,
-                                  season,
-                                });
-                                if (res.ok) {
-                                  setFeedback({
-                                    ok: true,
-                                    text: `Poster upgrade berhasil diunduh (${res.filename}).`,
-                                  });
-                                }
-                              }}
-                            >
-                              Poster .PNG
-                            </button>
+                            +{formatCompactCurrency(lastRaceSummary.sponsorPayout)}
+                          </strong>
+                        </div>
+                      )}
+                      <div className="rm-ov-report-row">
+                        <span className="rm-ov-report-label">
+                          Kerusakan ({lastRaceSummary.crashBill?.incidents?.length ?? 0})
+                        </span>
+                        <strong
+                          className={`rm-ov-report-val ${lastRaceSummary.crashBill?.totalCost > 0 ? 'rm-text-red' : 'rm-text-green'} rm-u-tnum`}
+                          title={formatCurrency(lastRaceSummary.crashBill?.totalCost ?? 0)}
+                        >
+                          -{formatCompactCurrency(lastRaceSummary.crashBill?.totalCost ?? 0)}
+                        </strong>
+                      </div>
+                      {(lastRaceSummary.crashBill?.incidents?.length > 0 || lastRaceSummary.completedRd?.length > 0) && (
+                        <details className="rm-thq-details">
+                          <summary className="rm-thq-details-summary">
+                            Rincian (
+                            {(lastRaceSummary.crashBill?.incidents?.length ?? 0) +
+                              (lastRaceSummary.completedRd?.length ?? 0)}
+                            )
+                          </summary>
+                          <div className="rm-thq-details-body">
+                            {lastRaceSummary.crashBill?.incidents?.length > 0 && (
+                              <div className="rm-thq-crash-list">
+                                {lastRaceSummary.crashBill.incidents.map((inc) => (
+                                  <div key={inc.driverId}>
+                                    {inc.driverName}: {inc.reason} (-{formatCompactCurrency(inc.cost)})
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                            {lastRaceSummary.completedRd?.length > 0 && (
+                              <div className="rm-thq-rd-summary">
+                                <strong>Hasil R&amp;D:</strong>
+                                {lastRaceSummary.completedRd.map((r) => (
+                                  <div
+                                    key={r.id || `${r.department}_${r.nextStat}`}
+                                    className="rm-thq-stat-row rm-u-flex-wrap-xs"
+                                  >
+                                    <span>
+                                      {r.failedCorrelation
+                                        ? `${r.department} gagal korelasi (+0)`
+                                        : `${r.label || r.department}: +${r.actualGain} (${r.previousStat} → ${r.nextStat})`}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      className="rm-btn rm-btn-outline rm-btn-xs"
+                                      onClick={() => {
+                                        const res = downloadUpgradePoster({
+                                          team: activeTeam,
+                                          report: { ...r, completedAtRace: lastRaceSummary.round },
+                                          regulations,
+                                          season,
+                                        });
+                                        if (res.ok) {
+                                          setFeedback({
+                                            ok: true,
+                                            text: `Poster upgrade berhasil diunduh (${res.filename}).`,
+                                          });
+                                        }
+                                      }}
+                                    >
+                                      Poster .PNG
+                                    </button>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
                           </div>
-                        ))}
-                      </div>
-                    )}
-                    {lastRaceSummary.caughtGreyReport && (
-                      <div style={{ fontSize: '12px', color: 'var(--clr-status-red)', marginTop: '4px' }}>
-                        <strong>Razia FIA:</strong> {lastRaceSummary.caughtGreyReport.name} (-{formatCompactCurrency(lastRaceSummary.caughtGreyReport.fineAmount)})
-                      </div>
-                    )}
-                  </div>
-                )}
-              </section>
-            </div>
+                        </details>
+                      )}
+                      {lastRaceSummary.caughtGreyReport && (
+                        <div className="rm-thq-grey-alert">
+                          <strong>Razia FIA:</strong> {lastRaceSummary.caughtGreyReport.name} (-{formatCompactCurrency(lastRaceSummary.caughtGreyReport.fineAmount)})
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </section>
           </div>
 
           <CarSetupCard
@@ -824,127 +802,22 @@ export default function TeamHQPage({ weekendProps = null } = {}) {
             regulations={regulations}
             updateTeamCarSetup={updateTeamCarSetup}
             onFeedback={setFeedback}
+            collapsible
+            expanded={setupExpanded}
+            onToggleExpand={() => setSetupExpanded((v) => !v)}
           />
 
-          {/* Band 2: Governance & Team Operations (Always Balanced 2-Column) */}
-          <div className="rm-thq-band-secondary">
-            {/* Left: Integrity & Paddock Oversight */}
-            <section className="rm-card" aria-label="Integritas paddock">
-              <div className="rm-section-head">
-                <h2 className="rm-section-title">Integritas Paddock</h2>
-                <span className={`rm-tag ${suspicionTagClass}`}>{suspicionTier.label}</span>
-              </div>
-
-              <div className="rm-gov-meter-wrap" style={{ marginBottom: '10px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px' }}>
-                  <span style={{ color: 'var(--clr-text-secondary)' }}>Tingkat kecurigaan</span>
-                  <strong style={{ color: suspicionBarColor, fontFamily: 'var(--font-heading)', fontSize: '15px', fontVariantNumeric: 'tabular-nums' }}>
-                    {suspicion}%
-                  </strong>
-                </div>
-                <div className="rm-gov-meter-track">
-                  <div
-                    className="rm-gov-meter-fill"
-                    style={{ width: `${suspicion}%`, background: suspicionBarColor }}
-                  />
-                  <div className="rm-gov-meter-ticks">
-                    <span className="rm-gov-meter-tick" style={{ left: '30%' }} />
-                    <span className="rm-gov-meter-tick" style={{ left: '60%' }} />
-                    <span className="rm-gov-meter-tick" style={{ left: '85%' }} />
-                  </div>
-                </div>
-                <div className="rm-gov-meter-legend">
-                  <span>0% Bersih</span>
-                  <span>30% Rumor</span>
-                  <span>60% Etik</span>
-                  <span>85% Skandal</span>
-                </div>
-              </div>
-
-              <p className="rm-thq-empty-copy" style={{ marginBottom: '12px' }}>
-                {suspicionTier.description} Setiap balapan bersih menurunkan kecurigaan sebesar -5%.
-              </p>
-
-              {hadBiasedActionThisRace && (
-                <div className="rm-gov-notice rm-gov-notice--warning" style={{ marginBottom: '8px' }}>
-                  <Icon name="clock" size={14} className="rm-text-yellow" style={{ marginTop: '1px' }} />
-                  <span>Aksi bias tercatat pada seri ini. Decay -5% pasca-GP ditangguhkan.</span>
-                </div>
-              )}
-
-              {integrityMods.lobbyApprovalPenalty > 0 && (
-                <div className="rm-gov-notice rm-gov-notice--warning" style={{ marginBottom: '8px' }}>
-                  <Icon name="warning" size={14} className="rm-text-yellow" style={{ marginTop: '1px' }} />
-                  <span>
-                    Tier <strong>{suspicionTier.label}</strong>: biaya audit {integrityMods.auditCostMultiplier}x, peluang lobi -{Math.round(integrityMods.lobbyApprovalPenalty * 100)}%.
-                  </span>
-                </div>
-              )}
-
-              {(activeDesignEval.isGreyAreaActive || (activeTeam.activeGreyAreas || []).length > 0) && (
-                <div className="rm-gov-notice rm-gov-notice--danger" style={{ marginBottom: '8px' }}>
-                  <Icon name="alert-triangle" size={14} className="rm-text-red" style={{ marginTop: '1px' }} />
-                  <span>Komponen Grey Area aktif. Audit independen akan membongkarnya.</span>
-                </div>
-              )}
-
-              {suspicionLog.length > 0 && (
-                <div className="rm-gov-log" style={{ marginBottom: '12px' }}>
-                  <div className="rm-gov-log-head">Pemicu terbaru</div>
-                  {suspicionLog.map((entry) => (
-                    <div key={entry.id} className="rm-gov-log-row">
-                      <span className="rm-gov-log-round">R#{entry.round}</span>
-                      <span className="rm-gov-log-label">{entry.label}</span>
-                      <span className="rm-gov-log-delta">+{entry.delta}%</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              <div className="rm-thq-gov-actions">
-                <button
-                  type="button"
-                  className="rm-btn rm-btn-outline rm-thq-action-tile"
-                  onClick={handleAudit}
-                  disabled={
-                    suspicion <= 0 ||
-                    auditCooldownLeft > 0 ||
-                    (activeTeam.budget ?? 0) < dynamicAuditCost
-                  }
-                >
-                  <span className="rm-thq-action-title">Audit Independen</span>
-                  <span className="rm-thq-action-meta">
-                    {auditCooldownLeft > 0
-                      ? `Cooldown ${auditCooldownLeft} seri`
-                      : `-${AUDIT_SUSPICION_REDUCTION}% kecurigaan · ${formatCompactCurrency(dynamicAuditCost)}`}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  className="rm-btn rm-btn-danger rm-thq-action-tile"
-                  onClick={() => setBailoutConfirmOpen(true)}
-                  disabled={funds < BAILOUT_AMOUNT}
-                >
-                  <span className="rm-thq-action-title">Bailout FIA</span>
-                  <span className="rm-thq-action-meta">
-                    +{formatCompactCurrency(BAILOUT_AMOUNT)} kas · +{BAILOUT_SUSPICION_DELTA}% curiga
-                  </span>
-                </button>
-              </div>
-            </section>
-
-            {/* Right: Factory Upgrade (Privateer) OR Operations Snapshot (Factory) */}
-            {factoryEval ? (() => {
+          {/* Band 2: Team Status */}
+          {factoryEval ? (() => {
               const checkItems = [
                 {
                   ok: factoryEval.checks.budget,
-                  label: `Kas Tim ≥ ${formatCompactCurrency(factoryEval.cost)}`,
+                  label: `Kas ≥ ${formatCompactCurrency(factoryEval.cost)}`,
                   val: formatCompactCurrency(activeTeam.budget ?? 0),
                 },
                 {
                   ok: factoryEval.checks.avgPerf,
-                  label: `Rata-rata Mobil ≥ ${FACTORY_UPGRADE_MIN_AVG_PERF}`,
+                  label: `Mobil ≥ ${FACTORY_UPGRADE_MIN_AVG_PERF}`,
                   val: `${factoryEval.avgPerf}/100`,
                 },
                 {
@@ -960,15 +833,15 @@ export default function TeamHQPage({ weekendProps = null } = {}) {
               ];
               const metCount = checkItems.filter((item) => item.ok).length;
               return (
-                <section className="rm-card-featured rm-thq-factory-card" aria-label="Program pabrikan">
-                  <div className="rm-section-head">
-                    <h2 className="rm-section-title">Promosi ke Tim Pabrikan</h2>
+                <section className="rm-ov-panel rm-thq-factory-card" aria-label="Program pabrikan">
+                  <div className="rm-ov-panel-head">
+                    <h2 className="rm-ov-panel-title">Promosi ke Tim Pabrikan</h2>
                     <span className={`rm-tag ${factoryEval.eligible ? 'rm-tag-success' : 'rm-tag-warning'}`}>
                       {factoryEval.eligible ? 'Siap Promosi' : `${metCount}/4 Syarat`}
                     </span>
                   </div>
-                  <p className="rm-thq-empty-copy" style={{ marginBottom: '12px' }}>
-                    Bangun fasilitas in-house untuk membuka R&amp;D mesin &amp; paket Major, jual Customer Parts, +{formatCompactCurrency(factoryEval.valuationBonus)} valuasi, dan +8% dewan.
+                  <p className="rm-ov-pulse-note rm-u-mb-10">
+                    Buka R&amp;D mesin, jual Customer Parts &amp; +{formatCompactCurrency(factoryEval.valuationBonus)} valuasi.
                   </p>
                   <div
                     className="rm-thq-progress-segs"
@@ -981,17 +854,14 @@ export default function TeamHQPage({ weekendProps = null } = {}) {
                       />
                     ))}
                   </div>
-                  <div className="rm-thq-factory-checks">
+                  <div className="rm-ov-check-list rm-u-mb-12">
                     {checkItems.map((item) => (
-                      <div
-                        key={item.label}
-                        className={`rm-thq-check-cell ${item.ok ? 'is-met' : ''}`}
-                      >
-                        <span className="rm-thq-check-label">
+                      <div key={item.label} className="rm-ov-check-row">
+                        <span className="rm-ov-check-label">
                           {item.ok && <Icon name="check" size={12} className="rm-text-green" />}
                           <span>{item.label}</span>
                         </span>
-                        <strong className={item.ok ? 'rm-text-green' : 'rm-text-yellow'} style={{ fontVariantNumeric: 'tabular-nums' }}>
+                        <strong className={`${item.ok ? 'rm-text-green' : 'rm-text-yellow'} rm-u-tnum`}>
                           {item.val}
                         </strong>
                       </div>
@@ -999,9 +869,8 @@ export default function TeamHQPage({ weekendProps = null } = {}) {
                   </div>
                   <button
                     type="button"
-                    className="rm-btn rm-btn-primary"
+                    className="rm-btn rm-btn-primary rm-u-w-full rm-u-mt-auto"
                     disabled={!factoryEval.eligible}
-                    style={{ width: '100%', marginTop: 'auto' }}
                     onClick={() => {
                       const res = upgradePrivateerToFactory();
                       if (res?.ok) {
@@ -1023,85 +892,56 @@ export default function TeamHQPage({ weekendProps = null } = {}) {
                 </section>
               );
             })() : (
-              <section className="rm-card" aria-label="Ringkasan operasional tim">
-                <div className="rm-section-head">
-                  <h2 className="rm-section-title">Operasional Tim</h2>
+              <section className="rm-ov-panel" aria-label="Ringkasan markas tim">
+                <div className="rm-ov-panel-head">
+                  <h2 className="rm-ov-panel-title">Ringkasan Markas</h2>
                   <span className="rm-tag rm-tag-success">Tim Pabrikan</span>
                 </div>
-                <p className="rm-thq-empty-copy" style={{ marginBottom: '12px' }}>
-                  Status departemen aktif. Lompat langsung ke modul terkait untuk mengambil keputusan.
-                </p>
-                <div className="rm-thq-ops-list">
-                  <div className="rm-thq-ops-row">
-                    <div>
-                      <div className="rm-thq-ops-title">Laboratory (R&amp;D)</div>
-                      <div className="rm-thq-ops-meta">
-                        {rdQueue.length}/{rdAlloc.maxConcurrentSlots} proyek berjalan
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      className="rm-btn rm-btn-outline rm-btn-xs"
-                      onClick={() => setActiveTab('laboratory')}
-                    >
-                      Buka
-                    </button>
-                  </div>
-                  <div className="rm-thq-ops-row">
-                    <div>
-                      <div className="rm-thq-ops-title">Sponsor Aktif</div>
-                      <div className="rm-thq-ops-meta">
-                        {teamSponsorCount}/{MAX_ACTIVE_TEAM_SPONSORS} slot kontrak terisi
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      className="rm-btn rm-btn-outline rm-btn-xs"
-                      onClick={() => setContractsSubTab('sponsors')}
-                    >
-                      Buka
-                    </button>
-                  </div>
-                  <div className="rm-thq-ops-row">
-                    <div>
-                      <div className="rm-thq-ops-title">Academy</div>
-                      <div className="rm-thq-ops-meta">
-                        {(activeTeam.academy?.drivers || []).length}/{activeTeam.academy?.maxSlots || 3} pembalap muda
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      className="rm-btn rm-btn-outline rm-btn-xs"
-                      onClick={() => setActiveTab('academy')}
-                    >
-                      Buka
-                    </button>
-                  </div>
-                  <div className="rm-thq-ops-row">
-                    <div>
-                      <div className="rm-thq-ops-title">Politik &amp; Kepatuhan</div>
-                      <div className="rm-thq-ops-meta">
-                        {pressPending ? 'Tanggapan pers menunggu' : 'Status regulasi terpantau'}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      className="rm-btn rm-btn-outline rm-btn-xs"
-                      onClick={() => setActiveTab('politics')}
-                    >
-                      Buka
-                    </button>
-                  </div>
+                <div className="rm-ov-hq-strip">
+                  <button
+                    type="button"
+                    className="rm-ov-hq-stat"
+                    onClick={() => setActiveTab('finance')}
+                  >
+                    <span className="rm-ov-spec-label">Kas Tim</span>
+                    <span className="rm-ov-hq-val rm-text-green rm-u-tnum">
+                      {formatCompactCurrency(activeTeam.budget ?? 0)}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className="rm-ov-hq-stat"
+                    onClick={() => setContractsSubTab('sponsors')}
+                  >
+                    <span className="rm-ov-spec-label">Sponsor</span>
+                    <span className="rm-ov-hq-val rm-u-tnum">
+                      {teamSponsorCount}/{MAX_ACTIVE_TEAM_SPONSORS}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className="rm-ov-hq-stat"
+                    onClick={() => setActiveTab('academy')}
+                  >
+                    <span className="rm-ov-spec-label">Academy</span>
+                    <span className="rm-ov-hq-val rm-u-tnum">
+                      {(activeTeam.academy?.drivers || []).length}/{activeTeam.academy?.maxSlots || 3}
+                    </span>
+                  </button>
                 </div>
+                <p className="rm-ov-pulse-note">
+                  {pressPending
+                    ? 'Tanggapan konferensi pers menunggu di tab Politik.'
+                    : 'Seluruh departemen utama berjalan normal.'}
+                </p>
               </section>
             )}
-          </div>
         </div>
       )}
 
       {/* TAB 2: KONTRAK & SPONSOR (Gabungan Pembalap + Sponsor) */}
       {activeTab === 'contracts' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        <div className="rm-u-flex-col-lg">
           <div
             className="rm-thq-tabs"
             role="tablist"
@@ -1201,6 +1041,36 @@ export default function TeamHQPage({ weekendProps = null } = {}) {
           regulations={regulations}
           racesCompleted={racesCompleted}
           teamPrincipalState={teamPrincipalState}
+          pressPending={pressPending}
+          lastRaceSummary={lastRaceSummary}
+          onSubmitPress={handlePress}
+          boardProps={{
+            boardConfidence: boardPct,
+            boardTier,
+            boardTagClass,
+            boardBarColor,
+            lastBoardDelta: lastRaceSummary?.boardDelta ?? null,
+            factoryMinBoard: FACTORY_UPGRADE_MIN_BOARD,
+          }}
+          integrityProps={{
+            suspicion,
+            suspicionTier,
+            suspicionTagClass,
+            suspicionBarColor,
+            hadBiasedActionThisRace,
+            integrityMods,
+            isGreyAreaActive:
+              activeDesignEval.isGreyAreaActive ||
+              (activeTeam.activeGreyAreas || []).length > 0,
+            suspicionLog,
+            auditCooldownLeft,
+            dynamicAuditCost,
+            auditSuspicionReduction: AUDIT_SUSPICION_REDUCTION,
+            bailoutAmount: BAILOUT_AMOUNT,
+            funds,
+            onOrderAudit: handleAudit,
+            onOpenBailout: () => setBailoutConfirmOpen(true),
+          }}
           detuneCarDesignToLegal={detuneCarDesignToLegal}
           installGreyArea={installGreyArea}
           decommissionGreyArea={decommissionGreyArea}
@@ -1214,57 +1084,56 @@ export default function TeamHQPage({ weekendProps = null } = {}) {
         />
       )}
 
-      {/* TAB 3: KAS & MUTASI TIM */}
+      {/* TAB 6: FINANSIAL */}
       {activeTab === 'finance' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: '16px' }}>
-            <div className="rm-card-featured">
+        <div className="rm-u-flex-col-lg">
+          <div className="rm-sp-grid">
+            <div className="rm-card rm-hairline-panel">
               <div className="rm-section-head">
                 <h2 className="rm-section-title">KAS OPERASIONAL TIM</h2>
                 <span className="rm-tag rm-tag-success">{activeTeam.name}</span>
               </div>
-              <div className="rm-text-green" style={{ fontSize: '26px', fontWeight: 800, fontFamily: 'var(--font-heading)', fontFeatureSettings: "'tnum' 1" }}>
+              <div className="rm-text-green rm-u-stat-val-lg rm-u-tnum">
                 {formatCurrency(activeTeam.budget ?? 0)}
               </div>
-              <p style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', marginTop: '6px', marginBottom: 0 }}>
-                Dipakai untuk riset R&amp;D, audit independen, dan menanggung tagihan kerusakan DNF. Bertambah dari hadiah poin GP.
+              <p className="rm-thq-card-sub">
+                Dipakai untuk riset R&amp;D, audit independen, dan kerusakan DNF. Bertambah dari hadiah poin GP &amp; sponsor.
               </p>
             </div>
 
-            <div className="rm-card">
+            <div className="rm-card rm-hairline-panel">
               <div className="rm-section-head">
                 <h2 className="rm-section-title">KAS LIGA FIA (COMMISSIONER)</h2>
-                <span className="rm-tag rm-tag-info">Reputasi {reputation}%</span>
+                <span className="rm-tag rm-tag-info rm-u-tnum">Reputasi {reputation}%</span>
               </div>
-              <div className="rm-text-blue" style={{ fontSize: '26px', fontWeight: 800, fontFamily: 'var(--font-heading)', fontFeatureSettings: "'tnum' 1" }}>
+              <div className="rm-text-blue rm-u-stat-val-lg rm-u-tnum">
                 {formatCurrency(funds)}
               </div>
-              <p style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', marginTop: '6px', marginBottom: 0 }}>
-                Terpisah dari kas tim. Memindahkan dana FIA ke tim memicu kenaikan tajam Kecurigaan Konflik Kepentingan.
+              <p className="rm-thq-card-sub">
+                Terpisah dari kas tim. Memindahkan dana FIA ke tim menaikkan Kecurigaan Konflik Kepentingan.
               </p>
             </div>
           </div>
 
-          <div className="rm-card">
+          <div className="rm-card rm-hairline-panel">
             <div className="rm-section-head">
               <h2 className="rm-section-title">BUKU BESAR TRANSAKSI TIM</h2>
-              <span className="rm-tag rm-tag-info">{teamTransactions.length} Mutasi</span>
+              <span className="rm-tag rm-tag-info rm-u-tnum">{teamTransactions.length} Mutasi</span>
             </div>
             {teamTransactions.length === 0 ? (
-              <p style={{ fontSize: '13px', color: 'var(--clr-text-secondary)', margin: 0 }}>
+              <p className="rm-thq-empty-copy">
                 Belum ada mutasi transaksi operasional tim.
               </p>
             ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+              <div className="rm-u-flex-col-sm">
                 {teamTransactions.map((tx) => (
                   <div key={tx.id} className="rm-thq-tx-row">
                     <div>
-                      <strong style={{ color: 'var(--clr-heading)' }}>{tx.label}</strong>
-                      <span style={{ color: 'var(--clr-text-muted)', marginLeft: '8px' }}>Pekan #{tx.week}</span>
+                      <strong className="rm-u-heading">{tx.label}</strong>
+                      <span className="rm-u-text-meta"> · Pekan #{tx.week}</span>
                     </div>
                     <strong
-                      className={tx.type === 'income' ? 'rm-text-green' : 'rm-text-red'}
-                      style={{ fontFeatureSettings: "'tnum' 1" }}
+                      className={`${tx.type === 'income' ? 'rm-text-green' : 'rm-text-red'} rm-u-tnum`}
                     >
                       {tx.type === 'income' ? '+' : '-'}
                       {formatCurrency(tx.amount ?? 0)}
@@ -1276,21 +1145,6 @@ export default function TeamHQPage({ weekendProps = null } = {}) {
           </div>
         </div>
       )}
-
-      <PressConferencePopCard
-        isOpen={isPressPopCardOpen}
-        pressPending={pressPending}
-        lastRaceSummary={lastRaceSummary}
-        onSelectChoice={handlePress}
-        onClose={() => {
-          if (pressRoundKey) dismissedPressSessionKeys.add(pressRoundKey);
-          setPressDismissTick((n) => n + 1);
-        }}
-        onReopen={() => {
-          if (pressRoundKey) dismissedPressSessionKeys.delete(pressRoundKey);
-          setPressDismissTick((n) => n + 1);
-        }}
-      />
 
       <ConfirmModal
         isOpen={bailoutConfirmOpen}

@@ -922,9 +922,21 @@ export function mergePersistedState(persistedState, currentState) {
       )
     : rawTeams;
 
+  const mergedCharacteristics = {
+    ...(currentState.characteristics || {}),
+    ...(persistedState?.characteristics || {}),
+    driverSuperlicenseThreshold: 40,
+    minDriverAge: 18,
+  };
+  if (persistedState?.managedTeamId) {
+    mergedCharacteristics.carDisparity = 'Medium';
+    mergedCharacteristics.driverAggressionPenalty = 'Lenient (Hard Racing)';
+  }
+
   return {
     ...currentState,
     ...(persistedState || {}),
+    characteristics: mergedCharacteristics,
     teams: hydratedTeams,
     selectedCircuitId: mergedSelectedId,
     raceSetup: baseRaceSetup

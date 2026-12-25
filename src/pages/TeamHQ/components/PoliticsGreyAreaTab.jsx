@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import Icon from '../../../components/common/Icon.jsx';
 import TeamLogo from '../../../components/common/TeamLogo.jsx';
+import PressConferenceCard from './PressConferenceCard.jsx';
 import { formatCompactCurrency } from '../../../utils/formatters.js';
 import {
   RIVAL_PROTEST_COST,
@@ -59,6 +60,11 @@ export default function PoliticsGreyAreaTab({
   regulations,
   racesCompleted,
   teamPrincipalState,
+  pressPending = false,
+  lastRaceSummary = null,
+  onSubmitPress = null,
+  boardProps = null,
+  integrityProps = null,
   detuneCarDesignToLegal,
   installGreyArea,
   decommissionGreyArea,
@@ -208,12 +214,275 @@ export default function PoliticsGreyAreaTab({
     (lobbyBoostMode === 'extra_funds' ? LOBBY_BOOST_EXTRA_FUNDS : 0);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-      {/* R&D Design Compliance Monitor */}
-      <div className="rm-card-featured">
+    <div className="rm-u-flex-col-lg">
+      {/* 1. Konferensi Pers (Fallback saat dilewati / Skip Week) */}
+      {pressPending && lastRaceSummary && typeof onSubmitPress === 'function' && (
+        <PressConferenceCard
+          lastRaceSummary={lastRaceSummary}
+          onSelectChoice={onSubmitPress}
+          variant="workspace"
+        />
+      )}
+
+      {/* 2. Kepercayaan Dewan Tim (Penjelasan & Target) */}
+      {boardProps && (() => {
+        const tierRules =
+          activeTeam.tier === 'Factory'
+            ? [
+                { label: 'Finis terbaik P1–P3', delta: '+6%', pos: true },
+                { label: 'Finis terbaik P4–P6', delta: '+1%', pos: true },
+                { label: 'Di luar P6', delta: '-6%', pos: false },
+              ]
+            : activeTeam.tier === 'Midfield'
+            ? [
+                { label: 'Finis terbaik P1–P6', delta: '+6%', pos: true },
+                { label: 'Finis terbaik P7–P10', delta: '+3%', pos: true },
+                { label: 'Di luar P10', delta: '-3%', pos: false },
+              ]
+            : [
+                { label: 'Finis terbaik P1–P10', delta: '+7%', pos: true },
+                { label: 'Finis terbaik P11–P14', delta: '+2%', pos: true },
+                { label: 'Di luar P14', delta: '-1%', pos: false },
+              ];
+
+        const statusTiers = [
+          { key: 'full_backing', range: '70–100%', label: 'Dukungan Penuh' },
+          { key: 'monitored', range: '40–69%', label: 'Dalam Pantauan' },
+          { key: 'hot_seat', range: '20–39%', label: 'Kursi Panas (Ultimatum)' },
+          { key: 'crisis', range: '0–19%', label: 'Krisis Dewan Direksi' },
+        ];
+
+        const hasDelta = typeof boardProps.lastBoardDelta === 'number';
+        const deltaText = hasDelta
+          ? boardProps.lastBoardDelta > 0
+            ? `+${boardProps.lastBoardDelta}% GP terakhir`
+            : `${boardProps.lastBoardDelta}% GP terakhir`
+          : null;
+
+        return (
+          <section className="rm-card rm-work-panel" aria-label="Kepercayaan dewan tim">
+            <div className="rm-ov-panel-head">
+              <div className="rm-u-flex-row-sm-wrap">
+                <h2 className="rm-section-title">KEPERCAYAAN DEWAN TIM</h2>
+                <span className={`rm-tag ${boardProps.boardTagClass}`}>
+                  {boardProps.boardTier.label}
+                </span>
+                {hasDelta && (
+                  <span
+                    className={`rm-tag rm-u-tnum ${
+                      boardProps.lastBoardDelta > 0
+                        ? 'rm-tag-success'
+                        : boardProps.lastBoardDelta < 0
+                        ? 'rm-tag-danger'
+                        : 'rm-tag-info'
+                    }`}
+                  >
+                    {deltaText}
+                  </span>
+                )}
+              </div>
+              <strong
+                className="rm-thq-suspicion-val rm-u-tnum"
+                style={{ color: boardProps.boardBarColor }}
+              >
+                {boardProps.boardConfidence}%
+              </strong>
+            </div>
+
+            <div className="rm-gov-meter-track rm-ov-meter-slim rm-u-mb-8">
+              <div
+                className="rm-gov-meter-fill"
+                style={{
+                  width: `${boardProps.boardConfidence}%`,
+                  background: boardProps.boardBarColor,
+                }}
+              />
+              <div className="rm-gov-meter-ticks">
+                <span className="rm-gov-meter-tick" style={{ left: '20%' }} />
+                <span className="rm-gov-meter-tick" style={{ left: '40%' }} />
+                <span className="rm-gov-meter-tick" style={{ left: '70%' }} />
+              </div>
+            </div>
+
+            <p className="rm-pol-desc rm-u-mb-12">
+              <strong>Dewan Tim</strong> mengukur dukungan manajemen puncak terhadap kepemimpinan Anda sebagai Team Manager. Nilainya berubah setiap selesai GP berdasarkan target posisi finis tim, dan minimal <strong>{boardProps.factoryMinBoard}%</strong> menjadi salah satu syarat promosi dari <em>Privateer</em> ke <em>Factory</em>.
+            </p>
+
+            <div className="rm-pol-board-grid">
+              <div className="rm-pol-board-box">
+                <div className="rm-pol-board-subhead">
+                  Target Finis GP · Tier {activeTeam.tier}
+                </div>
+                <div className="rm-pol-board-list">
+                  {tierRules.map((rule) => (
+                    <div key={rule.label} className="rm-pol-board-row">
+                      <span>{rule.label}</span>
+                      <strong className={`rm-u-tnum ${rule.pos ? 'rm-text-green' : 'rm-text-red'}`}>
+                        {rule.delta}
+                      </strong>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="rm-pol-board-box">
+                <div className="rm-pol-board-subhead">
+                  Faktor Tambahan
+                </div>
+                <div className="rm-pol-board-list">
+                  <div className="rm-pol-board-row">
+                    <span>Pers: Komitmen Fair Play</span>
+                    <strong className="rm-text-green rm-u-tnum">+3%</strong>
+                  </div>
+                  <div className="rm-pol-board-row">
+                    <span>2× DNF dalam 1 GP</span>
+                    <strong className="rm-text-red rm-u-tnum">-5%</strong>
+                  </div>
+                  <div className="rm-pol-board-row">
+                    <span>Kas Tim &lt; $10M saat GP</span>
+                    <strong className="rm-text-red rm-u-tnum">-4%</strong>
+                  </div>
+                  <div className="rm-pol-board-row">
+                    <span>Kecurigaan Paddock ≥ 85%</span>
+                    <strong className="rm-text-red rm-u-tnum">-5%</strong>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="rm-pol-board-tiers">
+              {statusTiers.map((t) => {
+                const isActive = boardProps.boardTier.level === t.key;
+                return (
+                  <div
+                    key={t.key}
+                    className={`rm-pol-board-tier-row ${isActive ? 'is-active' : ''}`}
+                  >
+                    <span className="rm-pol-board-tier-range rm-u-tnum">{t.range}</span>
+                    <span className="rm-pol-board-tier-label">{t.label}</span>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        );
+      })()}
+
+      {/* 3. Integritas Paddock & Bailout FIA */}
+      {integrityProps && (
+        <section className="rm-card rm-work-panel" aria-label="Integritas paddock dan bailout FIA">
+          <div className="rm-ov-panel-head">
+            <div className="rm-u-flex-row-sm-wrap">
+              <h2 className="rm-section-title">INTEGRITAS PADDOCK &amp; BAILOUT FIA</h2>
+              <span className={`rm-tag ${integrityProps.suspicionTagClass}`}>
+                {integrityProps.suspicionTier.label}
+              </span>
+            </div>
+            <strong
+              className="rm-thq-suspicion-val"
+              style={{ color: integrityProps.suspicionBarColor }}
+            >
+              {integrityProps.suspicion}%
+            </strong>
+          </div>
+
+          <div className="rm-gov-meter-track rm-ov-meter-slim rm-u-mb-8">
+            <div
+              className="rm-gov-meter-fill"
+              style={{
+                width: `${integrityProps.suspicion}%`,
+                background: integrityProps.suspicionBarColor,
+              }}
+            />
+            <div className="rm-gov-meter-ticks">
+              <span className="rm-gov-meter-tick" style={{ left: '30%' }} />
+              <span className="rm-gov-meter-tick" style={{ left: '60%' }} />
+              <span className="rm-gov-meter-tick" style={{ left: '85%' }} />
+            </div>
+          </div>
+
+          <p className="rm-ov-pulse-note rm-u-mb-10">
+            {integrityProps.suspicionTier.description} Balapan bersih: -5%/seri.
+          </p>
+
+          {(integrityProps.hadBiasedActionThisRace ||
+            integrityProps.integrityMods.lobbyApprovalPenalty > 0 ||
+            integrityProps.isGreyAreaActive) && (
+            <div className="rm-ov-alerts-stack rm-u-mb-10">
+              {integrityProps.hadBiasedActionThisRace && (
+                <div className="rm-ov-notice-line rm-text-yellow">
+                  <Icon name="clock" size={13} />
+                  <span>Aksi bias tercatat — decay -5% ditangguhkan.</span>
+                </div>
+              )}
+              {integrityProps.integrityMods.lobbyApprovalPenalty > 0 && (
+                <div className="rm-ov-notice-line rm-text-yellow">
+                  <Icon name="warning" size={13} />
+                  <span>
+                    Audit {integrityProps.integrityMods.auditCostMultiplier}x · Lobi -
+                    {Math.round(integrityProps.integrityMods.lobbyApprovalPenalty * 100)}%.
+                  </span>
+                </div>
+              )}
+              {integrityProps.isGreyAreaActive && (
+                <div className="rm-ov-notice-line rm-text-red">
+                  <Icon name="alert-triangle" size={13} />
+                  <span>Grey Area aktif — audit akan membongkarnya.</span>
+                </div>
+              )}
+            </div>
+          )}
+
+          {integrityProps.suspicionLog.length > 0 && (
+            <details className="rm-thq-details rm-u-mb-10">
+              <summary className="rm-thq-details-summary">
+                Pemicu terbaru ({integrityProps.suspicionLog.length})
+              </summary>
+              <div className="rm-gov-log rm-thq-details-body">
+                {integrityProps.suspicionLog.map((entry) => (
+                  <div key={entry.id} className="rm-gov-log-row">
+                    <span className="rm-gov-log-round">R#{entry.round}</span>
+                    <span className="rm-gov-log-label">{entry.label}</span>
+                    <span className="rm-gov-log-delta">+{entry.delta}%</span>
+                  </div>
+                ))}
+              </div>
+            </details>
+          )}
+
+          <div className="rm-ov-inline-actions">
+            <button
+              type="button"
+              className="rm-btn rm-btn-outline rm-u-btn-sm rm-u-tnum"
+              onClick={integrityProps.onOrderAudit}
+              disabled={
+                integrityProps.suspicion <= 0 ||
+                integrityProps.auditCooldownLeft > 0 ||
+                (activeTeam.budget ?? 0) < integrityProps.dynamicAuditCost
+              }
+            >
+              {integrityProps.auditCooldownLeft > 0
+                ? `Audit (Cooldown ${integrityProps.auditCooldownLeft}s)`
+                : `Audit Independen (-${integrityProps.auditSuspicionReduction}% · ${formatCompactCurrency(integrityProps.dynamicAuditCost)})`}
+            </button>
+
+            <button
+              type="button"
+              className="rm-btn rm-btn-danger rm-u-btn-sm rm-u-tnum"
+              onClick={integrityProps.onOpenBailout}
+              disabled={integrityProps.funds < integrityProps.bailoutAmount}
+            >
+              Bailout FIA (+{formatCompactCurrency(integrityProps.bailoutAmount)})
+            </button>
+          </div>
+        </section>
+      )}
+
+      {/* 3. R&D Design Compliance Monitor */}
+      <div className="rm-card rm-work-panel">
         <div className="rm-section-head">
           <h2 className="rm-section-title">MONITOR KEPATUHAN DESAIN R&amp;D (GREY AREA FIA)</h2>
-          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+          <div className="rm-u-flex-row-sm-wrap rm-u-tnum">
             <span
               className={`rm-tag ${
                 complianceRating >= 75
@@ -234,88 +503,62 @@ export default function PoliticsGreyAreaTab({
           </div>
         </div>
 
-        <p style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', marginBottom: '12px', lineHeight: 1.5 }}>
+        <p className="rm-pol-desc">
           Zona <strong>Grey Area</strong> kini terintegrasi langsung ke sistem riset R&amp;D: mendorong desain sub-komponen melewati batas <strong>Allowance FIA</strong> memberikan dorongan performa ekstra, tetapi memicu risiko razia Scrutineering pasca-GP (denda &amp; <em>forced rollback</em> ke spek legal).
         </p>
 
         {violations.length === 0 ? (
-          <div
-            style={{
-              background: 'var(--clr-bg-elevated)',
-              border: '1px solid var(--clr-status-green)',
-              borderRadius: 'var(--rm-radius-sharp)',
-              padding: '14px',
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              flexWrap: 'wrap',
-              gap: '12px',
-            }}
-          >
+          <div className="rm-pol-legal-box">
             <div>
-              <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--clr-status-green)', marginBottom: '4px' }}>
+              <div className="rm-pol-legal-title">
                 100% Spek Legal FIA — Tidak Ada Komponen Over-Allowance
               </div>
-              <div style={{ fontSize: '12px', color: 'var(--clr-text-secondary)' }}>
+              <div className="rm-u-text-meta">
                 Seluruh sub-komponen Aero, Sasis, Mesin, dan Pendinginan berada dalam batas toleransi regulasi saat ini.
               </div>
             </div>
             {onOpenRdTab && (
               <button
                 type="button"
-                className="rm-btn rm-btn-outline"
+                className="rm-btn rm-btn-outline rm-u-btn-md rm-pol-nowrap"
                 onClick={onOpenRdTab}
-                style={{ padding: '7px 12px', fontSize: '12px', whiteSpace: 'nowrap' }}
               >
                 Buka Pengembangan R&amp;D
               </button>
             )}
           </div>
         ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 290px), 1fr))', gap: '10px' }}>
+          <div className="rm-u-flex-col-md">
+            <div className="rm-pol-grid-sm">
               {violations.map((v) => {
                 const canAffordOne = (activeTeam.budget ?? 0) >= RD_DETUNE_COST_PER_COMPONENT;
                 return (
-                  <div
-                    key={v.subId}
-                    style={{
-                      background: 'var(--clr-bg-elevated)',
-                      border: '1px solid var(--clr-status-red)',
-                      borderRadius: 'var(--rm-radius-sharp)',
-                      padding: '12px',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      justifyContent: 'space-between',
-                      gap: '10px',
-                    }}
-                  >
+                  <div key={v.subId} className="rm-pol-violation-card">
                     <div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
-                        <strong style={{ fontSize: '13px', color: 'var(--clr-heading)' }}>{v.label}</strong>
-                        <span className="rm-tag rm-tag-danger">
+                      <div className="rm-pol-row-head rm-u-mb-6">
+                        <strong className="rm-pol-card-title">{v.label}</strong>
+                        <span className="rm-tag rm-tag-danger rm-u-tnum">
                           {formatSubsystemDelta(v.subId, v.allowance, v.currentLevel)} Over-Allowance
                         </span>
                       </div>
-                      <div style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', marginBottom: '4px' }}>
+                      <div className="rm-pol-meta-line rm-u-tnum">
                         Spek Saat Ini:{' '}
-                        <strong style={{ color: 'var(--clr-heading)' }}>
+                        <strong className="rm-u-heading">
                           {formatSubsystemMetric(v.subId, v.currentLevel)}
                         </strong>{' '}
                         • Batas Legal FIA:{' '}
                         <strong>{formatSubsystemMetric(v.subId, v.allowance)}</strong>
                       </div>
-                      <div style={{ fontSize: '11px', color: 'var(--clr-status-yellow)' }}>
+                      <div className="rm-pol-loophole">
                         Celah: {v.loopholeLabel} (-{v.compliancePenalty} Kepatuhan Teknis)
                       </div>
                     </div>
 
                     <button
                       type="button"
-                      className="rm-btn rm-btn-outline"
+                      className={`rm-btn rm-btn-outline rm-u-w-full rm-u-btn-sm${canAffordOne ? '' : ' is-dim'}`}
                       disabled={!canAffordOne}
                       onClick={() => handleDetune(v.subId, v.label)}
-                      style={{ width: '100%', padding: '7px 10px', fontSize: '12px', opacity: canAffordOne ? 1 : 0.5 }}
                     >
                       Detune ke Legal ({formatCompactCurrency(RD_DETUNE_COST_PER_COMPONENT)})
                     </button>
@@ -327,15 +570,9 @@ export default function PoliticsGreyAreaTab({
             {violations.length > 1 && (
               <button
                 type="button"
-                className="rm-btn rm-btn-primary"
+                className={`rm-btn rm-btn-primary rm-u-w-full rm-u-btn-md${(activeTeam.budget ?? 0) >= fullDetuneCost ? '' : ' is-dim'}`}
                 disabled={(activeTeam.budget ?? 0) < fullDetuneCost}
                 onClick={() => handleDetune(null, 'Seluruh komponen')}
-                style={{
-                  width: '100%',
-                  padding: '9px 12px',
-                  fontSize: '12px',
-                  opacity: (activeTeam.budget ?? 0) >= fullDetuneCost ? 1 : 0.5,
-                }}
               >
                 Detune Semua ke Spek Legal FIA ({formatCompactCurrency(fullDetuneCost)})
               </button>
@@ -345,10 +582,10 @@ export default function PoliticsGreyAreaTab({
       </div>
 
       {/* Black-Ops Hardware (Grey Area R&D) */}
-      <div className="rm-card-featured">
+      <div className="rm-card rm-work-panel">
         <div className="rm-section-head">
           <h2 className="rm-section-title">BLACK-OPS HARDWARE (GREY AREA R&amp;D)</h2>
-          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+          <div className="rm-u-flex-row-sm-wrap rm-u-tnum">
             <span className="rm-tag rm-tag-info">
               Terpasang: {installedGaIds.length}/{GREY_AREA_HARDWARE_CATALOG.length}
             </span>
@@ -382,21 +619,12 @@ export default function PoliticsGreyAreaTab({
           </div>
         </div>
 
-        <p style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', marginBottom: '12px', lineHeight: 1.5 }}>
+        <p className="rm-pol-desc">
           Pasang komponen ilegal eksperimental untuk lonjakan performa ekstrem per fase balap, lengkap dengan risiko fisik nyata (<em>heavy crash</em>, kegagalan mesin, start Lap 1 berat, atau DSQ Parc Fermé). Sistem menggunakan <strong>3 Lapisan Deteksi</strong> (<em>Stealth / Rival Protest</em>, <em>Conditional Signature</em>, dan <em>Physical Check</em>) serta <strong>Sidang Post-Season Tribunal</strong>.
         </p>
 
         {teamTribunal && (
-          <div
-            style={{
-              background: 'rgba(239, 68, 68, 0.1)',
-              border: '1px solid var(--clr-status-red)',
-              borderRadius: 'var(--rm-radius-sharp)',
-              padding: '10px 12px',
-              marginBottom: '12px',
-              fontSize: '12px',
-            }}
-          >
+          <div className="rm-pol-tribunal-banner">
             <strong className="rm-text-red">Putusan Sidang Post-Season Musim {teamTribunal.season}:</strong>{' '}
             {teamTribunal.primaryPartName} — vonis <strong>{teamTribunal.verdict}</strong>
             {teamTribunal.fineAmount > 0 ? `, denda ${formatCompactCurrency(teamTribunal.fineAmount)}` : ''}
@@ -405,13 +633,12 @@ export default function PoliticsGreyAreaTab({
           </div>
         )}
 
-        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '12px' }}>
+        <div className="rm-u-flex-row-sm-wrap rm-u-mb-12">
           {GA_DEPT_FILTERS.map((df) => (
             <button
               key={df.id}
               type="button"
-              className={`rm-btn ${gaDeptFilter === df.id ? 'rm-btn-primary' : 'rm-btn-outline'}`}
-              style={{ padding: '5px 10px', fontSize: '11px' }}
+              className={`rm-btn ${gaDeptFilter === df.id ? 'rm-btn-primary' : 'rm-btn-outline'} rm-u-btn-xs`}
               onClick={() => setGaDeptFilter(df.id)}
             >
               {df.label}
@@ -419,7 +646,7 @@ export default function PoliticsGreyAreaTab({
           ))}
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))', gap: '12px' }}>
+        <div className="rm-pol-grid-lg">
           {filteredGaCatalog.map((part) => {
             const isInstalled = installedGaIds.includes(part.id);
             const isBanned = bannedGaIds.includes(part.id);
@@ -435,52 +662,38 @@ export default function PoliticsGreyAreaTab({
             const risk = part.riskModifiers || {};
             const deptLabel =
               GA_DEPT_FILTERS.find((d) => d.id === part.department)?.label || part.department;
+            const cardStateClass = isBanned
+              ? 'is-banned'
+              : isInstalled
+              ? isEngaged
+                ? 'is-engaged'
+                : 'is-installed'
+              : '';
 
             return (
-              <div
-                key={part.id}
-                style={{
-                  background: 'var(--clr-bg-elevated)',
-                  border: `1px solid ${
-                    isBanned
-                      ? 'var(--clr-status-red)'
-                      : isInstalled
-                      ? isEngaged
-                        ? 'var(--clr-status-yellow)'
-                        : 'var(--clr-status-blue)'
-                      : 'var(--clr-border-subtle)'
-                  }`,
-                  borderRadius: 'var(--rm-radius-sharp)',
-                  padding: '12px',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'space-between',
-                  gap: '10px',
-                }}
-              >
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '6px', flexWrap: 'wrap' }}>
+              <div key={part.id} className={`rm-pol-ga-card ${cardStateClass}`}>
+                <div className="rm-u-flex-col-sm">
+                  <div className="rm-pol-row-head rm-u-flex-wrap-xs">
                     <div>
-                      <strong style={{ fontSize: '13px', color: 'var(--clr-heading)' }}>{part.name}</strong>
-                      <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)' }}>
+                      <strong className="rm-pol-card-title">{part.name}</strong>
+                      <div className="rm-u-text-meta">
                         Dept: {deptLabel} • {part.toggleable ? 'Toggleable' : 'Mekanis Permanen'}
                       </div>
                     </div>
                     <span
                       className={`rm-tag ${GA_LAYER_BADGE_CLASS[part.detectionLayer] || 'rm-tag-info'}`}
                       title={layerMeta.desc}
-                      style={{ fontSize: '10px' }}
                     >
                       {layerMeta.shortLabel}
                     </span>
                   </div>
 
-                  <p style={{ fontSize: '11px', color: 'var(--clr-text-secondary)', lineHeight: 1.45, margin: 0 }}>
+                  <p className="rm-pol-ga-desc">
                     {part.description}
                   </p>
 
                   {/* Efek Performa */}
-                  <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap', fontSize: '10px' }}>
+                  <div className="rm-pol-tag-row rm-u-tnum">
                     {fx.slowCornerExitDelta < 0 && (
                       <span className="rm-tag rm-tag-success">Exit Pelan {fx.slowCornerExitDelta}s</span>
                     )}
@@ -502,7 +715,7 @@ export default function PoliticsGreyAreaTab({
                   </div>
 
                   {/* Risiko Fisik */}
-                  <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap', fontSize: '10px' }}>
+                  <div className="rm-pol-tag-row rm-u-tnum">
                     {risk.heavyCrashProbDelta > 0 && (
                       <span className="rm-tag rm-tag-danger">
                         Heavy Crash +{(risk.heavyCrashProbDelta * 100).toFixed(1)}%/lap
@@ -526,19 +739,15 @@ export default function PoliticsGreyAreaTab({
 
                   {/* Sinergi Lintas Departemen */}
                   {(part.synergyMitigations || []).length > 0 && (
-                    <div style={{ fontSize: '10px', color: 'var(--clr-text-muted)', display: 'flex', gap: '4px', flexWrap: 'wrap', alignItems: 'center' }}>
+                    <div className="rm-pol-synergy-row">
                       <span>Sinergi:</span>
                       {(mitInfo?.mitigations || part.synergyMitigations.map((m) => ({ ...m, active: false }))).map((m) => (
                         <span
                           key={m.source}
-                          className={`rm-tag ${m.active ? 'rm-tag-success' : ''}`}
-                          style={{
-                            fontSize: '9px',
-                            opacity: m.active ? 1 : 0.65,
-                            border: m.active ? undefined : '1px solid var(--clr-border-subtle)',
-                          }}
+                          className={`rm-tag rm-pol-synergy-tag ${m.active ? 'rm-tag-success is-active' : ''}`}
                         >
-                          {m.active ? '✓ ' : ''}{m.label} (-{Math.round(m.factor * 100)}%)
+                          {m.active && <Icon name="check" size={11} />}
+                          <span>{m.label} (-{Math.round(m.factor * 100)}%)</span>
                         </span>
                       ))}
                     </div>
@@ -546,22 +755,16 @@ export default function PoliticsGreyAreaTab({
                 </div>
 
                 {/* Tombol Aksi */}
-                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center', marginTop: '4px' }}>
+                <div className="rm-pol-ga-actions">
                   {isBanned ? (
-                    <span className="rm-tag rm-tag-danger" style={{ width: '100%', textAlign: 'center', padding: '6px' }}>
+                    <span className="rm-tag rm-tag-danger rm-u-w-full rm-pol-banned-tag">
                       DILARANG FIA (MUSIM INI)
                     </span>
                   ) : !isInstalled ? (
                     <button
                       type="button"
-                      className="rm-btn rm-btn-primary"
+                      className={`rm-btn rm-btn-primary rm-u-w-full rm-u-btn-sm${canAffordInstall ? '' : ' is-dim'}`}
                       disabled={!canAffordInstall || !installGreyArea}
-                      style={{
-                        width: '100%',
-                        padding: '7px 10px',
-                        fontSize: '11px',
-                        opacity: canAffordInstall ? 1 : 0.5,
-                      }}
                       onClick={() => {
                         const res = installGreyArea?.(part.id);
                         if (res?.ok) {
@@ -581,8 +784,7 @@ export default function PoliticsGreyAreaTab({
                       {part.toggleable && (
                         <button
                           type="button"
-                          className={`rm-btn ${isEngaged ? 'rm-btn-primary' : 'rm-btn-outline'}`}
-                          style={{ flex: 1, padding: '6px 8px', fontSize: '11px' }}
+                          className={`rm-btn ${isEngaged ? 'rm-btn-primary' : 'rm-btn-outline'} rm-u-flex-1 rm-u-btn-xs`}
                           onClick={() => {
                             const res = toggleGreyAreaForWeekend?.(part.id, !isEngaged);
                             if (res?.ok) {
@@ -600,16 +802,9 @@ export default function PoliticsGreyAreaTab({
                       )}
                       <button
                         type="button"
-                        className="rm-btn rm-btn-outline"
+                        className={`rm-btn rm-btn-outline rm-u-btn-xs ${part.toggleable ? 'rm-u-flex-1' : 'rm-u-w-full'}${canAffordStrip ? '' : ' is-dim'}`}
                         disabled={!canAffordStrip || !decommissionGreyArea}
                         title="Mencopot part memberi diskon 40% bobot bukti pada Sidang Post-Season."
-                        style={{
-                          flex: part.toggleable ? 1 : undefined,
-                          width: part.toggleable ? undefined : '100%',
-                          padding: '6px 8px',
-                          fontSize: '11px',
-                          opacity: canAffordStrip ? 1 : 0.5,
-                        }}
                         onClick={() => {
                           const res = decommissionGreyArea?.(part.id);
                           if (res?.ok) {
@@ -633,190 +828,21 @@ export default function PoliticsGreyAreaTab({
         </div>
       </div>
 
-      {/* Two-Column Politics: Rival Protest vs Regulation Lobby */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))', gap: '16px' }}>
-        {/* Rival Protest */}
-        <div className="rm-card">
-          <div className="rm-section-head">
-            <h3 className="rm-section-title">PROTES RESMI TIM RIVAL</h3>
-            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-              <span className="rm-tag rm-tag-purple">Modal Politik: {politicalCapital}/100</span>
-              <span className={`rm-tag ${protestCooldown > 0 ? 'rm-tag-warning' : 'rm-tag-info'}`}>
-                {protestCooldown > 0 ? `Cooldown ${protestCooldown} Seri` : `Biaya ${formatCompactCurrency(RIVAL_PROTEST_COST)}`}
-              </span>
-            </div>
-          </div>
-          <p style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', marginBottom: '12px', lineHeight: 1.5 }}>
-            Pilih rival dan sektor dugaan pelanggaran untuk disidang oleh Scrutineering FIA AI. Protes tanpa bukti kuat berisiko frivolous dan memicu protes balik rival.
-          </p>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-            <select
-              className="rm-input"
-              aria-label="Pilih tim rival untuk diprotes"
-              value={chosenRivalId}
-              onChange={(e) => setSelectedRivalId(e.target.value)}
-            >
-              {rivalTeams.map((rt) => (
-                <option key={rt.id} value={rt.id}>
-                  {rt.name} ({rt.tier})
-                </option>
-              ))}
-            </select>
-
-            {chosenRival && rivalIntel && (
-              <div className="rm-pol-dossier">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <TeamLogo teamId={chosenRival.id} teamName={chosenRival.name} color={chosenRival.color} size={24} />
-                    <span style={{ fontSize: '12px', color: 'var(--clr-text-secondary)' }}>
-                      Target: <strong style={{ color: 'var(--clr-heading)' }}>{chosenRival.name}</strong>
-                    </span>
-                  </div>
-                  <span
-                    className={`rm-tag ${
-                      rivalIntel.hostilityTier.tone === 'danger'
-                        ? 'rm-tag-danger'
-                        : rivalIntel.hostilityTier.tone === 'warning'
-                        ? 'rm-tag-warning'
-                        : 'rm-tag-info'
-                    }`}
-                  >
-                    Hostilitas {rivalIntel.hostility}/100 ({rivalIntel.hostilityTier.label})
-                  </span>
-                </div>
-
-                <div className="rm-pol-hostility-bar" title={`Ambang Protes Balik Rival: ${COUNTER_PROTEST_HOSTILITY_THRESHOLD}/100`}>
-                  <div
-                    style={{
-                      width: `${rivalIntel.hostility}%`,
-                      height: '100%',
-                      background:
-                        rivalIntel.hostility >= COUNTER_PROTEST_HOSTILITY_THRESHOLD
-                          ? 'var(--clr-status-red)'
-                          : rivalIntel.hostility >= 20
-                          ? 'var(--clr-status-yellow)'
-                          : 'var(--clr-status-blue)',
-                      transition: 'width 0.25s var(--ease-out)',
-                    }}
-                  />
-                  <span
-                    className="rm-gov-meter-tick"
-                    style={{ left: `${COUNTER_PROTEST_HOSTILITY_THRESHOLD}%` }}
-                  />
-                </div>
-
-                <div className="rm-pol-divider" />
-
-                <div>
-                  <div style={{ fontFamily: 'var(--font-heading)', fontSize: '10px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--clr-text-muted)', marginBottom: '4px' }}>
-                    Rumor Paddock
-                  </div>
-                  <div className="rm-pol-rumor-list">
-                    {rivalIntel.rumors.map((r) => (
-                      <div key={r} className="rm-pol-rumor-item">
-                        <span className="rm-pol-rumor-dot" />
-                        <span>{r}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {rivalIntel.hostility >= COUNTER_PROTEST_HOSTILITY_THRESHOLD && violations.length > 0 && (
-                  <div className="rm-gov-notice rm-gov-notice--danger">
-                    <Icon name="alert-triangle" size={14} className="rm-text-red" style={{ marginTop: '1px' }} />
-                    <span>
-                      Siaga Protes Balik: <strong>{chosenRival.name}</strong> berpeluang melaporkan Grey Area tim Anda pasca-GP!
-                    </span>
-                  </div>
-                )}
-
-                {rivalIntel.scouted ? (
-                  <div className="rm-gov-notice rm-gov-notice--info">
-                    <Icon name="scrutineering" size={14} className="rm-text-blue" style={{ marginTop: '1px' }} />
-                    <div>
-                      <div style={{ fontWeight: 700, color: 'var(--clr-heading)', marginBottom: '2px' }}>
-                        Intel Telemetri (Keyakinan: {rivalIntel.confidenceLabel})
-                      </div>
-                      <div style={{ color: 'var(--clr-text-secondary)' }}>{rivalIntel.telemetrySummary}</div>
-                    </div>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    className="rm-btn rm-btn-outline"
-                    disabled={(activeTeam.budget ?? 0) < TELEMETRY_SCOUT_COST}
-                    onClick={handleScoutTelemetry}
-                    style={{
-                      width: '100%',
-                      padding: '6px 10px',
-                      fontSize: '11px',
-                      opacity: (activeTeam.budget ?? 0) < TELEMETRY_SCOUT_COST ? 0.5 : 1,
-                    }}
-                  >
-                    <Icon name="search" size={13} />
-                    <span>Analisis Telemetri ({formatCompactCurrency(TELEMETRY_SCOUT_COST)})</span>
-                  </button>
-                )}
-              </div>
-            )}
-
-            <div>
-              <div style={{ fontFamily: 'var(--font-heading)', fontSize: '10px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--clr-text-muted)', marginBottom: '6px' }}>
-                Pilih Sektor Dugaan Pelanggaran
-              </div>
-              <div className="rm-pol-area-grid" role="group" aria-label="Pilih area fokus protes">
-                {PROTEST_FOCUS_AREAS.map((area) => {
-                  const isSelected = selectedFocusArea === area.id;
-                  const isSuspected =
-                    Boolean(rivalIntel?.scouted && rivalIntel?.suspectedArea === area.id);
-                  return (
-                    <button
-                      key={area.id}
-                      type="button"
-                      aria-pressed={isSelected}
-                      onClick={() => setSelectedFocusArea(area.id)}
-                      className={`rm-pol-area-btn ${isSelected ? 'active' : ''}`}
-                    >
-                      <span>{area.label}</span>
-                      {isSuspected && (
-                        <span className="rm-pol-area-badge">Terindikasi Telemetri</span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <button
-              type="button"
-              className="rm-btn rm-btn-primary"
-              disabled={!chosenRivalId || protestCooldown > 0 || (activeTeam.budget ?? 0) < RIVAL_PROTEST_COST}
-              onClick={handleProtestRival}
-              style={{
-                width: '100%',
-                opacity: !chosenRivalId || protestCooldown > 0 || (activeTeam.budget ?? 0) < RIVAL_PROTEST_COST ? 0.5 : 1,
-              }}
-            >
-              <Icon name="flag" size={14} />
-              <span>Ajukan Dossier Protes ({formatCompactCurrency(RIVAL_PROTEST_COST)})</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Regulation Protest / Lobbying */}
-        <div className="rm-card">
+      {/* 3 & 4. Two-Column Politics: Regulation Lobby then Rival Protest */}
+      <div className="rm-sp-grid">
+        {/* 3. Regulation Protest / Lobbying */}
+        <div className="rm-card rm-work-panel">
           <div className="rm-section-head">
             <h3 className="rm-section-title">PROTES &amp; LOBI REGULASI FIA</h3>
-            <span className={`rm-tag ${lobbyCooldown > 0 ? 'rm-tag-warning' : 'rm-tag-info'}`}>
+            <span className={`rm-tag ${lobbyCooldown > 0 ? 'rm-tag-warning' : 'rm-tag-info'} rm-u-tnum`}>
               {lobbyCooldown > 0 ? `Cooldown ${lobbyCooldown} Seri` : `Biaya ${formatCompactCurrency(totalLobbyCost)}`}
             </span>
           </div>
-          <p style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', marginBottom: '10px', lineHeight: 1.5 }}>
+          <p className="rm-pol-desc rm-u-mb-10">
             Pilih poin regulasi apa saja dan ajukan target perubahan untuk divoting oleh tim grid &amp; komite FIA. Semua poin dapat dipilih ulang sesuai strategi tim.
           </p>
 
-          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '10px' }}>
+          <div className="rm-u-flex-row-sm-wrap rm-u-mb-10">
             {LOBBY_REGULATION_CATEGORIES.map((cat) => (
               <button
                 key={cat.id}
@@ -825,17 +851,16 @@ export default function PoliticsGreyAreaTab({
                   setLobbyCategory(cat.id);
                   setSelectedTargetIndex(null);
                 }}
-                className={`rm-btn ${lobbyCategory === cat.id ? 'rm-btn-primary' : 'rm-btn-outline'}`}
-                style={{ padding: '4px 9px', fontSize: '11px' }}
+                className={`rm-btn ${lobbyCategory === cat.id ? 'rm-btn-primary' : 'rm-btn-outline'} rm-u-btn-xs`}
               >
                 {cat.label}
               </button>
             ))}
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '10px' }}>
+          <div className="rm-u-flex-col-md rm-u-mb-10">
             <div>
-              <div style={{ fontFamily: 'var(--font-heading)', fontSize: '10px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--clr-text-muted)', marginBottom: '4px' }}>
+              <div className="rm-pol-micro-label">
                 Poin Regulasi ({filteredLobbyFields.length} Opsi)
               </div>
               <select
@@ -856,7 +881,7 @@ export default function PoliticsGreyAreaTab({
             </div>
 
             <div>
-              <div style={{ fontFamily: 'var(--font-heading)', fontSize: '10px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--clr-text-muted)', marginBottom: '4px' }}>
+              <div className="rm-pol-micro-label">
                 Target Perubahan Usulan
               </div>
               <select
@@ -877,8 +902,8 @@ export default function PoliticsGreyAreaTab({
             </div>
           </div>
 
-          <div style={{ marginBottom: '10px' }}>
-            <div style={{ fontFamily: 'var(--font-heading)', fontSize: '10px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--clr-text-muted)', marginBottom: '6px' }}>
+          <div className="rm-u-mb-10">
+            <div className="rm-pol-micro-label rm-u-mb-6">
               Boost Lobi Tim Netral (Opsional)
             </div>
             <div className="rm-pol-boost-group" role="group" aria-label="Pilih mode boost lobi">
@@ -905,7 +930,7 @@ export default function PoliticsGreyAreaTab({
                   onClick={() => setLobbyBoostMode(opt.id)}
                   className={`rm-pol-boost-btn ${lobbyBoostMode === opt.id ? 'active' : ''}`}
                 >
-                  <span style={{ fontWeight: 700 }}>{opt.title}</span>
+                  <span className="rm-pol-boost-title">{opt.title}</span>
                   <span className="rm-pol-boost-sub">{opt.sub}</span>
                 </button>
               ))}
@@ -913,13 +938,13 @@ export default function PoliticsGreyAreaTab({
           </div>
 
           {pendingRegulationChanges.length > 0 && (
-            <div className="rm-gov-notice rm-gov-notice--info" style={{ marginBottom: '10px' }}>
-              <Icon name="calendar" size={14} className="rm-text-blue" style={{ marginTop: '1px' }} />
+            <div className="rm-gov-notice rm-gov-notice--info rm-u-mb-10">
+              <Icon name="calendar" size={14} className="rm-text-blue" />
               <div>
-                <strong style={{ color: 'var(--clr-heading)' }}>
+                <strong className="rm-u-heading">
                   Dijadwalkan Berlaku Musim Depan:
                 </strong>
-                <div style={{ color: 'var(--clr-text-secondary)', marginTop: '2px' }}>
+                <div className="rm-u-text-meta">
                   {pendingRegulationChanges
                     .map((item) => `${item.label} (Musim ${item.effectiveSeason})`)
                     .join(' • ')}
@@ -961,21 +986,20 @@ export default function PoliticsGreyAreaTab({
             const noPct = (forecast.noCount / totalVoters) * 100;
 
             return (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              <div className="rm-u-flex-col-md">
                 <div className={`rm-pol-topic-card ${!isEligible ? 'rm-pol-topic-card--locked' : ''}`}>
-                  <div style={{ flex: '1 1 220px', minWidth: 0 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', marginBottom: '3px' }}>
-                      <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--clr-heading)' }}>
+                  <div className="rm-pol-topic-body">
+                    <div className="rm-u-flex-row-sm-wrap rm-u-mb-6">
+                      <span className="rm-pol-topic-title">
                         {activeField.label}: {activeTargetOption.label}
                       </span>
                       <span
                         className={`rm-tag ${timingLabel === 'Musim Depan' ? 'rm-tag-purple' : 'rm-tag-info'}`}
-                        style={{ fontSize: '10px', padding: '1px 6px' }}
                       >
                         {timingLabel}
                       </span>
                     </div>
-                    <div style={{ fontSize: '11px', color: isEligible ? 'var(--clr-text-secondary)' : 'var(--clr-status-yellow)' }}>
+                    <div className={`rm-pol-topic-sub ${isEligible ? '' : 'rm-text-yellow'}`}>
                       {isEligible
                         ? `Saat ini: ${formatLobbyOptionValue(activeField.fieldKey, currentFieldVal)} -> Usulan: ${activeTargetOption.label}`
                         : forecast.preflight.reason}
@@ -987,7 +1011,7 @@ export default function PoliticsGreyAreaTab({
                           <div className="rm-pol-vote-seg--neutral" style={{ width: `${neutralPct}%` }} />
                           <div className="rm-pol-vote-seg--no" style={{ width: `${noPct}%` }} />
                         </div>
-                        <div className="rm-pol-vote-meta">
+                        <div className="rm-pol-vote-meta rm-u-tnum">
                           <span className="rm-text-green">Setuju {forecast.yesCount}</span>
                           <span className="rm-text-yellow">Netral {forecast.neutralCount}</span>
                           <span className="rm-text-red">Tolak {forecast.noCount}</span>
@@ -1001,10 +1025,9 @@ export default function PoliticsGreyAreaTab({
 
                 <button
                   type="button"
-                  className="rm-btn rm-btn-primary"
+                  className={`rm-btn rm-btn-primary rm-u-w-full${disabled ? ' is-dim' : ''}`}
                   disabled={disabled}
                   onClick={handleLobbyReg}
-                  style={{ width: '100%', opacity: disabled ? 0.5 : 1 }}
                 >
                   <Icon name="regulations" size={14} />
                   <span>Ajukan Voting Lobi ({formatCompactCurrency(totalLobbyCost)})</span>
@@ -1012,6 +1035,162 @@ export default function PoliticsGreyAreaTab({
               </div>
             );
           })()}
+        </div>
+
+        {/* 4. Rival Protest & Scouting */}
+        <div className="rm-card rm-work-panel">
+          <div className="rm-section-head">
+            <h3 className="rm-section-title">PROTES RESMI TIM RIVAL</h3>
+            <div className="rm-u-flex-row-sm-wrap rm-u-tnum">
+              <span className="rm-tag rm-tag-purple">Modal Politik: {politicalCapital}/100</span>
+              <span className={`rm-tag ${protestCooldown > 0 ? 'rm-tag-warning' : 'rm-tag-info'}`}>
+                {protestCooldown > 0 ? `Cooldown ${protestCooldown} Seri` : `Biaya ${formatCompactCurrency(RIVAL_PROTEST_COST)}`}
+              </span>
+            </div>
+          </div>
+          <p className="rm-pol-desc">
+            Pilih rival dan sektor dugaan pelanggaran untuk disidang oleh Scrutineering FIA AI. Protes tanpa bukti kuat berisiko frivolous dan memicu protes balik rival.
+          </p>
+
+          <div className="rm-u-flex-col-md">
+            <select
+              className="rm-input"
+              aria-label="Pilih tim rival untuk diprotes"
+              value={chosenRivalId}
+              onChange={(e) => setSelectedRivalId(e.target.value)}
+            >
+              {rivalTeams.map((rt) => (
+                <option key={rt.id} value={rt.id}>
+                  {rt.name} ({rt.tier})
+                </option>
+              ))}
+            </select>
+
+            {chosenRival && rivalIntel && (
+              <div className="rm-pol-dossier">
+                <div className="rm-u-flex-between rm-u-flex-wrap-sm">
+                  <div className="rm-u-flex-row-sm">
+                    <TeamLogo teamId={chosenRival.id} teamName={chosenRival.name} color={chosenRival.color} size={24} />
+                    <span className="rm-u-text-meta">
+                      Target: <strong className="rm-u-heading">{chosenRival.name}</strong>
+                    </span>
+                  </div>
+                  <span
+                    className={`rm-tag rm-u-tnum ${
+                      rivalIntel.hostilityTier.tone === 'danger'
+                        ? 'rm-tag-danger'
+                        : rivalIntel.hostilityTier.tone === 'warning'
+                        ? 'rm-tag-warning'
+                        : 'rm-tag-info'
+                    }`}
+                  >
+                    Hostilitas {rivalIntel.hostility}/100 ({rivalIntel.hostilityTier.label})
+                  </span>
+                </div>
+
+                <div className="rm-pol-hostility-bar" title={`Ambang Protes Balik Rival: ${COUNTER_PROTEST_HOSTILITY_THRESHOLD}/100`}>
+                  <div
+                    className={`rm-pol-hostility-fill ${
+                      rivalIntel.hostility >= COUNTER_PROTEST_HOSTILITY_THRESHOLD
+                        ? 'is-danger'
+                        : rivalIntel.hostility >= 20
+                        ? 'is-warn'
+                        : 'is-info'
+                    }`}
+                    style={{ width: `${rivalIntel.hostility}%` }}
+                  />
+                  <span
+                    className="rm-gov-meter-tick"
+                    style={{ left: `${COUNTER_PROTEST_HOSTILITY_THRESHOLD}%` }}
+                  />
+                </div>
+
+                <div className="rm-pol-divider" />
+
+                <div>
+                  <div className="rm-pol-micro-label">
+                    Rumor Paddock
+                  </div>
+                  <div className="rm-pol-rumor-list">
+                    {rivalIntel.rumors.map((r) => (
+                      <div key={r} className="rm-pol-rumor-item">
+                        <span className="rm-pol-rumor-dot" />
+                        <span>{r}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {rivalIntel.hostility >= COUNTER_PROTEST_HOSTILITY_THRESHOLD && violations.length > 0 && (
+                  <div className="rm-gov-notice rm-gov-notice--danger">
+                    <Icon name="alert-triangle" size={14} className="rm-text-red" />
+                    <span>
+                      Siaga Protes Balik: <strong>{chosenRival.name}</strong> berpeluang melaporkan Grey Area tim Anda pasca-GP!
+                    </span>
+                  </div>
+                )}
+
+                {rivalIntel.scouted ? (
+                  <div className="rm-gov-notice rm-gov-notice--info">
+                    <Icon name="scrutineering" size={14} className="rm-text-blue" />
+                    <div>
+                      <div className="rm-pol-intel-title">
+                        Intel Telemetri (Keyakinan: {rivalIntel.confidenceLabel})
+                      </div>
+                      <div className="rm-u-text-secondary">{rivalIntel.telemetrySummary}</div>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className={`rm-btn rm-btn-outline rm-u-w-full rm-u-btn-sm${(activeTeam.budget ?? 0) < TELEMETRY_SCOUT_COST ? ' is-dim' : ''}`}
+                    disabled={(activeTeam.budget ?? 0) < TELEMETRY_SCOUT_COST}
+                    onClick={handleScoutTelemetry}
+                  >
+                    <Icon name="search" size={13} />
+                    <span>Analisis Telemetri ({formatCompactCurrency(TELEMETRY_SCOUT_COST)})</span>
+                  </button>
+                )}
+              </div>
+            )}
+
+            <div>
+              <div className="rm-pol-micro-label rm-u-mb-6">
+                Pilih Sektor Dugaan Pelanggaran
+              </div>
+              <div className="rm-pol-area-grid" role="group" aria-label="Pilih area fokus protes">
+                {PROTEST_FOCUS_AREAS.map((area) => {
+                  const isSelected = selectedFocusArea === area.id;
+                  const isSuspected =
+                    Boolean(rivalIntel?.scouted && rivalIntel?.suspectedArea === area.id);
+                  return (
+                    <button
+                      key={area.id}
+                      type="button"
+                      aria-pressed={isSelected}
+                      onClick={() => setSelectedFocusArea(area.id)}
+                      className={`rm-pol-area-btn ${isSelected ? 'active' : ''}`}
+                    >
+                      <span>{area.label}</span>
+                      {isSuspected && (
+                        <span className="rm-pol-area-badge">Terindikasi Telemetri</span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              className={`rm-btn rm-btn-primary rm-u-w-full${!chosenRivalId || protestCooldown > 0 || (activeTeam.budget ?? 0) < RIVAL_PROTEST_COST ? ' is-dim' : ''}`}
+              disabled={!chosenRivalId || protestCooldown > 0 || (activeTeam.budget ?? 0) < RIVAL_PROTEST_COST}
+              onClick={handleProtestRival}
+            >
+              <Icon name="flag" size={14} />
+              <span>Ajukan Dossier Protes ({formatCompactCurrency(RIVAL_PROTEST_COST)})</span>
+            </button>
+          </div>
         </div>
       </div>
     </div>

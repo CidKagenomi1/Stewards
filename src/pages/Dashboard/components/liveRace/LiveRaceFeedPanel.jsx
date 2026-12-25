@@ -109,7 +109,7 @@ export default function LiveRaceFeedPanel({
   );
 
   return (
-    <div className="rm-card rm-live-feed-card">
+    <div className="rm-work-panel rm-live-feed-card">
       <div className="rm-right-tabs" role="tablist" aria-label="Panel log race control">
         <button
           type="button"

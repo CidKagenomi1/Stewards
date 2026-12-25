@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import AeroAngleVisualizer from './AeroAngleVisualizer.jsx';
 import {
   DEFAULT_CAR_SETUP,
@@ -75,7 +75,23 @@ export default function CarSetupCard({
   regulations,
   updateTeamCarSetup,
   onFeedback,
+  collapsible = false,
+  expanded,
+  onToggleExpand,
 }) {
+  const [internalExpanded, setInternalExpanded] = useState(!collapsible);
+  const isExpanded = !collapsible
+    ? true
+    : typeof expanded === 'boolean'
+    ? expanded
+    : internalExpanded;
+  const handleToggleExpand = () => {
+    if (typeof onToggleExpand === 'function') {
+      onToggleExpand();
+    } else {
+      setInternalExpanded((v) => !v);
+    }
+  };
   const setup = normalizeCarSetup(activeTeam?.carSetup);
   const design = ensureTeamCarDesign(activeTeam);
   const designEval = evaluateCarDesign(design, regulations);
@@ -125,44 +141,92 @@ export default function CarSetupCard({
   const overtakePct = Math.round(match.overtakeBonus * 100);
   const ersEnabled = isErsAllowedByRegulations(regulations);
 
-  return (
-    <div className="rm-card">
-      <div className="rm-section-head">
-        <div>
-          <h2 className="rm-section-title">SETUP MOBIL</h2>
-          <div style={{ fontSize: '11px', color: 'var(--clr-text-secondary)', marginTop: '2px' }}>
+  if (collapsible && !isExpanded) {
+    return (
+      <div id="rm-car-setup" className="rm-card rm-hairline-panel rm-setup-compact-bar">
+        <div className="rm-setup-compact-info">
+          <div className="rm-setup-compact-title-row">
+            <h2 className="rm-section-title">SETUP MOBIL</h2>
+            <span className="rm-tag rm-tag-info rm-u-tnum">
+              Efektif {match.effectiveRating}
+            </span>
+            <span className={`rm-tag ${tierClass} rm-u-tnum`}>
+              {match.matchTier.label} ({deltaSign}{match.effectiveCarScoreDelta})
+            </span>
+          </div>
+          <div className="rm-setup-subtitle">
             {match.circuitName} • {match.profile.label}
           </div>
         </div>
-        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+        <div className="rm-setup-compact-actions">
+          <button
+            type="button"
+            className="rm-btn rm-btn-outline rm-u-btn-sm"
+            onClick={handleAutoSetup}
+          >
+            Rekomendasi Insinyur
+          </button>
+          <button
+            type="button"
+            className="rm-btn rm-btn-ghost rm-u-btn-sm"
+            onClick={handleToggleExpand}
+            aria-expanded="false"
+          >
+            Atur Setup
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div id="rm-car-setup" className="rm-card rm-hairline-panel">
+      <div className="rm-section-head">
+        <div>
+          <h2 className="rm-section-title">SETUP MOBIL</h2>
+          <div className="rm-setup-subtitle">
+            {match.circuitName} • {match.profile.label}
+          </div>
+        </div>
+        <div className="rm-u-flex-row-sm-wrap">
           <span className="rm-tag rm-tag-info">Instan Tanpa R&amp;D</span>
           <span className={`rm-tag ${tierClass}`}>
             {match.matchTier.label} ({deltaSign}{match.effectiveCarScoreDelta})
           </span>
+          {collapsible && (
+            <button
+              type="button"
+              className="rm-btn rm-btn-ghost rm-u-btn-xs"
+              onClick={handleToggleExpand}
+              aria-expanded="true"
+            >
+              Ringkas
+            </button>
+          )}
         </div>
       </div>
 
       {/* Summary Banner: Base AVG + Track Match = Effective Rating */}
       <div className="rm-setup-summary">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-          <span style={{ fontSize: '12px', color: 'var(--clr-text-secondary)' }}>
-            AVG Mobil <strong style={{ color: 'var(--clr-heading)' }}>{match.baseAvgRating}</strong> • Track Match{' '}
+        <div className="rm-u-flex-between rm-u-flex-wrap-sm">
+          <span className="rm-u-text-meta rm-u-text-secondary">
+            AVG Mobil <strong className="rm-u-heading">{match.baseAvgRating}</strong> • Track Match{' '}
             <strong className={match.effectiveCarScoreDelta >= 0 ? 'rm-text-green' : 'rm-text-yellow'}>
               {deltaSign}{match.effectiveCarScoreDelta}
             </strong>
           </span>
-          <span className="rm-tag rm-tag-purple" style={{ fontSize: '12px', fontFeatureSettings: "'tnum' 1" }}>
+          <span className="rm-tag rm-tag-purple rm-u-tnum">
             Rating Efektif: {match.effectiveRating}
           </span>
         </div>
 
         {match.archetype && (
-          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
-            <span className="rm-tag rm-tag-info" style={{ fontSize: '10px' }}>
+          <div className="rm-u-flex-row-sm-wrap">
+            <span className="rm-tag rm-tag-info">
               Arketipe: {match.archetype}
             </span>
             {(match.activeSynergies || []).map((syn) => (
-              <span key={syn.id} className="rm-tag rm-tag-success" style={{ fontSize: '10px' }}>
+              <span key={syn.id} className="rm-tag rm-tag-success">
                 Sinergi: {syn.label}
               </span>
             ))}
@@ -170,7 +234,7 @@ export default function CarSetupCard({
         )}
 
         {match.highlights.length > 0 && (
-          <div style={{ fontSize: '11px', color: 'var(--clr-text-secondary)', lineHeight: 1.45 }}>
+          <div className="rm-setup-highlights">
             {match.highlights.map((txt, idx) => (
               <div key={idx}>• {txt}</div>
             ))}
@@ -257,19 +321,18 @@ export default function CarSetupCard({
           </div>
 
           {/* Start ECU & Energy Mapping Selectors */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: '10px' }}>
-            <div style={{ background: 'var(--clr-bg-elevated)', border: '1px solid var(--clr-border-subtle)', borderRadius: 'var(--rm-radius-sharp)', padding: '8px 10px' }}>
-              <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--clr-heading)', marginBottom: '6px' }}>
+          <div className="rm-setup-mapping-grid">
+            <div className="rm-setup-mapping-box">
+              <div className="rm-setup-mapping-title">
                 Start Engine Mapping
               </div>
-              <div style={{ display: 'flex', gap: '6px' }}>
+              <div className="rm-u-flex-row-sm">
                 {START_ENGINE_OPTIONS.map((opt) => (
                   <button
                     key={opt.id}
                     type="button"
-                    className={`rm-btn ${setup.startEngineMode === opt.id ? 'rm-btn-primary' : 'rm-btn-outline'}`}
+                    className={`rm-btn ${setup.startEngineMode === opt.id ? 'rm-btn-primary' : 'rm-btn-outline'} rm-u-flex-1 rm-u-btn-xs`}
                     onClick={() => handlePatch({ startEngineMode: opt.id })}
-                    style={{ flex: 1, padding: '5px 8px', fontSize: '11px' }}
                   >
                     {opt.label}
                   </button>
@@ -277,29 +340,23 @@ export default function CarSetupCard({
               </div>
             </div>
 
-            <div style={{ background: 'var(--clr-bg-elevated)', border: '1px solid var(--clr-border-subtle)', borderRadius: 'var(--rm-radius-sharp)', padding: '8px 10px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--clr-heading)' }}>
+            <div className="rm-setup-mapping-box">
+              <div className="rm-u-flex-between rm-setup-mapping-head">
+                <span className="rm-setup-mapping-title">
                   Start Energy Mapping (ERS)
                 </span>
                 {!ersEnabled && (
-                  <span style={{ fontSize: '10px', color: 'var(--clr-text-muted)' }}>Nonaktif (Pure ICE)</span>
+                  <span className="rm-u-text-sub-muted">Nonaktif (Pure ICE)</span>
                 )}
               </div>
-              <div style={{ display: 'flex', gap: '6px' }}>
+              <div className="rm-u-flex-row-sm">
                 {START_ENERGY_OPTIONS.map((opt) => (
                   <button
                     key={opt.id}
                     type="button"
                     disabled={!ersEnabled}
-                    className={`rm-btn ${setup.startEnergyMode === opt.id ? 'rm-btn-primary' : 'rm-btn-outline'}`}
+                    className={`rm-btn ${setup.startEnergyMode === opt.id ? 'rm-btn-primary' : 'rm-btn-outline'} rm-u-flex-1 rm-u-btn-xs${ersEnabled ? '' : ' is-dim'}`}
                     onClick={() => handlePatch({ startEnergyMode: opt.id })}
-                    style={{
-                      flex: 1,
-                      padding: '5px 8px',
-                      fontSize: '11px',
-                      opacity: ersEnabled ? 1 : 0.45,
-                    }}
                   >
                     {opt.label}
                   </button>

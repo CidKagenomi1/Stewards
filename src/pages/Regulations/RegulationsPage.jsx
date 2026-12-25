@@ -116,7 +116,7 @@ export default function RegulationsPage() {
 
   const hasControversialDraft = telemetry.controversialFlags.length > 0;
   const ratifyBlockedReason = isTpControlMode
-    ? 'Buku regulasi terkunci oleh FIA selama Mode Team Principal.'
+    ? 'Buku regulasi terkunci oleh FIA selama Mode Team Manager.'
     : isTpControlMode && hasControversialDraft
       ? 'FIA bermain aman saat memegang kendali: aturan kontroversial tidak dapat disahkan.'
       : '';
@@ -163,7 +163,7 @@ export default function RegulationsPage() {
       {/* Header + Mode Switcher */}
       <div className="rm-page-header">
         <div>
-          <div className="rm-page-eyebrow">Race Control · Regulasi</div>
+          <div className="rm-page-eyebrow">Race Manager · Regulasi</div>
           <h1 className="rm-page-title">
             <Icon name="book" size={22} className="rm-text-red" />
             <span>BUKU KETETAPAN REGULASI &amp; BLUEPRINT MOBIL</span>
@@ -215,7 +215,7 @@ export default function RegulationsPage() {
         >
           <Icon name="shield" size={16} className="rm-text-blue" />
           <span>
-            <strong>Buku Regulasi Terkunci (Mode Team Principal):</strong> Seluruh regulasi teknis &amp; finansial dikendalikan penuh oleh FIA (hanya-baca). Untuk mengusulkan perubahan aturan, gunakan fitur <strong>Lobi Regulasi</strong> di Team HQ.
+            <strong>Buku Regulasi Terkunci (Mode Team Manager):</strong> Seluruh regulasi teknis &amp; finansial dikendalikan penuh oleh FIA (hanya-baca). Untuk mengusulkan perubahan aturan, gunakan fitur <strong>Lobi Regulasi</strong> di Team HQ.
           </span>
         </div>
       )}
@@ -271,7 +271,7 @@ export default function RegulationsPage() {
               }}
               title={
                 isTpControlMode
-                  ? 'Dinonaktifkan saat FIA bermain aman di Mode Team Principal'
+                  ? 'Dinonaktifkan saat FIA bermain aman di Mode Team Manager'
                   : 'Acak parameter teknis & kontroversial secara otomatis'
               }
             >

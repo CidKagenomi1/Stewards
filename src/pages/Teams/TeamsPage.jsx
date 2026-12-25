@@ -195,7 +195,7 @@ export default function TeamsPage() {
       {/* Header */}
       <div className="rm-page-header">
         <div>
-          <div className="rm-page-eyebrow">Race Control · Grid &amp; Bursa</div>
+          <div className="rm-page-eyebrow">Race Manager · Grid &amp; Bursa</div>
           <h1 className="rm-page-title">
             <Icon name="teams" size={22} className="rm-text-red" />
             <span>GRID TIM BALAP &amp; BURSA FRANCHISE</span>
@@ -226,7 +226,7 @@ export default function TeamsPage() {
       </div>
 
       {/* Top-Level Page View Tabs */}
-      <div className="rm-tabs-bar" role="tablist" aria-label="Tampilan halaman tim dan bursa pembalap" style={{ marginBottom: '16px' }}>
+      <div className="rm-tabs-bar rm-u-mb-16" role="tablist" aria-label="Tampilan halaman tim dan bursa pembalap">
         <button
           type="button"
           role="tab"
@@ -265,7 +265,7 @@ export default function TeamsPage() {
             <h2 className="rm-section-title">BURSA PEMBALAP BEBAS KONTRAK (FREE AGENTS)</h2>
             <span className="rm-tag rm-tag-info">{freeAgents.length} Pembalap Siap Direkrut</span>
           </div>
-          <p className="rm-page-desc" style={{ marginBottom: '14px' }}>
+          <p className="rm-page-desc rm-u-mb-14">
             Para pembalap di bawah ini tidak terikat kontrak dan otomatis dibidik tim saat pergantian musim (<em>Silly Season</em>) atau saat tim baru dari bursa diaktifkan ke grid.
           </p>
           {freeAgents.length === 0 ? (
@@ -301,7 +301,7 @@ export default function TeamsPage() {
                       </div>
                     </div>
                     <div style={{ textAlign: 'right' }}>
-                      <div style={{ fontSize: '10px', color: 'var(--clr-text-muted)', textTransform: 'uppercase' }}>Rating</div>
+                      <div className="rm-u-text-meta-caps">Rating</div>
                       <div className="rm-text-yellow" style={{ fontSize: '18px', fontWeight: 800, fontFamily: 'var(--font-heading)' }}>
                         {drv.skill}
                       </div>
@@ -319,7 +319,7 @@ export default function TeamsPage() {
             <h2 className="rm-section-title">RIWAYAT SILLY SEASON &amp; TRANSFER PEMBALAP</h2>
             <span className="rm-tag rm-tag-purple">{transferHistory.length} Pergerakan Kontrak</span>
           </div>
-          <p className="rm-page-desc" style={{ marginBottom: '14px' }}>
+          <p className="rm-page-desc rm-u-mb-14">
             Setiap akhir musim, kontrak pembalap berjalan otomatis — tim yang mengalami <strong>Perang Saudara</strong>, kontrak habis, atau performa buruk akan memicu perombakan kursi secara mandiri.
           </p>
           {transferHistory.length === 0 ? (
@@ -327,7 +327,7 @@ export default function TeamsPage() {
               Belum ada transfer antar musim tercatat. Selesaikan 1 musim kejuaraan (atau tukar tim bursa ke grid) untuk menyaksikan drama Silly Season!
             </div>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            <div className="rm-u-flex-col-md">
               {transferHistory.map((tr) => (
                 <div
                   key={tr.id}
@@ -345,7 +345,7 @@ export default function TeamsPage() {
                   }}
                 >
                   <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    <div className="rm-u-flex-row">
                       <span className="rm-tag rm-tag-info">Musim {tr.season}</span>
                       <span
                         className={`rm-tag ${
@@ -359,7 +359,7 @@ export default function TeamsPage() {
                         {tr.reason}
                       </span>
                       <strong style={{ fontSize: '13px', color: 'var(--clr-heading)' }}>{tr.driverName}</strong>
-                      <span style={{ fontSize: '12px', color: 'var(--clr-text-secondary)' }}>
+                      <span className="rm-u-text-sub">
                         ({tr.fromTeamName} → <strong>{tr.toTeamName}</strong>)
                       </span>
                     </div>
@@ -401,7 +401,7 @@ export default function TeamsPage() {
             ))}
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          <div className="rm-u-flex-col-lg">
             {filteredTeams.map(team => {
               const isSelected = activeTeam?.id === team.id;
               const teamTier = team.tier || (team.drivers.length > 1 ? 'Factory' : 'Privateer');
@@ -423,19 +423,19 @@ export default function TeamsPage() {
                   <div className="rm-team-market-left">
                     <TeamLogo teamId={team.id} teamName={team.name} color={team.color} size={38} />
                     <div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                      <div className="rm-u-flex-row">
                         <span style={{ fontWeight: 700, fontSize: '15px', color: 'var(--clr-heading)' }}>{team.name}</span>
                         <span className={`rm-tag ${teamTier === 'Factory' ? 'rm-tag-info' : 'rm-tag-purple'}`} style={{ fontSize: '9px' }}>
                           {teamTier === 'Factory' ? 'PABRIKAN' : 'PRIVATEER'}
                         </span>
                         {team.isOwnedByPlayer && (
-                          <span className="rm-tag rm-tag-warning" style={{ fontSize: '9px' }}>MILIK ASOSIASI</span>
+                          <span className="rm-tag rm-tag-warning rm-u-micro-text">MILIK ASOSIASI</span>
                         )}
                         {team.bannedFromGrid && (
-                          <span className="rm-tag rm-tag-danger" style={{ fontSize: '9px' }}>DI-BAN</span>
+                          <span className="rm-tag rm-tag-danger rm-u-micro-text">DI-BAN</span>
                         )}
                         {!team.licenseActive && !team.bannedFromGrid && (
-                          <span className="rm-tag rm-tag-warning" style={{ fontSize: '9px' }}>DI BURSA / CADANGAN</span>
+                          <span className="rm-tag rm-tag-warning rm-u-micro-text">DI BURSA / CADANGAN</span>
                         )}
                       </div>
                       <div style={{ fontSize: '11px', color: 'var(--clr-text-secondary)', marginTop: '2px' }}>
@@ -445,7 +445,7 @@ export default function TeamsPage() {
                   </div>
 
                   <div className="rm-team-market-right">
-                    <div style={{ fontSize: '10px', color: 'var(--clr-text-muted)', textTransform: 'uppercase' }}>Valuasi Waralaba</div>
+                    <div className="rm-u-text-meta-caps">Valuasi Waralaba</div>
                     <div className="rm-text-green" style={{ fontSize: '16px', fontWeight: 700, fontFamily: 'var(--font-heading)', fontFeatureSettings: "'tnum' 1" }}>
                       ${(team.valuation / 1_000_000).toFixed(0)}M
                     </div>
@@ -492,21 +492,21 @@ export default function TeamsPage() {
                           fontWeight: 700,
                         }}
                       />
-                      <button type="button" className="rm-btn rm-btn-primary" onClick={commitRename} style={{ padding: '8px 12px', fontSize: '12px' }}>
+                      <button type="button" className="rm-btn rm-btn-primary rm-u-btn-md" onClick={commitRename}>
                         Simpan
                       </button>
-                      <button type="button" className="rm-btn rm-btn-outline" onClick={() => setIsEditingName(false)} style={{ padding: '8px 12px', fontSize: '12px' }}>
+                      <button type="button" className="rm-btn rm-btn-outline rm-u-btn-md" onClick={() => setIsEditingName(false)}>
                         Batal
                       </button>
                     </div>
                   ) : (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    <div className="rm-u-flex-row">
                       <h2 style={{ fontSize: '18px', fontWeight: 700, color: 'var(--clr-heading)' }}>{activeTeam.name}</h2>
                       <button
                         type="button"
-                        className="rm-btn rm-btn-outline"
+                        className="rm-btn rm-btn-outline rm-u-btn-xs"
                         onClick={startEditingName}
-                        style={{ padding: '3px 8px', fontSize: '10px' }}
+                       
                         title="Ubah nama tim ini"
                       >
                         <Icon name="settings" size={11} />
@@ -523,26 +523,26 @@ export default function TeamsPage() {
             </div>
 
             {/* Metrik Performa */}
-            <div style={{ marginBottom: '16px' }}>
+            <div className="rm-u-mb-16">
               <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)', textTransform: 'uppercase', marginBottom: '8px', fontWeight: 700 }}>
                 Indeks Performa Teknis
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px' }}>
-                <div style={{ background: 'var(--clr-bg-elevated)', padding: '8px 10px', borderRadius: 'var(--rm-radius-sharp)' }}>
-                  <div style={{ fontSize: '11px', color: 'var(--clr-text-secondary)' }}>Mesin</div>
-                  <div className="rm-text-yellow" style={{ fontSize: '15px', fontWeight: 700, fontFeatureSettings: "'tnum' 1" }}>{activeTeam.performance.engine} / 100</div>
+                <div className="rm-u-micro-tile">
+                  <div className="rm-u-text-sub">Mesin</div>
+                  <div className="rm-text-yellow rm-u-stat-val-sm">{activeTeam.performance.engine} / 100</div>
                 </div>
-                <div style={{ background: 'var(--clr-bg-elevated)', padding: '8px 10px', borderRadius: 'var(--rm-radius-sharp)' }}>
-                  <div style={{ fontSize: '11px', color: 'var(--clr-text-secondary)' }}>Aerodinamika</div>
-                  <div className="rm-text-blue" style={{ fontSize: '15px', fontWeight: 700, fontFeatureSettings: "'tnum' 1" }}>{activeTeam.performance.aero} / 100</div>
+                <div className="rm-u-micro-tile">
+                  <div className="rm-u-text-sub">Aerodinamika</div>
+                  <div className="rm-text-blue rm-u-stat-val-sm">{activeTeam.performance.aero} / 100</div>
                 </div>
-                <div style={{ background: 'var(--clr-bg-elevated)', padding: '8px 10px', borderRadius: 'var(--rm-radius-sharp)' }}>
-                  <div style={{ fontSize: '11px', color: 'var(--clr-text-secondary)' }}>Reliability</div>
-                  <div className="rm-text-green" style={{ fontSize: '15px', fontWeight: 700, fontFeatureSettings: "'tnum' 1" }}>{activeTeam.performance.reliability} / 100</div>
+                <div className="rm-u-micro-tile">
+                  <div className="rm-u-text-sub">Reliability</div>
+                  <div className="rm-text-green rm-u-stat-val-sm">{activeTeam.performance.reliability} / 100</div>
                 </div>
-                <div style={{ background: 'var(--clr-bg-elevated)', padding: '8px 10px', borderRadius: 'var(--rm-radius-sharp)' }}>
-                  <div style={{ fontSize: '11px', color: 'var(--clr-text-secondary)' }}>Sasis</div>
-                  <div className="rm-text-purple" style={{ fontSize: '15px', fontWeight: 700, fontFeatureSettings: "'tnum' 1" }}>{activeTeam.performance.chassis} / 100</div>
+                <div className="rm-u-micro-tile">
+                  <div className="rm-u-text-sub">Sasis</div>
+                  <div className="rm-text-purple rm-u-stat-val-sm">{activeTeam.performance.chassis} / 100</div>
                 </div>
               </div>
               {(() => {
@@ -562,28 +562,28 @@ export default function TeamsPage() {
                     }}
                   >
                     Sayap F/R:{' '}
-                    <strong style={{ color: 'var(--clr-heading)' }}>
+                    <strong className="rm-u-heading">
                       {formatSubsystemMetric('frontWingAngle', design.aero.frontWingAngle)} /{' '}
                       {formatSubsystemMetric('rearWingAngle', design.aero.rearWingAngle)}
                     </strong>{' '}
-                    • Airflow: <strong style={{ color: 'var(--clr-heading)' }}>{airflowLabel}</strong> • Ride Height:{' '}
-                    <strong style={{ color: 'var(--clr-heading)' }}>
+                    • Airflow: <strong className="rm-u-heading">{airflowLabel}</strong> • Ride Height:{' '}
+                    <strong className="rm-u-heading">
                       {formatSubsystemMetric('rideHeight', design.chassis.rideHeight)}
                     </strong>{' '}
-                    • Sidepod: <strong style={{ color: 'var(--clr-heading)' }}>{sidepodLabel}</strong>
+                    • Sidepod: <strong className="rm-u-heading">{sidepodLabel}</strong>
                   </div>
                 );
               })()}
             </div>
 
             {/* Pembalap */}
-            <div style={{ marginBottom: '16px' }}>
+            <div className="rm-u-mb-16">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
                 <div style={{ fontSize: '11px', color: 'var(--clr-text-muted)', textTransform: 'uppercase', fontWeight: 700 }}>
                   Susunan Pembalap ({activeTeam.drivers.length}/2)
                 </div>
                 {(seasonCivilWars[activeTeam.id] || 0) > 0 && (
-                  <span className="rm-tag rm-tag-danger" style={{ fontSize: '9px' }}>
+                  <span className="rm-tag rm-tag-danger rm-u-micro-text">
                     ⚠️ Konflik Internal ({seasonCivilWars[activeTeam.id]}x)
                   </span>
                 )}
@@ -593,7 +593,7 @@ export default function TeamsPage() {
                   Slot 2 kursi kosong di bursa cadangan — otomatis merekrut 2 pembalap terbaik dari Bursa Free Agent saat tim ini diaktifkan ke grid balap.
                 </div>
               ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                <div className="rm-u-flex-col-sm">
                   {activeTeam.drivers.map((d, idx) => (
                     <div key={d.id} style={{
                       display: 'flex',
@@ -637,18 +637,18 @@ export default function TeamsPage() {
               )}
 
               {activeTeam.isOwnedByPlayer && resaleInfo && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                <div className="rm-u-flex-col-sm">
                   <button
                     type="button"
-                    className="rm-btn rm-btn-primary"
+                    className="rm-btn rm-btn-primary rm-u-w-full"
                     onClick={() => {
                       setManagedTeam(activeTeam.id);
                       navigate('/hq?hq=team&tab=overview');
                     }}
-                    style={{ width: '100%' }}
+                   
                   >
                     <Icon name="sliders" size={14} />
-                    <span>Masuk Markas Team Principal (Team HQ)</span>
+                    <span>Masuk Markas Team Manager (Team HQ)</span>
                   </button>
                   <div
                     style={{
@@ -698,9 +698,9 @@ export default function TeamsPage() {
 
               {activeTeam.bannedFromGrid ? (
                 <button
-                  className="rm-btn rm-btn-primary"
+                  className="rm-btn rm-btn-primary rm-u-w-full"
                   onClick={() => unbanTeam(activeTeam.id)}
-                  style={{ width: '100%' }}
+                 
                 >
                   <Icon name="check" size={14} />
                   <span>Cabut Status Ban Tim</span>
@@ -768,7 +768,7 @@ export default function TeamsPage() {
                 maxHeight: 'calc(100dvh - 48px)',
               }}
             >
-            <div className="rm-section-head" style={{ marginBottom: '14px' }}>
+            <div className="rm-section-head rm-u-mb-14">
               <div>
                 <h2 id="create-custom-team-title" className="rm-section-title" style={{ margin: 0 }}>
                   BANGUN TIM BARU
@@ -810,7 +810,7 @@ export default function TeamsPage() {
                   size={50}
                 />
                 <div style={{ minWidth: 0 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                  <div className="rm-u-flex-row">
                     <strong
                       style={{
                         fontSize: '17px',
@@ -822,7 +822,7 @@ export default function TeamsPage() {
                     >
                       {customName.trim() || 'Nama Tim Anda'}
                     </strong>
-                    <span className="rm-tag rm-tag-purple" style={{ fontSize: '10px' }}>
+                    <span className="rm-tag rm-tag-purple rm-u-micro-text">
                       PRIVATEER
                     </span>
                   </div>
@@ -864,22 +864,22 @@ export default function TeamsPage() {
                 <div>
                   <label
                     htmlFor="custom-team-name-input"
-                    style={{ display: 'block', fontSize: '12px', color: 'var(--clr-text-secondary)', marginBottom: '4px' }}
+                    className="rm-u-label-sm"
                   >
                     Nama Tim (2–36 karakter)
                   </label>
-                  <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                  <div className="rm-u-flex-row-sm">
                     <input
                       id="custom-team-name-input"
                       type="text"
-                      className="rm-input"
+                      className="rm-input rm-u-flex-1"
                       required
                       minLength={2}
                       maxLength={36}
                       placeholder="Contoh: Nusantara GP"
                       value={customName}
                       onChange={(e) => setCustomName(e.target.value)}
-                      style={{ flex: 1, minWidth: 0 }}
+                     
                     />
                     <button
                       type="button"
@@ -897,17 +897,17 @@ export default function TeamsPage() {
                 <div>
                   <label
                     htmlFor="custom-team-country-select"
-                    style={{ display: 'block', fontSize: '12px', color: 'var(--clr-text-secondary)', marginBottom: '4px' }}
+                    className="rm-u-label-sm"
                   >
                     Negara Asal
                   </label>
-                  <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                  <div className="rm-u-flex-row-sm">
                     <select
                       id="custom-team-country-select"
-                      className="rm-input"
+                      className="rm-input rm-u-flex-1"
                       value={customCountry}
                       onChange={(e) => setCustomCountry(e.target.value)}
-                      style={{ flex: 1, minWidth: 0 }}
+                     
                     >
                       {CUSTOM_TEAM_COUNTRIES.map((country) => (
                         <option key={country} value={country}>
@@ -931,7 +931,7 @@ export default function TeamsPage() {
 
               <div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                  <span style={{ fontSize: '12px', color: 'var(--clr-text-secondary)' }}>
+                  <span className="rm-u-text-sub">
                     Warna Livery Utama
                   </span>
                   <span
@@ -948,7 +948,7 @@ export default function TeamsPage() {
                     {customColor.toUpperCase()}
                   </span>
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <div className="rm-u-flex-row">
                   {presetLiveryColors.map((hex) => {
                     const isSelected = customColor.toUpperCase() === hex;
                     return (
@@ -1071,14 +1071,14 @@ export default function TeamsPage() {
                 }}
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: 'var(--clr-text-secondary)' }}>Biaya Lisensi Entry FIA</span>
-                  <strong style={{ fontFeatureSettings: "'tnum' 1" }}>
+                  <span className="rm-u-text-secondary">Biaya Lisensi Entry FIA</span>
+                  <strong className="rm-u-tnum">
                     {formatCompactCurrency(CUSTOM_TEAM_FOUNDING_FEE)}
                   </strong>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: 'var(--clr-text-secondary)' }}>Modal Awal Operasional Tim</span>
-                  <strong style={{ fontFeatureSettings: "'tnum' 1" }}>
+                  <span className="rm-u-text-secondary">Modal Awal Operasional Tim</span>
+                  <strong className="rm-u-tnum">
                     {formatCompactCurrency(selectedTierConfig.initialBudget)}
                   </strong>
                 </div>

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useShallow } from 'zustand/react/shallow';
 import RMLogo from '../../components/common/RMLogo.jsx';
@@ -31,94 +31,16 @@ export default function MainMenuPage() {
   const [pendingNewGame, setPendingNewGame] = useState(null); // { role, teamId, label }
   const [exitModalOpen, setExitModalOpen] = useState(false);
 
-  const menuTrackRef = useRef(null);
-  const menuItemRefs = useRef(new Map());
-  const [menuPill, setMenuPill] = useState({
-    visible: false,
-    left: 0,
-    top: 0,
-    width: 0,
-    height: 0,
-    isSecondary: false,
-    isDisabled: false,
-    ready: false,
-  });
-
-  const measureMenuItem = useCallback((id) => {
-    const track = menuTrackRef.current;
-    const el = id ? menuItemRefs.current.get(id) : null;
-    if (!track || !el) return null;
-    const trackRect = track.getBoundingClientRect();
-    const itemRect = el.getBoundingClientRect();
-    return {
-      left: itemRect.left - trackRect.left,
-      top: itemRect.top - trackRect.top,
-      width: itemRect.width,
-      height: itemRect.height,
-    };
-  }, []);
-
-  const registerMenuItemRef = useCallback(
-    (id) => (node) => {
-      if (node) {
-        menuItemRefs.current.set(id, node);
-      } else {
-        menuItemRefs.current.delete(id);
-      }
-    },
-    []
-  );
-
-  useLayoutEffect(() => {
-    if (view !== 'menu') {
-      setMenuPill((prev) => (prev.visible ? { ...prev, visible: false, ready: false } : prev));
-      return;
-    }
-    const rect = measureMenuItem(activeId);
-    if (!rect) return;
-    setMenuPill((prev) => ({
-      visible: true,
-      left: rect.left,
-      top: rect.top,
-      width: rect.width,
-      height: rect.height,
-      isSecondary: activeId === 'setting' || activeId === 'exit',
-      isDisabled: activeId === 'save' && !savedSummary.exists,
-      ready: prev.visible,
-    }));
-  }, [view, activeId, savedSummary.exists, measureMenuItem]);
-
-  useEffect(() => {
-    if (view !== 'menu') return undefined;
-    const track = menuTrackRef.current;
-    if (!track || typeof ResizeObserver === 'undefined') return undefined;
-
-    const observer = new ResizeObserver(() => {
-      const rect = measureMenuItem(activeId);
-      if (!rect) return;
-      setMenuPill((prev) => ({
-        ...prev,
-        visible: true,
-        left: rect.left,
-        top: rect.top,
-        width: rect.width,
-        height: rect.height,
-      }));
-    });
-    observer.observe(track);
-    return () => observer.disconnect();
-  }, [view, activeId, measureMenuItem]);
-
   const descriptions = useMemo(
     () => ({
       save: savedSummary.exists
         ? `Lanjutkan Musim ${savedSummary.season} (Ronde ${String(savedSummary.round).padStart(2, '0')}/${savedSummary.totalRounds}) sebagai ${
             savedSummary.role === 'team_principal'
-              ? savedSummary.teamName || 'Team Principal'
-              : 'Race Control'
+              ? savedSummary.teamName || 'Team Manager'
+              : 'Race Manager'
           }.`
         : 'Belum ada save data tersimpan. Gunakan New Game untuk memulai musim pertama.',
-      new: 'Mulai musim baru dan pilih peran: Play as Race Control atau Play as Team Principal.',
+      new: 'Mulai musim baru sebagai Race Manager atau Team Manager.',
       setting: 'Atur audio, profil penyelenggara, serta manajemen file penyimpanan.',
       exit: 'Keluar dari sesi permainan STEWARD Race Manager.',
     }),
@@ -228,8 +150,8 @@ export default function MainMenuPage() {
   const roundLabel = `R${String(savedSummary.round || 1).padStart(2, '0')}`;
   const roleLabel =
     savedSummary.role === 'team_principal'
-      ? savedSummary.teamName || 'Team Principal'
-      : 'Race Control';
+      ? savedSummary.teamName || 'Team Manager'
+      : 'Race Manager';
 
   return (
     <div className="rm-mm-shell">
@@ -266,27 +188,9 @@ export default function MainMenuPage() {
         <main className="rm-mm-main">
           {view === 'menu' ? (
             <div>
-              <nav className="rm-mm-nav-track" ref={menuTrackRef} aria-label="Menu Utama">
-                <span
-                  aria-hidden="true"
-                  className={`rm-mm-liquid-pill${menuPill.visible ? ' is-visible' : ''}${
-                    menuPill.ready ? ' is-ready' : ''
-                  }${menuPill.isSecondary ? ' is-secondary' : ''}${
-                    menuPill.isDisabled ? ' is-disabled' : ''
-                  }`}
-                  style={{
-                    width: `${menuPill.width}px`,
-                    height: `${menuPill.height}px`,
-                    transform: `translate3d(${menuPill.left}px, ${menuPill.top}px, 0)`,
-                  }}
-                >
-                  <span className="rm-mm-liquid-sheen" />
-                  <span className="rm-mm-liquid-dot" />
-                </span>
-
+              <nav aria-label="Menu Utama">
                 <div className="rm-mm-menu-group">
                   <button
-                    ref={registerMenuItemRef('save')}
                     type="button"
                     disabled={!savedSummary.exists}
                     className={`rm-mm-item-primary ${activeId === 'save' ? 'is-active' : ''}`}
@@ -299,7 +203,6 @@ export default function MainMenuPage() {
                   </button>
 
                   <button
-                    ref={registerMenuItemRef('new')}
                     type="button"
                     className={`rm-mm-item-primary ${activeId === 'new' ? 'is-active' : ''}`}
                     onMouseEnter={() => setActiveId('new')}
@@ -315,7 +218,6 @@ export default function MainMenuPage() {
 
                 <div className="rm-mm-menu-group rm-mm-menu-group--secondary">
                   <button
-                    ref={registerMenuItemRef('setting')}
                     type="button"
                     className={`rm-mm-item-secondary ${activeId === 'setting' ? 'is-active' : ''}`}
                     onMouseEnter={() => setActiveId('setting')}
@@ -327,7 +229,6 @@ export default function MainMenuPage() {
                   </button>
 
                   <button
-                    ref={registerMenuItemRef('exit')}
                     type="button"
                     className={`rm-mm-item-secondary ${activeId === 'exit' ? 'is-active' : ''}`}
                     onMouseEnter={() => setActiveId('exit')}
@@ -349,7 +250,7 @@ export default function MainMenuPage() {
                 requestNewGame({
                   role: 'race_control',
                   teamId: null,
-                  label: 'Race Control',
+                  label: 'Race Manager',
                 })
               }
               onSelectTeamPrincipal={(teamId, teamName) =>
@@ -357,7 +258,7 @@ export default function MainMenuPage() {
                   role: 'team_principal',
                   teamId,
                   customTeam: null,
-                  label: `Team Principal (${teamName})`,
+                  label: `Team Manager (${teamName})`,
                 })
               }
               onCreateCustomTeam={(customTeam) =>
@@ -365,7 +266,7 @@ export default function MainMenuPage() {
                   role: 'team_principal',
                   teamId: null,
                   customTeam,
-                  label: `Team Principal (${customTeam.name})`,
+                  label: `Team Manager (${customTeam.name})`,
                 })
               }
             />
@@ -373,16 +274,12 @@ export default function MainMenuPage() {
         </main>
 
         <footer className="rm-mm-footer">
-          <div className="rm-mm-status-card">
-            <div className="rm-mm-status-head">
-              <span>Status Sesi</span>
-              <span className="rm-mm-status-meta">
-                {savedSummary.exists ? `${seasonLabel} · ${roundLabel}` : 'Baru'}
-              </span>
-            </div>
-            <div className="rm-mm-status-body" aria-live="polite">
-              {statusMessage}
-            </div>
+          <div className="rm-mm-status-card" aria-live="polite">
+            <span className="rm-mm-status-meta">
+              {savedSummary.exists ? `${seasonLabel} · ${roundLabel}` : 'BARU'}
+            </span>
+            <span className="rm-mm-status-sep" aria-hidden="true">|</span>
+            <span className="rm-mm-status-body">{statusMessage}</span>
           </div>
 
           <div className="rm-mm-kbd-hints" aria-hidden="true">

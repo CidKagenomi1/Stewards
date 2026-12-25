@@ -226,7 +226,14 @@ export const createTeamPrincipalSlice = (set, get) => ({
     const state = get();
     const target = (state.teams || []).find((t) => t.id === teamId && t.isOwnedByPlayer);
     if (!target) return false;
-    set({ managedTeamId: teamId });
+    set({
+      managedTeamId: teamId,
+      characteristics: {
+        ...state.characteristics,
+        carDisparity: 'Medium',
+        driverAggressionPenalty: 'Lenient (Hard Racing)',
+      },
+    });
     return true;
   },
 

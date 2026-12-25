@@ -26,8 +26,8 @@ const BASE_POD_WIDTH = {
 };
 
 export const POSTER_CAR_ASSETS = {
-  hero: 'assets/f1-pre2021-hero.png',
-  topdown: 'assets/f1-pre2021-topdown.png',
+  hero: 'assets/f1-pre2021-hero.webp',
+  topdown: 'assets/f1-pre2021-topdown.webp',
 };
 
 const imageCache = new Map();

@@ -385,7 +385,7 @@ export default function LiveRaceControl({
 
       {/* 2. Critical Alert Banners */}
       {startCountdown > 0 && (
-        <div className="rm-start-lights-banner" role="status" aria-live="polite">
+        <div className="rm-start-lights-banner rm-stage-panel rm-stage-sweep" role="status" aria-live="polite">
           <div className="rm-start-lights-left">
             <div className="rm-start-lights-gantry" aria-hidden="true">
               {[5, 4, 3, 2, 1].map((threshold, idx) => (
@@ -420,9 +420,8 @@ export default function LiveRaceControl({
 
       {liveRace.lastEscalationNotice && liveRace.safetyCar === 'Safety Car' && (
         <div
-          className="rm-broadcast-warn"
+          className="rm-broadcast-warn rm-broadcast-warn--danger rm-stage-sweep"
           role="status"
-          style={{ borderColor: 'var(--clr-status-red)' }}
         >
           <Icon name="alert-triangle" size={16} className="rm-text-red" />
           <span>
@@ -436,7 +435,7 @@ export default function LiveRaceControl({
       )}
 
       {showBroadcastWarn && (
-        <div className="rm-broadcast-warn" role="status">
+        <div className="rm-broadcast-warn rm-stage-sweep" role="status">
           <Icon name="alert-triangle" size={16} className="rm-text-yellow" />
           <span>
             <strong>PERINGATAN SIARAN:</strong> Netralisasi ({liveRace.safetyCar}) aktif pada lintasan bersih ({unnecessaryNeutralizationLaps} lap) — antusiasme penonton dan rating TV terus menurun! Segera kembali ke Green Flag jika aman.
@@ -445,7 +444,7 @@ export default function LiveRaceControl({
       )}
 
       {liveRace.safetyCar === 'Red Flag' && (
-        <div className="rm-redflag-panel">
+        <div className="rm-redflag-panel rm-stage-panel rm-stage-sweep">
           <div className="rm-redflag-info">
             <span className="rm-live-dot" />
             <div>
@@ -744,7 +743,7 @@ export default function LiveRaceControl({
         {/* Column 3: Controls, Segmented Telemetry Intel, Incident Radio & Feed */}
         <div className="rm-lr-col-intel">
           {/* Race Director Flag Control / Team Principal Pit Wall */}
-          <div className="rm-lr-control-card">
+          <div className={isTeamPrincipal ? 'rm-lr-control-card rm-lr-control-card--pitwall' : 'rm-work-panel rm-lr-control-card'}>
             {!isTeamPrincipal ? (
               <div className="rm-lr-flag-compact">
                 <div className="rm-lr-flag-head">
@@ -775,18 +774,7 @@ export default function LiveRaceControl({
                 </div>
 
                 {isRaceControlSuspended && (
-                  <div
-                    style={{
-                      fontSize: '11px',
-                      fontWeight: 600,
-                      color: 'var(--clr-status-red)',
-                      background: 'rgba(239, 68, 68, 0.12)',
-                      border: '1px solid var(--clr-status-red)',
-                      borderRadius: 'var(--rm-radius-sharp)',
-                      padding: '6px 9px',
-                      marginBottom: '8px',
-                    }}
-                  >
+                  <div className="rm-lr-suspended-notice">
                     Race Control dibekukan Dewan Etik FIA ({raceControlSuspendedRaces} seri tersisa) — usulan bendera diblokir.
                   </div>
                 )}
@@ -974,7 +962,7 @@ export default function LiveRaceControl({
           {!isTeamPrincipal && (
           <div className="rm-stewards-col">
             {activeIncident && activeBriefing ? (
-              <div className="rm-card-featured rm-radio-brief-card">
+              <div className="rm-work-panel rm-radio-brief-card">
                 <div className="rm-incident-top">
                   <span className="rm-tag rm-tag-warning">
                     <Icon name="alert-triangle" size={12} />
@@ -1006,16 +994,7 @@ export default function LiveRaceControl({
                 </div>
 
                 {isTeamPrincipal ? (
-                  <div
-                    className="rm-card"
-                    style={{
-                      padding: '10px 12px',
-                      borderColor: 'var(--clr-status-blue)',
-                      background: 'rgba(56, 189, 248, 0.08)',
-                      fontSize: '12px',
-                      color: 'var(--clr-text-secondary)',
-                    }}
-                  >
+                  <div className="rm-work-panel-elevated rm-lr-fia-notice">
                     Pengawas FIA sedang meninjau insiden dan menjatuhkan putusan otomatis…
                   </div>
                 ) : (
@@ -1064,7 +1043,7 @@ export default function LiveRaceControl({
                 )}
               </div>
             ) : (
-              <div className="rm-card rm-track-clear-card">
+              <div className="rm-work-panel rm-track-clear-card">
                 <Icon name="check" size={24} className="rm-track-clear-icon" />
                 <div className="rm-track-clear-title">
                   {isTeamPrincipal

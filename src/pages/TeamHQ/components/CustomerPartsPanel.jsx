@@ -154,17 +154,17 @@ export default function CustomerPartsPanel({
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+    <div className="rm-cp-stack">
       {/* Header & Active Contracts Summary */}
-      <div className="rm-card-featured" style={{ borderLeft: '4px solid var(--clr-status-yellow)' }}>
+      <div className="rm-work-panel">
         <div className="rm-section-head">
           <div>
             <h2 className="rm-section-title">SUPPLY MARKET — BURSA SUB-KOMPONEN PABRIKAN</h2>
-            <p style={{ fontSize: '12px', color: 'var(--clr-text-secondary)', margin: '4px 0 0', lineHeight: 1.45 }}>
+            <p className="rm-cp-desc">
               <strong>Mode Tim Privateer (Kontrak 1 Musim per Sub-Komponen):</strong> Pilih kategori departemen lalu beli sub-komponen secara terpisah dari tim Pabrikan untuk dikombinasikan dengan paket riset in-house Anda.
             </p>
           </div>
-          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+          <div className="rm-cp-head-tags">
             <span className="rm-tag rm-tag-warning">Kontrak Aktif: {activeContracts.length}</span>
             <span className="rm-tag rm-tag-info">
               Budget: {formatCompactCurrency(activeTeam.budget ?? 0)}
@@ -174,40 +174,22 @@ export default function CustomerPartsPanel({
 
         {/* Active Sub-Component Contracts Strip */}
         {activeContracts.length === 0 ? (
-          <div
-            style={{
-              background: 'var(--clr-bg-elevated)',
-              border: '1px dashed var(--clr-border-subtle)',
-              borderRadius: 'var(--rm-radius-sharp)',
-              padding: '10px 12px',
-              fontSize: '12px',
-              color: 'var(--clr-text-secondary)',
-            }}
-          >
+          <div className="rm-cp-empty-box">
             Belum ada kontrak sub-komponen pabrikan aktif musim ini. Pilih kategori &amp; komponen di bawah untuk mulai mengontrak part pabrikan.
           </div>
         ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 200px), 1fr))', gap: '8px' }}>
+          <div className="rm-cp-contracts-grid">
             {activeContracts.map(([key, sup]) => {
               const subMeta = RD_SUBSYSTEMS.find((s) => s.id === key);
               const deptMeta = ALL_RD_DEPARTMENTS.find((d) => d.id === key);
               const label = subMeta?.shortLabel || deptMeta?.shortLabel || key;
               const specText = sup.specMetric || (sup.specStat ? `${sup.specStat}/99` : '');
               return (
-                <div
-                  key={key}
-                  style={{
-                    background: 'var(--clr-bg-elevated)',
-                    border: '1px solid var(--clr-border-subtle)',
-                    borderRadius: 'var(--rm-radius-sharp)',
-                    padding: '8px 10px',
-                    fontSize: '11px',
-                  }}
-                >
-                  <div style={{ color: 'var(--clr-text-muted)', textTransform: 'uppercase', fontWeight: 700 }}>
+                <div key={key} className="rm-work-panel-elevated rm-cp-contract-card">
+                  <div className="rm-cp-contract-label">
                     {label} ({specText})
                   </div>
-                  <div style={{ color: 'var(--clr-heading)', fontWeight: 600, marginTop: '2px' }}>
+                  <div className="rm-cp-contract-supplier">
                     {sup.supplierName} • Musim {sup.contractSeason}
                   </div>
                 </div>
@@ -218,12 +200,12 @@ export default function CustomerPartsPanel({
       </div>
 
       {/* Category & Sub-Component Picker + Offers */}
-      <div className="rm-card">
+      <div className="rm-work-panel">
         {/* Step 1: 4 Department Categories */}
-        <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--clr-text-muted)', textTransform: 'uppercase', marginBottom: '8px' }}>
+        <div className="rm-cp-step-label">
           1. Kategori Departemen
         </div>
-        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '14px' }}>
+        <div className="rm-cp-dept-row">
           {visibleDeptOrder.map((deptId) => {
             const dept = ALL_RD_DEPARTMENTS.find((d) => d.id === deptId);
             const active = selectedDept === deptId;
@@ -231,8 +213,7 @@ export default function CustomerPartsPanel({
               <button
                 key={deptId}
                 type="button"
-                className={`rm-btn ${active ? 'rm-btn-primary' : 'rm-btn-outline'}`}
-                style={{ padding: '6px 12px', fontSize: '12px' }}
+                className={`rm-btn ${active ? 'rm-btn-primary' : 'rm-btn-outline'} rm-cp-dept-btn`}
                 onClick={() => handleSelectDept(deptId)}
               >
                 {dept?.shortLabel || deptId} {deptId === 'engine' ? '(Wajib Pabrikan)' : ''}
@@ -242,10 +223,10 @@ export default function CustomerPartsPanel({
         </div>
 
         {/* Step 2: Sub-Components within Selected Category */}
-        <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--clr-text-muted)', textTransform: 'uppercase', marginBottom: '8px' }}>
+        <div className="rm-cp-step-label">
           2. Pilih Sub-Komponen ({ALL_RD_DEPARTMENTS.find((d) => d.id === selectedDept)?.label})
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 190px), 1fr))', gap: '8px', marginBottom: '16px' }}>
+        <div className="rm-cp-subs-grid">
           {deptSubsystems.map((sub) => {
             const subLevel = getSubsystemLevelValue(currentDesign, sub.id);
             const subMetric = formatSubsystemMetric(sub.id, subLevel);
@@ -263,15 +244,15 @@ export default function CustomerPartsPanel({
                 onClick={() => handleSelectSub(sub.id)}
                 className={`rm-rd-market-sub-btn${isSelected ? ' is-selected' : ''}`}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
-                  <strong style={{ fontSize: '12px', color: 'var(--clr-heading)' }}>
+                <div className="rm-cp-sub-head">
+                  <strong className="rm-cp-sub-name">
                     {sub.shortLabel}
                   </strong>
-                  <span className="rm-text-blue" style={{ fontSize: '12px', fontWeight: 700, fontFeatureSettings: "'tnum' 1" }}>
+                  <span className="rm-text-blue rm-cp-sub-metric rm-u-tnum">
                     {subMetric}
                   </span>
                 </div>
-                <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
+                <div className="rm-cp-sub-tags">
                   {lockedByReg ? (
                     <span className="rm-tag rm-tag-warning">Nonaktif (NA/EV)</span>
                   ) : contracted ? (
@@ -286,7 +267,7 @@ export default function CustomerPartsPanel({
         </div>
 
         {/* Step 3: Supplier Catalog for Selected Sub-Component */}
-        <div className="rm-section-head" style={{ marginBottom: '10px' }}>
+        <div className="rm-section-head rm-cp-catalog-head">
           <h3 className="rm-section-title">
             PEMASOK: {(activeSub?.label || activeSubId).toUpperCase()}
           </h3>
@@ -340,14 +321,13 @@ export default function CustomerPartsPanel({
           activeSubId === 'chassisAirflow' ||
           activeSubId === 'frontWingAngle' ||
           (activeSubId === 'rearWingAngle' && activeAeroRegMode !== 'disabled')) && (
-          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '12px', alignItems: 'center' }}>
-            <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--clr-text-muted)', marginRight: '4px' }}>
+          <div className="rm-cp-filter-row">
+            <span className="rm-cp-filter-label">
               Filter Konsep:
             </span>
             <button
               type="button"
-              className={`rm-btn ${philosophyFilter === 'all' ? 'rm-btn-primary' : 'rm-btn-outline'}`}
-              style={{ padding: '4px 10px', fontSize: '11px' }}
+              className={`rm-btn ${philosophyFilter === 'all' ? 'rm-btn-primary' : 'rm-btn-outline'} rm-cp-filter-btn`}
               onClick={() => setPhilosophyFilter('all')}
             >
               Semua Varian ({catalog.length})
@@ -363,8 +343,7 @@ export default function CustomerPartsPanel({
               <button
                 key={item.id}
                 type="button"
-                className={`rm-btn ${philosophyFilter === item.id ? 'rm-btn-primary' : 'rm-btn-outline'}`}
-                style={{ padding: '4px 10px', fontSize: '11px' }}
+                className={`rm-btn ${philosophyFilter === item.id ? 'rm-btn-primary' : 'rm-btn-outline'} rm-cp-filter-btn`}
                 onClick={() => setPhilosophyFilter(item.id)}
               >
                 {item.shortLabel || item.label.split(' (')[0]}
@@ -388,20 +367,11 @@ export default function CustomerPartsPanel({
             </span>
           </div>
         ) : filteredCatalog.length === 0 ? (
-          <div
-            style={{
-              background: 'var(--clr-bg-elevated)',
-              border: '1px dashed var(--clr-border-subtle)',
-              borderRadius: 'var(--rm-radius-sharp)',
-              padding: '12px',
-              fontSize: '12px',
-              color: 'var(--clr-text-secondary)',
-            }}
-          >
+          <div className="rm-cp-empty-box rm-cp-empty-box--lg">
             Tidak ada pemasok pabrikan untuk filter konsep ini. Pilih <strong>Semua Varian</strong> untuk melihat seluruh pemasok.
           </div>
         ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 330px), 1fr))', gap: '10px' }}>
+          <div className="rm-cp-offers-grid">
             {filteredCatalog.map((offer) => {
               const delta = offer.customerSpecLevel - currentSubLevel;
               const isUpgrade = delta > 0;
@@ -486,30 +456,30 @@ export default function CustomerPartsPanel({
               const offerDiagnosis = diagnoseCarDesignChange(currentDesign, simulatedDesign, regulations);
 
               return (
-                <div key={offer.supplierId} className="rm-rd-market-offer">
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px', flexWrap: 'wrap' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, flex: '1 1 170px' }}>
+                <div key={offer.supplierId} className="rm-work-panel-elevated rm-rd-market-offer">
+                  <div className="rm-cp-offer-head">
+                    <div className="rm-cp-offer-brand">
                       <TeamLogo
                         teamId={offer.supplierId}
                         teamName={offer.supplierName}
                         color={offer.supplierColor}
                         size={30}
                       />
-                      <div style={{ minWidth: 0 }}>
-                        <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--clr-heading)', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                      <div className="rm-cp-offer-meta">
+                        <div className="rm-cp-offer-name">
                           <span>{offer.supplierName}</span>
                           {offer.isThirdParty && (
-                            <span className="rm-tag rm-tag-warning" style={{ fontSize: '9px' }}>
+                            <span className="rm-tag rm-tag-warning rm-cp-micro-tag">
                               Pihak Ke-3 • Basic
                             </span>
                           )}
                           {offer.isSisterTeam && (
-                            <span className="rm-tag rm-tag-info" style={{ fontSize: '9px' }}>
+                            <span className="rm-tag rm-tag-info rm-cp-micro-tag">
                               SISTER TEAM (-30%)
                             </span>
                           )}
                         </div>
-                        <div style={{ fontSize: '11px', color: 'var(--clr-text-secondary)' }}>
+                        <div className="rm-cp-offer-spec">
                           Spek: <strong>{offer.customerSpecMetric}</strong>{' '}
                           {isUpgrade ? (
                             <span className="rm-text-green">
@@ -518,7 +488,7 @@ export default function CustomerPartsPanel({
                           ) : changesPhilosophy ? (
                             <span className="rm-text-blue">(Adopsi Konsep • Level dipertahankan)</span>
                           ) : (
-                            <span style={{ color: 'var(--clr-text-muted)' }}>(Setara/kalah)</span>
+                            <span className="rm-cp-muted">(Setara/kalah)</span>
                           )}
                         </div>
                       </div>
@@ -526,15 +496,9 @@ export default function CustomerPartsPanel({
 
                     <button
                       type="button"
-                      className="rm-btn rm-btn-primary"
+                      className="rm-btn rm-btn-primary rm-cp-buy-btn"
                       disabled={disabled}
                       onClick={() => handleBuySubsystem(offer)}
-                      style={{
-                        padding: '6px 11px',
-                        fontSize: '11px',
-                        whiteSpace: 'nowrap',
-                        opacity: disabled ? 0.5 : 1,
-                      }}
                     >
                       {subLocked
                         ? 'Terkontrak'
@@ -544,7 +508,7 @@ export default function CustomerPartsPanel({
 
                   {offer.supplierPhilosophyTag && (
                     <div>
-                      <span className="rm-tag rm-tag-purple" style={{ fontSize: '10px' }}>
+                      <span className="rm-tag rm-tag-purple rm-cp-tag-sm">
                         {offer.supplierPhilosophyTag}
                       </span>
                     </div>

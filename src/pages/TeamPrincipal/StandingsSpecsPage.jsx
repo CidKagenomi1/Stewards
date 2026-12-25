@@ -18,7 +18,7 @@ export default function StandingsSpecsPage() {
     <div className="animate-fadeIn">
       <div className="rm-page-header">
         <div>
-          <div className="rm-page-eyebrow">Team Principal · Klasemen &amp; Spek</div>
+          <div className="rm-page-eyebrow">Team Manager · Klasemen &amp; Spek</div>
           <h1 className="rm-page-title">
             <Icon name="trophy" size={22} className="rm-text-red" />
             <span>KLASEMEN &amp; SPEK</span>
@@ -33,7 +33,6 @@ export default function StandingsSpecsPage() {
         className="rm-thq-tabs"
         role="tablist"
         aria-label="Sub-menu Klasemen dan Spek"
-        style={{ marginBottom: '18px' }}
       >
         <button
           type="button"

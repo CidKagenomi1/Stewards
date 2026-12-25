@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link, NavLink, useLocation, useSearchParams } from 'react-router-dom';
 import { useShallow } from 'zustand/react/shallow';
 import { useRaceManagerStore } from '../../store/useRaceManagerStore.js';
@@ -219,126 +219,10 @@ export function SidebarMenu() {
     secondaryItems,
   } = useNavData();
 
-  const navTrackRef = useRef(null);
-  const itemRefs = useRef(new Map());
-
-  const [activePill, setActivePill] = useState({
-    visible: false,
-    top: 0,
-    height: 0,
-    tier: 'primary',
-    ready: false,
-  });
-  const [hoverPill, setHoverPill] = useState({
-    visible: false,
-    top: 0,
-    height: 0,
-    tier: 'primary',
-  });
-
-  const activeItem =
-    [...primaryItems, ...secondaryItems].find((item) => item.isActive) || null;
-  const activeKey = activeItem?.key ?? null;
-  const activeTier = activeItem?.tier ?? 'primary';
-
-  const measureItemRect = useCallback((key) => {
-    const track = navTrackRef.current;
-    const el = key ? itemRefs.current.get(key) : null;
-    if (!track || !el) return null;
-    const trackRect = track.getBoundingClientRect();
-    const itemRect = el.getBoundingClientRect();
-    return {
-      top: itemRect.top - trackRect.top,
-      height: itemRect.height,
-    };
-  }, []);
-
-  const registerItemRef = useCallback(
-    (key) => (node) => {
-      if (node) {
-        itemRefs.current.set(key, node);
-      } else {
-        itemRefs.current.delete(key);
-      }
-    },
-    []
-  );
-
-  useLayoutEffect(() => {
-    const rect = measureItemRect(activeKey);
-    if (!rect) {
-      setActivePill((prev) => (prev.visible ? { ...prev, visible: false, ready: false } : prev));
-      return;
-    }
-
-    setActivePill((prev) => ({
-      visible: true,
-      top: rect.top,
-      height: rect.height,
-      tier: activeTier,
-      ready: prev.visible,
-    }));
-  }, [
-    activeKey,
-    activeTier,
-    isTeamPrincipal,
-    managedTeam?.id,
-    suspendedRaces,
-    ownedTeams.length,
-    measureItemRect,
-  ]);
-
-  useEffect(() => {
-    const track = navTrackRef.current;
-    if (!track || typeof ResizeObserver === 'undefined') return undefined;
-
-    const observer = new ResizeObserver(() => {
-      const rect = measureItemRect(activeKey);
-      if (!rect) return;
-      setActivePill((prev) => ({
-        ...prev,
-        visible: true,
-        top: rect.top,
-        height: rect.height,
-      }));
-    });
-    observer.observe(track);
-
-    return () => observer.disconnect();
-  }, [activeKey, measureItemRect]);
-
-  const handleItemHover = useCallback(
-    (item) => {
-      const rect = measureItemRect(item.key);
-      if (!rect) return;
-      setHoverPill({
-        visible: true,
-        top: rect.top,
-        height: rect.height,
-        tier: item.tier,
-      });
-    },
-    [measureItemRect]
-  );
-
-  const handleTrackLeave = useCallback(() => {
-    setHoverPill((prev) => (prev.visible ? { ...prev, visible: false } : prev));
-  }, []);
-
-  const activePillStyle = {
-    height: `${activePill.height}px`,
-    transform: `translate3d(0, ${activePill.top}px, 0)`,
-  };
-
-  const hoverPillStyle = {
-    height: `${hoverPill.height}px`,
-    transform: `translate3d(0, ${hoverPill.top}px, 0)`,
-  };
-
   return (
     <aside
       className="rm-side-menu"
-      aria-label={isTeamPrincipal ? 'Menu Team Principal' : 'Menu Race Control'}
+      aria-label={isTeamPrincipal ? 'Menu Team Manager' : 'Menu Race Manager'}
     >
       <div className="rm-side-menu-top">
         {isTeamPrincipal && managedTeam ? (
@@ -381,70 +265,40 @@ export function SidebarMenu() {
             )}
           </div>
         ) : (
-          <div className="rm-side-menu-eyebrow">Race Control</div>
+          <div className="rm-side-menu-eyebrow">Race Manager</div>
         )}
 
-        <div
-          className="rm-side-nav-track"
-          ref={navTrackRef}
-          onMouseLeave={handleTrackLeave}
-        >
-          <span
-            aria-hidden="true"
-            className={`rm-side-liquid-hover${hoverPill.visible ? ' is-visible' : ''}${
-              hoverPill.tier === 'secondary' ? ' is-secondary' : ''
-            }`}
-            style={hoverPillStyle}
-          />
-          <span
-            aria-hidden="true"
-            className={`rm-side-liquid-pill${activePill.visible ? ' is-visible' : ''}${
-              activePill.ready ? ' is-ready' : ''
-            }${activePill.tier === 'secondary' ? ' is-secondary' : ''}`}
-            style={activePillStyle}
-          >
-            <span className="rm-side-liquid-sheen" />
-            <span className="rm-side-liquid-dot" />
-          </span>
+        <nav className="rm-side-menu-group" aria-label="Menu Utama">
+          {primaryItems.map((item) => (
+            <Link
+              key={item.key}
+              to={item.to}
+              className={`rm-side-item-primary ${item.isActive ? 'active' : ''}`}
+              title={item.label}
+            >
+              <span className="rm-side-item-dot" aria-hidden="true" />
+              <span className="rm-side-item-label">{item.label}</span>
+              {item.badge !== null && <span className="rm-side-item-badge">{item.badge}</span>}
+            </Link>
+          ))}
+        </nav>
 
-          <nav className="rm-side-menu-group" aria-label="Menu Utama">
-            {primaryItems.map((item) => (
-              <Link
-                key={item.key}
-                ref={registerItemRef(item.key)}
-                to={item.to}
-                className={`rm-side-item-primary ${item.isActive ? 'active' : ''}`}
-                title={item.label}
-                onMouseEnter={() => handleItemHover(item)}
-                onFocus={() => handleItemHover(item)}
-              >
-                <span className="rm-side-item-dot" aria-hidden="true" />
-                <span className="rm-side-item-label">{item.label}</span>
-                {item.badge !== null && <span className="rm-side-item-badge">{item.badge}</span>}
-              </Link>
-            ))}
-          </nav>
+        <div className="rm-side-menu-divider" aria-hidden="true" />
 
-          <div className="rm-side-menu-divider" aria-hidden="true" />
-
-          <nav className="rm-side-menu-group rm-side-menu-group--secondary" aria-label="Menu Sekunder">
-            {secondaryItems.map((item) => (
-              <Link
-                key={item.key}
-                ref={registerItemRef(item.key)}
-                to={item.to}
-                className={`rm-side-item-secondary ${item.isActive ? 'active' : ''}`}
-                title={item.label}
-                onMouseEnter={() => handleItemHover(item)}
-                onFocus={() => handleItemHover(item)}
-              >
-                <span className="rm-side-item-dot" aria-hidden="true" />
-                <span className="rm-side-item-label">{item.label}</span>
-                {item.badge !== null && <span className="rm-side-item-badge">{item.badge}</span>}
-              </Link>
-            ))}
-          </nav>
-        </div>
+        <nav className="rm-side-menu-group rm-side-menu-group--secondary" aria-label="Menu Sekunder">
+          {secondaryItems.map((item) => (
+            <Link
+              key={item.key}
+              to={item.to}
+              className={`rm-side-item-secondary ${item.isActive ? 'active' : ''}`}
+              title={item.label}
+            >
+              <span className="rm-side-item-dot" aria-hidden="true" />
+              <span className="rm-side-item-label">{item.label}</span>
+              {item.badge !== null && <span className="rm-side-item-badge">{item.badge}</span>}
+            </Link>
+          ))}
+        </nav>
       </div>
 
       <div className="rm-side-menu-footer" aria-label="Utilitas">
@@ -557,108 +411,6 @@ export default function Navbar() {
     setSearchParams(nextParams, { replace: true });
   };
 
-  const labNavRef = useRef(null);
-  const labItemRefs = useRef(new Map());
-  const [labActivePill, setLabActivePill] = useState({
-    visible: false,
-    left: 0,
-    top: 0,
-    width: 0,
-    height: 0,
-    ready: false,
-  });
-  const [labHoverPill, setLabHoverPill] = useState({
-    visible: false,
-    left: 0,
-    top: 0,
-    width: 0,
-    height: 0,
-  });
-
-  const activeLabDeptId = labDeptPills.find((d) => d.active)?.id ?? null;
-
-  const measureLabPill = useCallback((deptId) => {
-    const nav = labNavRef.current;
-    const el = deptId ? labItemRefs.current.get(deptId) : null;
-    if (!nav || !el) return null;
-    const navRect = nav.getBoundingClientRect();
-    const itemRect = el.getBoundingClientRect();
-    return {
-      left: itemRect.left - navRect.left + nav.scrollLeft,
-      top: itemRect.top - navRect.top,
-      width: itemRect.width,
-      height: itemRect.height,
-    };
-  }, []);
-
-  const registerLabItemRef = useCallback(
-    (deptId) => (node) => {
-      if (node) {
-        labItemRefs.current.set(deptId, node);
-      } else {
-        labItemRefs.current.delete(deptId);
-      }
-    },
-    []
-  );
-
-  useLayoutEffect(() => {
-    if (!isOnLaboratory || !activeLabDeptId) {
-      setLabActivePill((prev) => (prev.visible ? { ...prev, visible: false, ready: false } : prev));
-      return;
-    }
-    const rect = measureLabPill(activeLabDeptId);
-    if (!rect) return;
-    setLabActivePill((prev) => ({
-      visible: true,
-      left: rect.left,
-      top: rect.top,
-      width: rect.width,
-      height: rect.height,
-      ready: prev.visible,
-    }));
-  }, [isOnLaboratory, activeLabDeptId, labDeptPills, measureLabPill]);
-
-  useEffect(() => {
-    if (!isOnLaboratory) return undefined;
-    const nav = labNavRef.current;
-    if (!nav || typeof ResizeObserver === 'undefined') return undefined;
-
-    const observer = new ResizeObserver(() => {
-      const rect = measureLabPill(activeLabDeptId);
-      if (!rect) return;
-      setLabActivePill((prev) => ({
-        ...prev,
-        visible: true,
-        left: rect.left,
-        top: rect.top,
-        width: rect.width,
-        height: rect.height,
-      }));
-    });
-    observer.observe(nav);
-    return () => observer.disconnect();
-  }, [isOnLaboratory, activeLabDeptId, measureLabPill]);
-
-  const handleLabHover = useCallback(
-    (deptId) => {
-      const rect = measureLabPill(deptId);
-      if (!rect) return;
-      setLabHoverPill({
-        visible: true,
-        left: rect.left,
-        top: rect.top,
-        width: rect.width,
-        height: rect.height,
-      });
-    },
-    [measureLabPill]
-  );
-
-  const handleLabLeave = useCallback(() => {
-    setLabHoverPill((prev) => (prev.visible ? { ...prev, visible: false } : prev));
-  }, []);
-
   const topCashLabel = isTeamPrincipal ? 'Kas Tim' : 'Kas Asosiasi';
   const topCashValue = isTeamPrincipal ? managedTeam.budget ?? 0 : funds;
   const topTrustLabel = isTeamPrincipal ? 'Dewan Tim' : 'Integritas';
@@ -686,6 +438,8 @@ export default function Navbar() {
     .filter(Boolean);
   const secondaryDrawerActive =
     secondaryItems.some((item) => item.isActive) || location.pathname === '/settings';
+  const hasSecondaryAlert =
+    isTeamPrincipal && secondaryItems.some((item) => item.badge === '!');
 
   return (
     <>
@@ -702,40 +456,13 @@ export default function Navbar() {
           {isOnLaboratory && labDeptPills.length > 0 && (
             <nav
               className="rm-topbar-lab-nav"
-              ref={labNavRef}
-              onMouseLeave={handleLabLeave}
               aria-label="Departemen Laboratory"
             >
-              <span
-                aria-hidden="true"
-                className={`rm-topbar-lab-liquid-hover${labHoverPill.visible ? ' is-visible' : ''}`}
-                style={{
-                  width: `${labHoverPill.width}px`,
-                  height: `${labHoverPill.height}px`,
-                  transform: `translate3d(${labHoverPill.left}px, ${labHoverPill.top}px, 0)`,
-                }}
-              />
-              <span
-                aria-hidden="true"
-                className={`rm-topbar-lab-liquid-pill${labActivePill.visible ? ' is-visible' : ''}${
-                  labActivePill.ready ? ' is-ready' : ''
-                }`}
-                style={{
-                  width: `${labActivePill.width}px`,
-                  height: `${labActivePill.height}px`,
-                  transform: `translate3d(${labActivePill.left}px, ${labActivePill.top}px, 0)`,
-                }}
-              >
-                <span className="rm-topbar-lab-liquid-sheen" />
-              </span>
               {labDeptPills.map((dept) => (
                 <button
                   key={dept.id}
-                  ref={registerLabItemRef(dept.id)}
                   type="button"
                   aria-pressed={dept.active}
-                  onMouseEnter={() => handleLabHover(dept.id)}
-                  onFocus={() => handleLabHover(dept.id)}
                   onClick={() => handleSelectLabDept(dept.id)}
                   className={`rm-topbar-lab-pill${dept.active ? ' is-active' : ''}`}
                   title={`${dept.label} (${dept.stat})${dept.busy ? ' — Riset aktif' : ''}${dept.hasGrey ? ' — Grey Area' : ' — Legal'}`}
@@ -781,25 +508,52 @@ export default function Navbar() {
               </div>
             </div>
 
-            <div className="rm-stat-chip">
-              <Icon
-                name="shield"
-                size={15}
-                style={{ color: topTrustHealthy ? 'var(--clr-status-blue)' : 'var(--clr-status-red)' }}
-              />
-              <div>
-                <div className="rm-stat-chip-label">{topTrustLabel}</div>
-                <div
-                  className="rm-stat-chip-val"
-                  style={{
-                    color: topTrustHealthy ? 'var(--clr-status-blue)' : 'var(--clr-status-red)',
-                    fontVariantNumeric: 'tabular-nums',
-                  }}
-                >
-                  {topTrustValue}%
+            {isTeamPrincipal ? (
+              <Link
+                to="/hq?hq=team&tab=politics"
+                className="rm-stat-chip rm-stat-chip--link"
+                title="Kepercayaan Dewan — buka Politik"
+                aria-label={`Kepercayaan Dewan ${topTrustValue}%, buka halaman Politik`}
+              >
+                <Icon
+                  name="shield"
+                  size={15}
+                  style={{ color: topTrustHealthy ? 'var(--clr-status-blue)' : 'var(--clr-status-red)' }}
+                />
+                <div>
+                  <div className="rm-stat-chip-label">{topTrustLabel}</div>
+                  <div
+                    className="rm-stat-chip-val"
+                    style={{
+                      color: topTrustHealthy ? 'var(--clr-status-blue)' : 'var(--clr-status-red)',
+                      fontVariantNumeric: 'tabular-nums',
+                    }}
+                  >
+                    {topTrustValue}%
+                  </div>
+                </div>
+              </Link>
+            ) : (
+              <div className="rm-stat-chip">
+                <Icon
+                  name="shield"
+                  size={15}
+                  style={{ color: topTrustHealthy ? 'var(--clr-status-blue)' : 'var(--clr-status-red)' }}
+                />
+                <div>
+                  <div className="rm-stat-chip-label">{topTrustLabel}</div>
+                  <div
+                    className="rm-stat-chip-val"
+                    style={{
+                      color: topTrustHealthy ? 'var(--clr-status-blue)' : 'var(--clr-status-red)',
+                      fontVariantNumeric: 'tabular-nums',
+                    }}
+                  >
+                    {topTrustValue}%
+                  </div>
                 </div>
               </div>
-            </div>
+            )}
 
             <button
               type="button"
@@ -843,7 +597,7 @@ export default function Navbar() {
               </div>
             </div>
           ) : (
-            <span className="rm-mobile-drawer-title">Race Control</span>
+            <span className="rm-mobile-drawer-title">Race Manager</span>
           )}
           <button
             type="button"
@@ -937,6 +691,7 @@ export default function Navbar() {
             {!isTeamPrincipal && activeIssuesCount > 0 && (
               <span className="rm-bottom-nav-badge">{activeIssuesCount}</span>
             )}
+            {hasSecondaryAlert && <span className="rm-bottom-live-pip" />}
           </span>
           <span className="rm-bottom-nav-label">Menu</span>
         </button>
