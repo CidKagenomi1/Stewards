@@ -263,6 +263,17 @@ export function SidebarMenu() {
                 ))}
               </select>
             )}
+            <Link
+              to="/hq?hq=team&tab=finance&sub=portfolio"
+              className="rm-side-portfolio-link"
+            >
+              <Icon name="teams" size={13} />
+              <span>
+                {ownedTeams.length > 1
+                  ? `Portofolio (${ownedTeams.length} Tim)`
+                  : '+ Akuisisi / Jual Tim'}
+              </span>
+            </Link>
           </div>
         ) : (
           <div className="rm-side-menu-eyebrow">Race Manager</div>
@@ -333,6 +344,8 @@ export default function Navbar() {
     totalLaps,
     season,
     managedTeam,
+    ownedTeams,
+    setManagedTeam,
     boardConfidence,
     standingLabel,
     location,
@@ -608,6 +621,40 @@ export default function Navbar() {
             <Icon name="x" size={16} />
           </button>
         </div>
+
+        {isTeamPrincipal && managedTeam && (
+          <div className="rm-mobile-drawer-team-tools">
+            {ownedTeams.length > 1 && (
+              <select
+                className="rm-input rm-side-team-select"
+                aria-label="Pilih tim yang dikelola"
+                value={managedTeam.id}
+                onChange={(e) => {
+                  setManagedTeam(e.target.value);
+                  setMobileMenuOpen(false);
+                }}
+              >
+                {ownedTeams.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+            )}
+            <Link
+              to="/hq?hq=team&tab=finance&sub=portfolio"
+              className="rm-side-portfolio-link"
+              onClick={() => setMobileMenuOpen(false)}
+            >
+              <Icon name="teams" size={13} />
+              <span>
+                {ownedTeams.length > 1
+                  ? `Portofolio (${ownedTeams.length} Tim)`
+                  : '+ Akuisisi / Jual Tim'}
+              </span>
+            </Link>
+          </div>
+        )}
 
         <div className="rm-side-menu-group">
           {primaryItems.map((item) => (

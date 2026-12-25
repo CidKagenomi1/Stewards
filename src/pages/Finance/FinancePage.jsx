@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useShallow } from 'zustand/react/shallow';
 import { useRaceManagerStore } from '../../store/useRaceManagerStore.js';
 import Icon from '../../components/common/Icon.jsx';
 import TeamLogo from '../../components/common/TeamLogo.jsx';
+import TeamPortfolioTab from '../TeamHQ/components/TeamPortfolioTab.jsx';
+import { normalizeFinanceSubTab } from '../../components/layout/teamHqTabs.js';
 import { formatCurrency, formatCompactCurrency } from '../../utils/formatters.js';
 import { calculateGrandPrixFinancials } from '../../engine/regulationModifiers.js';
 import { getTeamResaleInfo } from '../../engine/raceSimulationEngine.js';
@@ -15,7 +17,15 @@ import {
   TEAM_LOAN_PRESETS,
 } from '../../domain/teamPrincipalState.js';
 
-export default function FinancePage() {
+export default function FinancePage({ embedded = false } = {}) {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const financeSubTab = normalizeFinanceSubTab(searchParams.get('sub'));
+  const setFinanceSubTab = (subId) => {
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.set('sub', subId === 'portfolio' ? 'portfolio' : 'budget');
+    setSearchParams(nextParams, { replace: true });
+  };
+
   const {
     funds,
     finances,
@@ -60,6 +70,7 @@ export default function FinancePage() {
 
   const managedTeam =
     (teams || []).find((t) => t.id === managedTeamId && t.isOwnedByPlayer) || null;
+  const ownedTeamsCount = (teams || []).filter((t) => t && t.isOwnedByPlayer).length;
 
   if (managedTeam) {
     const resale = getTeamResaleInfo(managedTeam, racesCompleted, constructorStandings);
@@ -85,6 +96,17 @@ export default function FinancePage() {
     const projectedLoanRepayment = Math.round(requestedLoanAmount * (1 + TEAM_LOAN_INTEREST_RATE));
     const withinDebtCap =
       !Number.isFinite(loanRule.maxDebt) || loanBalance + projectedLoanRepayment <= loanRule.maxDebt;
+    const hasFiniteDebtCap =
+      loanRule.allowed && Number.isFinite(loanRule.maxDebt) && loanRule.maxDebt > 0;
+    const currentDebtPct = hasFiniteDebtCap
+      ? Math.min(100, Math.round((loanBalance / loanRule.maxDebt) * 100))
+      : 0;
+    const projectedDebtPct = hasFiniteDebtCap
+      ? Math.min(100, Math.round(((loanBalance + projectedLoanRepayment) / loanRule.maxDebt) * 100))
+      : 0;
+    const remainingCreditRoom = hasFiniteDebtCap
+      ? Math.max(0, loanRule.maxDebt - loanBalance)
+      : null;
     const canTakeLoan =
       loanRule.allowed &&
       withinDebtCap &&
@@ -107,28 +129,65 @@ export default function FinancePage() {
 
     return (
       <div className="animate-fadeIn">
-        <div className="rm-page-header">
-          <div>
-            <div className="rm-page-eyebrow">Finansial · Anggaran</div>
-            <h1 className="rm-page-title">
-              <Icon name="finance" size={22} className="rm-text-red" />
-              <span>KEUANGAN &amp; EKONOMI TIM — {managedTeam.name.toUpperCase()} (MUSIM {season})</span>
-            </h1>
-            <p className="rm-page-desc">
-              Laporan arus kas operasional tim, kontrak sponsor musiman, pemasok pabrikan, gaji pembalap, dan kepatuhan Cost Cap FIA.
-            </p>
-          </div>
-          <div className="rm-u-flex-wrap">
-            <span className="rm-tag rm-tag-success rm-u-tnum">
-              Kas Tim: {formatCurrency(managedTeam.budget ?? 0)}
-            </span>
-            <span className="rm-tag rm-tag-warning rm-u-tnum">
-              Valuasi Tim: {formatCurrency(resale.resalePrice || 0)}
-            </span>
-          </div>
-        </div>
+        {!embedded && (
+          <>
+            <div className="rm-page-header">
+              <div>
+                <div className="rm-page-eyebrow">Finansial · Anggaran</div>
+                <h1 className="rm-page-title">
+                  <Icon name="finance" size={22} className="rm-text-red" />
+                  <span>KEUANGAN &amp; EKONOMI TIM — {managedTeam.name.toUpperCase()} (MUSIM {season})</span>
+                </h1>
+                <p className="rm-page-desc">
+                  Laporan arus kas operasional tim, kontrak sponsor musiman, pemasok pabrikan, gaji pembalap, dan portofolio waralaba tim.
+                </p>
+              </div>
+              <div className="rm-u-flex-wrap">
+                <span className="rm-tag rm-tag-success rm-u-tnum">
+                  Kas Tim: {formatCurrency(managedTeam.budget ?? 0)}
+                </span>
+                <span className="rm-tag rm-tag-warning rm-u-tnum">
+                  Valuasi Tim: {formatCurrency(resale.resalePrice || 0)}
+                </span>
+              </div>
+            </div>
 
-        <div className="rm-grid-4 rm-u-mb-16">
+            <div
+              className="rm-thq-tabs rm-u-mb-16"
+              role="tablist"
+              aria-label="Sub-menu Finansial dan Portofolio Tim"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={financeSubTab === 'budget'}
+                className={`rm-thq-tab-btn ${financeSubTab === 'budget' ? 'active' : ''}`}
+                onClick={() => setFinanceSubTab('budget')}
+              >
+                <Icon name="finance" size={14} />
+                <span>Keuangan Tim</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={financeSubTab === 'portfolio'}
+                className={`rm-thq-tab-btn ${financeSubTab === 'portfolio' ? 'active' : ''}`}
+                onClick={() => setFinanceSubTab('portfolio')}
+              >
+                <Icon name="teams" size={14} />
+                <span className="rm-thq-tab-label-full">Portofolio &amp; Bursa Tim</span>
+                <span className="rm-thq-tab-label-short">Portofolio</span>
+                <span className="rm-thq-tab-badge rm-u-tnum">{ownedTeamsCount} Tim</span>
+              </button>
+            </div>
+          </>
+        )}
+
+        {!embedded && financeSubTab === 'portfolio' ? (
+          <TeamPortfolioTab />
+        ) : (
+          <>
+            <div className="rm-grid-4 rm-u-mb-16">
           <div className="rm-stat-card rm-work-panel">
             <div className="rm-stat-chip-label">Kas Operasional Tim</div>
             <div className="rm-text-green rm-u-stat-val-lg rm-u-tnum">
@@ -171,149 +230,197 @@ export default function FinancePage() {
         </div>
 
         {/* Pinjaman Bank (Sumber Saldo Race Manager) */}
-        <div className="rm-card rm-work-panel rm-u-mb-16">
-          <div className="rm-section-head">
+        <section className="rm-card rm-work-panel rm-fin-loan-card rm-u-mb-16" aria-label="Fasilitas Pinjaman Bank">
+          <div className="rm-fin-loan-head">
             <div>
-              <h2 className="rm-section-title rm-fin-title-flush">
-                FASILITAS PINJAMAN BANK (DANA RACE MANAGER)
-              </h2>
-              <div className="rm-fin-sub">
-                Regulasi Cost Cap: <strong className="rm-u-heading">{loanRule.label}</strong> • Bunga tetap 5% • Cicilan otomatis 25% pasca-GP
+              <div className="rm-fin-loan-eyebrow">
+                Kredit Korporasi · Bunga 5% · Cicilan 25% pasca-GP
               </div>
+              <h2 className="rm-section-title rm-fin-title-flush">
+                PINJAMAN BANK
+              </h2>
             </div>
-            <div className="rm-u-flex-row-sm-wrap rm-u-tnum">
-              <span className={`rm-tag ${loanRule.allowed ? 'rm-tag-info' : 'rm-tag-danger'}`}>
+            <span className={`rm-fin-loan-status ${loanRule.allowed ? 'is-allowed' : 'is-blocked'}`}>
+              <span className="rm-fin-loan-dot" aria-hidden="true" />
+              <span>{loanRule.label}</span>
+            </span>
+          </div>
+
+          <div className="rm-fin-loan-metrics rm-u-tnum">
+            <div className="rm-fin-loan-metric">
+              <span className="rm-fin-loan-metric-label">Saldo Owner</span>
+              <strong
+                className="rm-fin-loan-metric-val rm-text-green"
+                title={formatCurrency(funds ?? 0)}
+              >
+                {formatCompactCurrency(funds ?? 0)}
+              </strong>
+            </div>
+            <div className="rm-fin-loan-metric">
+              <span className="rm-fin-loan-metric-label">Utang Aktif</span>
+              <strong
+                className={`rm-fin-loan-metric-val ${loanBalance > 0 ? 'rm-text-yellow' : 'rm-u-heading'}`}
+              >
+                {formatCompactCurrency(loanBalance)}
+              </strong>
+            </div>
+            <div className="rm-fin-loan-metric">
+              <span className="rm-fin-loan-metric-label">Plafon Kredit</span>
+              <strong className={`rm-fin-loan-metric-val ${loanRule.allowed ? 'rm-u-heading' : 'rm-text-red'}`}>
                 {loanRule.allowed
                   ? Number.isFinite(loanRule.maxDebt)
-                    ? `Plafon Utang: ${formatCompactCurrency(loanRule.maxDebt)}`
+                    ? formatCompactCurrency(loanRule.maxDebt)
                     : 'Tanpa Plafon'
-                  : 'Dilarang Regulasi'}
-              </span>
-              <span className={`rm-tag ${loanBalance > 0 ? 'rm-tag-warning' : 'rm-tag-success'}`}>
-                Utang Aktif: {formatCompactCurrency(loanBalance)}
-              </span>
+                  : 'Dilarang'}
+              </strong>
             </div>
           </div>
 
-          <div className="rm-fin-loan-grid">
-            <div className="rm-u-flex-col-md">
-              <div className="rm-u-flex-between rm-u-text-meta">
-                <span className="rm-u-text-secondary">Saldo Race Manager Tersedia</span>
-                <strong className="rm-text-green rm-u-tnum">
-                  {formatCurrency(funds ?? 0)}
-                </strong>
+          {hasFiniteDebtCap && (
+            <div className="rm-fin-loan-cap rm-u-tnum">
+              <div className="rm-fin-loan-bar" aria-hidden="true">
+                <div
+                  className={`rm-fin-loan-bar-proj ${withinDebtCap ? '' : 'is-over'}`}
+                  style={{ width: `${projectedDebtPct}%` }}
+                />
+                <div
+                  className="rm-fin-loan-bar-curr"
+                  style={{ width: `${currentDebtPct}%` }}
+                />
               </div>
-              <div className="rm-u-flex-row-sm-wrap">
-                {TEAM_LOAN_PRESETS.map((preset) => {
-                  const presetM = preset / 1_000_000;
-                  const activePreset = Number(loanAmountMillions) === presetM;
-                  return (
-                    <button
-                      key={preset}
-                      type="button"
-                      className={`rm-btn ${activePreset ? 'rm-btn-primary' : 'rm-btn-outline'} rm-u-btn-xs rm-u-tnum`}
-                      onClick={() => setLoanAmountMillions(presetM)}
-                    >
-                      +${presetM}M
-                    </button>
-                  );
-                })}
-                <label className="rm-fin-input-unit">
-                  <span>$</span>
+              <div className="rm-fin-loan-cap-meta">
+                <span>
+                  Terpakai {currentDebtPct}%
+                  {projectedDebtPct > currentDebtPct ? ` → ${projectedDebtPct}% setelah cair` : ''}
+                </span>
+                <span className={withinDebtCap ? 'rm-u-text-secondary' : 'rm-text-red'}>
+                  {withinDebtCap
+                    ? `Sisa plafon ${formatCompactCurrency(remainingCreditRoom)}`
+                    : 'Melebihi plafon kredit'}
+                </span>
+              </div>
+            </div>
+          )}
+
+          <div className="rm-fin-loan-body">
+            <div className="rm-fin-loan-selector">
+              <span className="rm-fin-loan-metric-label">Nominal Pinjaman</span>
+              <div className="rm-fin-loan-picker">
+                <div className="rm-fin-preset-strip" role="group" aria-label="Preset nominal pinjaman">
+                  {TEAM_LOAN_PRESETS.map((preset) => {
+                    const presetM = preset / 1_000_000;
+                    const activePreset = Number(loanAmountMillions) === presetM;
+                    return (
+                      <button
+                        key={preset}
+                        type="button"
+                        aria-pressed={activePreset}
+                        className={`rm-fin-preset-btn rm-u-tnum ${activePreset ? 'is-active' : ''}`}
+                        onClick={() => setLoanAmountMillions(presetM)}
+                      >
+                        ${presetM}M
+                      </button>
+                    );
+                  })}
+                </div>
+                <label className="rm-fin-amount-box">
+                  <span className="rm-fin-amount-affix">$</span>
                   <input
                     type="number"
                     min="1"
                     step="1"
                     aria-label="Nominal pinjaman dalam juta dolar"
-                    className="rm-input rm-fin-loan-input rm-u-tnum"
+                    className="rm-fin-amount-input rm-u-tnum"
                     value={loanAmountMillions}
                     onChange={(e) => setLoanAmountMillions(Number(e.target.value || 0))}
                   />
-                  <span>M</span>
+                  <span className="rm-fin-amount-affix">M</span>
                 </label>
               </div>
             </div>
 
-            <div className="rm-u-flex-col-md">
-              <div className="rm-u-flex-between rm-u-text-meta">
-                <span className="rm-u-text-secondary">Total Kewajiban (+5% Bunga)</span>
-                <strong className="rm-u-heading rm-u-tnum">
+            <div className="rm-fin-loan-action">
+              <div className="rm-fin-loan-summary rm-u-tnum">
+                <span>Total Kewajiban (+5%)</span>
+                <strong className={withinDebtCap ? 'rm-u-heading' : 'rm-text-red'}>
                   {formatCompactCurrency(projectedLoanRepayment)}
                 </strong>
               </div>
+              <button
+                type="button"
+                className={`rm-btn rm-btn-primary rm-fin-loan-cta${canTakeLoan ? '' : ' is-dim'}`}
+                disabled={!canTakeLoan}
+                onClick={() => {
+                  const res = takeTeamLoan(requestedLoanAmount);
+                  if (res?.ok) {
+                    setLoanFeedback({
+                      ok: true,
+                      text: `Pinjaman ${formatCompactCurrency(res.amount)} cair dari Saldo Race Manager! Total kewajiban tim: ${formatCompactCurrency(res.nextLoanBalance)}.`,
+                    });
+                  } else {
+                    setLoanFeedback({
+                      ok: false,
+                      text: res?.reason || 'Gagal mengajukan pinjaman bank.',
+                    });
+                  }
+                }}
+              >
+                <Icon name="dollar" size={14} />
+                <span>Cairkan {formatCompactCurrency(requestedLoanAmount)}</span>
+              </button>
+            </div>
+          </div>
+
+          {loanBalance > 0 && (
+            <div className="rm-fin-loan-repay">
+              <span className="rm-fin-loan-metric-label">Pelunasan Cepat</span>
               <div className="rm-u-flex-wrap">
                 <button
                   type="button"
-                  className={`rm-btn rm-btn-primary rm-fin-loan-cta${canTakeLoan ? '' : ' is-dim'}`}
-                  disabled={!canTakeLoan}
+                  className="rm-btn rm-btn-outline rm-u-btn-xs rm-u-tnum"
+                  disabled={(managedTeam.budget ?? 0) < Math.min(5_000_000, loanBalance)}
                   onClick={() => {
-                    const res = takeTeamLoan(requestedLoanAmount);
+                    const res = repayTeamLoan(Math.min(5_000_000, loanBalance));
                     if (res?.ok) {
                       setLoanFeedback({
                         ok: true,
-                        text: `Pinjaman ${formatCompactCurrency(res.amount)} cair dari Saldo Race Manager! Total kewajiban tim: ${formatCompactCurrency(res.nextLoanBalance)}.`,
+                        text: `Cicilan ${formatCompactCurrency(res.paid)} dikembalikan ke Saldo Race Manager. Sisa utang: ${formatCompactCurrency(res.remainingLoan)}.`,
                       });
                     } else {
-                      setLoanFeedback({
-                        ok: false,
-                        text: res?.reason || 'Gagal mengajukan pinjaman bank.',
-                      });
+                      setLoanFeedback({ ok: false, text: res?.reason || 'Gagal membayar cicilan.' });
                     }
                   }}
                 >
-                  <Icon name="dollar" size={14} />
-                  <span>Cairkan Pinjaman ({formatCompactCurrency(requestedLoanAmount)})</span>
+                  Cicil {formatCompactCurrency(Math.min(5_000_000, loanBalance))}
                 </button>
-                {loanBalance > 0 && (
-                  <>
-                    <button
-                      type="button"
-                      className="rm-btn rm-btn-outline"
-                      disabled={(managedTeam.budget ?? 0) < Math.min(5_000_000, loanBalance)}
-                      onClick={() => {
-                        const res = repayTeamLoan(Math.min(5_000_000, loanBalance));
-                        if (res?.ok) {
-                          setLoanFeedback({
-                            ok: true,
-                            text: `Cicilan ${formatCompactCurrency(res.paid)} dikembalikan ke Saldo Race Manager. Sisa utang: ${formatCompactCurrency(res.remainingLoan)}.`,
-                          });
-                        } else {
-                          setLoanFeedback({ ok: false, text: res?.reason || 'Gagal membayar cicilan.' });
-                        }
-                      }}
-                    >
-                      Cicil {formatCompactCurrency(Math.min(5_000_000, loanBalance))}
-                    </button>
-                    <button
-                      type="button"
-                      className="rm-btn rm-btn-outline"
-                      disabled={(managedTeam.budget ?? 0) < loanBalance}
-                      onClick={() => {
-                        const res = repayTeamLoan(null);
-                        if (res?.ok) {
-                          setLoanFeedback({
-                            ok: true,
-                            text: `Pinjaman ${formatCompactCurrency(res.paid)} lunas! Dana dikembalikan ke Saldo Race Manager.`,
-                          });
-                        } else {
-                          setLoanFeedback({ ok: false, text: res?.reason || 'Gagal melunasi pinjaman.' });
-                        }
-                      }}
-                    >
-                      Lunasi Semua
-                    </button>
-                  </>
-                )}
+                <button
+                  type="button"
+                  className="rm-btn rm-btn-outline rm-u-btn-xs"
+                  disabled={(managedTeam.budget ?? 0) < loanBalance}
+                  onClick={() => {
+                    const res = repayTeamLoan(null);
+                    if (res?.ok) {
+                      setLoanFeedback({
+                        ok: true,
+                        text: `Pinjaman ${formatCompactCurrency(res.paid)} lunas! Dana dikembalikan ke Saldo Race Manager.`,
+                      });
+                    } else {
+                      setLoanFeedback({ ok: false, text: res?.reason || 'Gagal melunasi pinjaman.' });
+                    }
+                  }}
+                >
+                  Lunasi Semua
+                </button>
               </div>
             </div>
-          </div>
+          )}
 
           {loanFeedback && (
             <div className={`rm-fin-feedback ${loanFeedback.ok ? 'is-ok' : 'is-err'}`}>
               {loanFeedback.text}
             </div>
           )}
-        </div>
+        </section>
 
         <div className="rm-grid-2">
           <div className="rm-card rm-work-panel">
@@ -331,8 +438,8 @@ export default function FinancePage() {
                   Belum ada sponsor tim yang dikontrak untuk musim ini.
                 </div>
               ) : (
-                activeSponsors.map((sp) => (
-                  <div key={sp.id} className="rm-fin-row">
+                activeSponsors.map((sp, idx) => (
+                  <div key={sp.id || `${sp.name || 'sponsor'}-${idx}`} className="rm-fin-row">
                     <div>
                       <div className="rm-fin-row-title">{sp.name}</div>
                       <div className="rm-u-text-meta">
@@ -406,8 +513,8 @@ export default function FinancePage() {
                   Belum ada transaksi tim tercatat.
                 </div>
               ) : (
-                filteredTeamTxs.map((tx) => (
-                  <div key={tx.id} className="rm-fin-row">
+                filteredTeamTxs.map((tx, idx) => (
+                  <div key={tx.id || `team-tx-${tx.week ?? 0}-${idx}`} className="rm-fin-row">
                     <div className="rm-u-min-w-0">
                       <div className="rm-fin-tx-label">{tx.label}</div>
                       <div className="rm-u-text-meta">Pekan {tx.week}</div>
@@ -422,6 +529,8 @@ export default function FinancePage() {
             </div>
           </div>
         </div>
+          </>
+        )}
       </div>
     );
   }
@@ -766,8 +875,8 @@ export default function FinancePage() {
                 Belum ada transaksi tercatat pada filter ini.
               </div>
             ) : (
-              filteredTransactions.map((tx) => (
-                <div key={tx.id} className="rm-hairline-row">
+              filteredTransactions.map((tx, idx) => (
+                <div key={tx.id || `league-tx-${tx.week ?? 0}-${idx}`} className="rm-hairline-row">
                   <div className="rm-u-min-w-0">
                     <div className="rm-fin-tx-label">
                       {tx.label}

@@ -18,6 +18,10 @@ export function normalizeContractsSubTab(subTab, rawTab) {
   return 'drivers';
 }
 
+export function normalizeFinanceSubTab(subTab) {
+  return subTab === 'portfolio' ? 'portfolio' : 'budget';
+}
+
 export function buildTeamHqTabs({
   academyDriverCount = 0,
   academyMaxSlots = 3,

@@ -9,7 +9,9 @@ import CarPerformanceSpiderChart from '../../components/common/CarPerformanceSpi
 import DriversContractTab from './components/DriversContractTab.jsx';
 import TeamAcademyTab from './components/TeamAcademyTab.jsx';
 import TeamSponsorsTab from './components/TeamSponsorsTab.jsx';
+import TeamPortfolioTab from './components/TeamPortfolioTab.jsx';
 import PoliticsGreyAreaTab from './components/PoliticsGreyAreaTab.jsx';
+import FinancePage from '../Finance/FinancePage.jsx';
 import RdWorkbenchTab from './components/RdWorkbenchTab.jsx';
 import CarSetupCard from './components/CarSetupCard.jsx';
 import TeamWeekendStrip from '../Dashboard/components/TeamWeekendStrip.jsx';
@@ -19,6 +21,7 @@ import { downloadUpgradePoster } from '../../utils/upgradePosterGenerator.js';
 import {
   normalizeTeamHqTab,
   normalizeContractsSubTab,
+  normalizeFinanceSubTab,
 } from '../../components/layout/teamHqTabs.js';
 import {
   getTeamRdAllocationStatus,
@@ -87,7 +90,6 @@ export default function TeamHQPage({ weekendProps = null } = {}) {
     freeAgents,
     managedTeamId,
     funds,
-    reputation,
     regulations,
     season,
     racesCompleted,
@@ -136,7 +138,6 @@ export default function TeamHQPage({ weekendProps = null } = {}) {
       freeAgents: state.freeAgents || [],
       managedTeamId: state.managedTeamId,
       funds: state.funds ?? 0,
-      reputation: state.reputation ?? 80,
       regulations: state.regulations || {},
       season: state.season || 1,
       racesCompleted: state.racesCompleted ?? 0,
@@ -187,6 +188,7 @@ export default function TeamHQPage({ weekendProps = null } = {}) {
   const rawTabParam = searchParams.get('tab');
   const activeTab = normalizeTeamHqTab(rawTabParam);
   const contractsSubTab = normalizeContractsSubTab(searchParams.get('sub'), rawTabParam);
+  const financeSubTab = normalizeFinanceSubTab(searchParams.get('sub'));
   const setActiveTab = (tabId) => {
     if (tabId === 'standings-specs') {
       navigate('/tp/standings-specs');
@@ -203,6 +205,13 @@ export default function TeamHQPage({ weekendProps = null } = {}) {
     nextParams.set('hq', 'team');
     nextParams.set('tab', 'contracts');
     nextParams.set('sub', subId === 'sponsors' ? 'sponsors' : 'drivers');
+    setSearchParams(nextParams, { replace: true });
+  };
+  const setFinanceSubTab = (subId) => {
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.set('hq', 'team');
+    nextParams.set('tab', 'finance');
+    nextParams.set('sub', subId === 'portfolio' ? 'portfolio' : 'budget');
     setSearchParams(nextParams, { replace: true });
   };
   const [feedback, setFeedback] = useState(null); // { ok, text }
@@ -268,7 +277,6 @@ export default function TeamHQPage({ weekendProps = null } = {}) {
   const rdHistory = (teamPrincipalState.rdHistory || []).filter((p) => p.teamId === activeTeam.id);
   const activeSponsors = teamPrincipalState.activeSponsors || [];
   const teamSponsorCount = activeSponsors.filter((s) => s.teamId === activeTeam.id).length;
-  const teamTransactions = teamScope.teamTransactions || [];
   const lastRaceSummary = teamScope.lastRaceSummary || null;
   const pressPending = Boolean(
     lastRaceSummary && (teamScope.lastPressRound || 0) < lastRaceSummary.round
@@ -517,6 +525,58 @@ export default function TeamHQPage({ weekendProps = null } = {}) {
             <span className="rm-work-divider-label">Ruang Kerja Tim</span>
             <span className="rm-work-divider-line" />
           </div>
+
+          {ownedTeams.length > 1 && (
+            <section
+              className="rm-work-panel rm-pf-multi-strip"
+              aria-label="Pilih cepat tim milik sendiri"
+            >
+              <div className="rm-pf-multi-head">
+                <span className="rm-pf-multi-label">
+                  Multi-Tim ({ownedTeams.length} Waralaba) — Klik untuk cek setup &amp; data tim
+                </span>
+                <button
+                  type="button"
+                  className="rm-btn rm-btn-ghost rm-u-btn-xs"
+                  onClick={() => setFinanceSubTab('portfolio')}
+                >
+                  Portofolio &amp; Bursa
+                </button>
+              </div>
+              <div className="rm-pf-multi-grid">
+                {ownedTeams.map((t) => {
+                  const isCurrent = t.id === activeTeam.id;
+                  const sIdx = constructorStandings.findIndex((c) => c.teamId === t.id);
+                  const sPts = sIdx >= 0 ? constructorStandings[sIdx]?.points ?? 0 : 0;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      className={`rm-pf-multi-chip ${isCurrent ? 'is-active' : ''}`}
+                      onClick={() => {
+                        if (!isCurrent) {
+                          setManagedTeam(t.id);
+                          setFeedback({
+                            ok: true,
+                            text: `Beralih mengelola ${t.name}.`,
+                          });
+                        }
+                      }}
+                    >
+                      <TeamLogo teamId={t.id} teamName={t.name} color={t.color} size={24} />
+                      <div className="rm-u-min-w-0 rm-pf-multi-info">
+                        <span className="rm-pf-multi-name">{t.name}</span>
+                        <span className="rm-pf-multi-meta rm-u-tnum">
+                          {sIdx >= 0 ? `P${sIdx + 1} · ${sPts} pts` : 'Cadangan'} ·{' '}
+                          {formatCompactCurrency(t.budget ?? 0)}
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )}
 
           {/* Band 1: Car Performance (left) + Unified Team Garage & Pulse (right) */}
           <div className="rm-ov-band-main">
@@ -1087,62 +1147,40 @@ export default function TeamHQPage({ weekendProps = null } = {}) {
       {/* TAB 6: FINANSIAL */}
       {activeTab === 'finance' && (
         <div className="rm-u-flex-col-lg">
-          <div className="rm-sp-grid">
-            <div className="rm-card rm-hairline-panel">
-              <div className="rm-section-head">
-                <h2 className="rm-section-title">KAS OPERASIONAL TIM</h2>
-                <span className="rm-tag rm-tag-success">{activeTeam.name}</span>
-              </div>
-              <div className="rm-text-green rm-u-stat-val-lg rm-u-tnum">
-                {formatCurrency(activeTeam.budget ?? 0)}
-              </div>
-              <p className="rm-thq-card-sub">
-                Dipakai untuk riset R&amp;D, audit independen, dan kerusakan DNF. Bertambah dari hadiah poin GP &amp; sponsor.
-              </p>
-            </div>
-
-            <div className="rm-card rm-hairline-panel">
-              <div className="rm-section-head">
-                <h2 className="rm-section-title">KAS LIGA FIA (COMMISSIONER)</h2>
-                <span className="rm-tag rm-tag-info rm-u-tnum">Reputasi {reputation}%</span>
-              </div>
-              <div className="rm-text-blue rm-u-stat-val-lg rm-u-tnum">
-                {formatCurrency(funds)}
-              </div>
-              <p className="rm-thq-card-sub">
-                Terpisah dari kas tim. Memindahkan dana FIA ke tim menaikkan Kecurigaan Konflik Kepentingan.
-              </p>
-            </div>
+          <div
+            className="rm-thq-tabs"
+            role="tablist"
+            aria-label="Sub-menu Finansial dan Portofolio Tim"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={financeSubTab === 'budget'}
+              className={`rm-thq-tab-btn ${financeSubTab === 'budget' ? 'active' : ''}`}
+              onClick={() => setFinanceSubTab('budget')}
+            >
+              <Icon name="finance" size={14} />
+              <span>Keuangan Tim</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={financeSubTab === 'portfolio'}
+              className={`rm-thq-tab-btn ${financeSubTab === 'portfolio' ? 'active' : ''}`}
+              onClick={() => setFinanceSubTab('portfolio')}
+            >
+              <Icon name="teams" size={14} />
+              <span className="rm-thq-tab-label-full">Portofolio &amp; Bursa Tim</span>
+              <span className="rm-thq-tab-label-short">Portofolio</span>
+              <span className="rm-thq-tab-badge rm-u-tnum">{ownedTeams.length} Tim</span>
+            </button>
           </div>
 
-          <div className="rm-card rm-hairline-panel">
-            <div className="rm-section-head">
-              <h2 className="rm-section-title">BUKU BESAR TRANSAKSI TIM</h2>
-              <span className="rm-tag rm-tag-info rm-u-tnum">{teamTransactions.length} Mutasi</span>
-            </div>
-            {teamTransactions.length === 0 ? (
-              <p className="rm-thq-empty-copy">
-                Belum ada mutasi transaksi operasional tim.
-              </p>
-            ) : (
-              <div className="rm-u-flex-col-sm">
-                {teamTransactions.map((tx) => (
-                  <div key={tx.id} className="rm-thq-tx-row">
-                    <div>
-                      <strong className="rm-u-heading">{tx.label}</strong>
-                      <span className="rm-u-text-meta"> · Pekan #{tx.week}</span>
-                    </div>
-                    <strong
-                      className={`${tx.type === 'income' ? 'rm-text-green' : 'rm-text-red'} rm-u-tnum`}
-                    >
-                      {tx.type === 'income' ? '+' : '-'}
-                      {formatCurrency(tx.amount ?? 0)}
-                    </strong>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+          {financeSubTab === 'budget' ? (
+            <FinancePage embedded />
+          ) : (
+            <TeamPortfolioTab />
+          )}
         </div>
       )}
 

@@ -49,7 +49,11 @@ export function getTeamPrincipalTeamState(tpState, teamId) {
     ...INITIAL_TEAM_SCOPE_STATE,
     ...tp,
     ...scoped,
-    teamTransactions: Array.isArray(scoped.teamTransactions) ? scoped.teamTransactions : [],
+    teamTransactions: Array.isArray(scoped.teamTransactions)
+      ? scoped.teamTransactions
+          .flatMap((item) => (Array.isArray(item) ? item : [item]))
+          .filter(Boolean)
+      : [],
     rdQueue: Array.isArray(scoped.rdQueue) ? scoped.rdQueue : [],
     rdHistory: Array.isArray(scoped.rdHistory) ? scoped.rdHistory : [],
     activeSponsors: Array.isArray(scoped.activeSponsors) ? scoped.activeSponsors : [],
@@ -72,8 +76,10 @@ export function patchTeamPrincipalTeamState(tpState, teamId, patch = {}) {
 
 export function appendTeamTransaction(tpState, teamId, tx) {
   if (!tx) return tpState || INITIAL_TEAM_PRINCIPAL_STATE;
+  const entries = (Array.isArray(tx) ? tx : [tx]).filter(Boolean);
+  if (entries.length === 0) return tpState || INITIAL_TEAM_PRINCIPAL_STATE;
   const scope = getTeamPrincipalTeamState(tpState, teamId);
   return patchTeamPrincipalTeamState(tpState, teamId, {
-    teamTransactions: [tx, ...(scope.teamTransactions || [])].slice(0, 50),
+    teamTransactions: [...entries, ...(scope.teamTransactions || [])].slice(0, 50),
   });
 }
